@@ -38,7 +38,7 @@ export const routes: Routes = [
       { path: 'tai-chinh', title: 'Tài chính · Cảng Đình Vũ', data: { tab: 'finance' }, canActivate: [tabGuard('finance')], loadComponent: tabPage },
       { path: 'quan-tri/tai-khoan', title: 'Tài khoản · Quản trị', canActivate: [adminGuard('users')], loadComponent: () => import('./features/admin/users-page').then(m => m.AdminUsersPage) },
       { path: 'quan-tri/vai-tro', title: 'Vai trò · Quản trị', canActivate: [adminGuard('roles')], loadComponent: () => import('./features/admin/roles-page').then(m => m.AdminRolesPage) },
-      { path: 'quan-tri/nhat-ky', title: 'Nhật ký · Quản trị', canActivate: [adminGuard('audit')], loadComponent: adminPage },
+      { path: 'quan-tri/nhat-ky', title: 'Nhật ký · Quản trị', canActivate: [adminGuard('audit')], loadComponent: () => import('./features/admin/audit-page').then(m => m.AdminAuditPage) },
       {
         path: 'khong-co-quyen',
         title: 'Không có quyền · Cảng Đình Vũ',
