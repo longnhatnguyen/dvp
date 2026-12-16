@@ -14,6 +14,11 @@ interface StatusView {
   icon: IconName;
 }
 
+/** Nối số với đơn vị bằng khoảng trắng không ngắt: "27,5 tỷ" không bị tách khi dòng phải xuống. */
+function keepUnit(s: string): string {
+  return s.replace(/(\d) (?=\S)/g, '$1\u00a0');
+}
+
 interface LineView {
   kind: 'plan' | 'yoy';
   label: string;
@@ -74,7 +79,10 @@ export class KpiTile {
       .sort((a, b) => Number(b.kind === mode) - Number(a.kind === mode))
       .map(c => {
         const primary = c.kind === mode;
-        return { kind: c.kind, label: c.label, reference: c.reference, delta: c.gap.text, primary, tone: primary ? gapTone(c.gap, k.direction) : 'neutral' };
+        return {
+          kind: c.kind, label: c.label, reference: keepUnit(c.reference), delta: keepUnit(c.gap.text), primary,
+          tone: primary ? gapTone(c.gap, k.direction) : 'neutral',
+        };
       });
   });
 
