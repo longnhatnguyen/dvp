@@ -287,5 +287,118 @@ h1, h2, h3 { line-height: 1.25; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 // ===== Phase 3a ===== NEYMAR-A thêm rule dùng chung ngay dưới dòng này
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn--block { width: 100%; justify-content: center; min-height: 44px; }
+// Nút chính: nền tím than ở giao diện sáng, đảo thành nền sáng ở giao diện tối để vẫn nổi trên nền tối.
+.btn--primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+  &:hover:not(:disabled) { background: var(--sidebar-bg); }
+}
+:root[data-theme='dark'] .btn--primary {
+  border-color: var(--sidebar-ink);
+  background: var(--sidebar-ink);
+  color: var(--sidebar-bg);
+  &:hover:not(:disabled) { background: #fff; }
+}
+.btn--link {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  &:hover { background: none; color: var(--text-1); }
+}
+
+// Ô nhập
+.field { display: grid; gap: 6px; margin-bottom: 18px; }
+.field__label { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.field__hint { margin: 0; font-size: 14px; color: var(--text-2); }
+.field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--critical-text);
+  .icon { margin-top: 2px; }
+}
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 16px; // 16px để Safari trên điện thoại không tự phóng to khi chạm vào ô
+  &:focus-visible { outline-offset: 1px; border-color: var(--brand-accent); }
+  &[aria-invalid='true'] { border-color: var(--critical-text); }
+}
+.input-wrap {
+  position: relative;
+  .input { padding-right: 48px; }
+}
+.input-wrap__toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 0 8px 8px 0;
+}
+
+// Thông báo trong form và trên trang (không dùng toast làm phản hồi lỗi duy nhất)
+.form-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  p { margin: 0; }
+  b { font-weight: 600; }
+  .icon { margin-top: 1px; }
+}
+.form-alert--critical { background: var(--critical-soft); border-color: color-mix(in srgb, var(--critical-text) 30%, transparent); .icon { color: var(--critical-text); } }
+.form-alert--warning { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning-text) 30%, transparent); .icon { color: var(--warning-text); } }
+.form-alert--info { background: var(--surface-2); border-color: var(--border); .icon { color: var(--brand-accent); } }
+.form-alert--success { background: var(--good-soft); border-color: color-mix(in srgb, var(--good-text) 30%, transparent); .icon { color: var(--good-text); } }
+
+// Trang đăng nhập, đổi mật khẩu: một thẻ giữa màn, không có khung
+.auth-page {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px 16px;
+}
+.auth-card {
+  width: min(100%, 420px);
+  padding: 32px 28px 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  @media (max-width: 480px) { padding: 24px 18px 20px; }
+  h1 { margin: 0 0 6px; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 28px;
+  img { width: 44px; height: 44px; border-radius: 10px; background: #eef2fb; flex: none; }
+  b { display: block; font-size: 15px; font-weight: 650; }
+  span { font-size: 14px; color: var(--text-2); }
+}
+.auth-lead { margin: 0 0 22px; color: var(--text-2); font-size: 14px; }
+.auth-foot { margin: 18px 0 0; font-size: 14px; color: var(--text-2); text-align: center; }
 
 // ===== Phase 3b ===== NEYMAR-B thêm rule dùng chung ngay dưới dòng này
