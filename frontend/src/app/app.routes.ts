@@ -37,7 +37,7 @@ export const routes: Routes = [
       { path: 'nhan-su', title: 'Nhân sự & Lương · Cảng Đình Vũ', data: { tab: 'workforce' }, canActivate: [tabGuard('workforce')], loadComponent: tabPage },
       { path: 'tai-chinh', title: 'Tài chính · Cảng Đình Vũ', data: { tab: 'finance' }, canActivate: [tabGuard('finance')], loadComponent: tabPage },
       { path: 'quan-tri/tai-khoan', title: 'Tài khoản · Quản trị', canActivate: [adminGuard('users')], loadComponent: () => import('./features/admin/users-page').then(m => m.AdminUsersPage) },
-      { path: 'quan-tri/vai-tro', title: 'Vai trò · Quản trị', canActivate: [adminGuard('roles')], loadComponent: adminPage },
+      { path: 'quan-tri/vai-tro', title: 'Vai trò · Quản trị', canActivate: [adminGuard('roles')], loadComponent: () => import('./features/admin/roles-page').then(m => m.AdminRolesPage) },
       { path: 'quan-tri/nhat-ky', title: 'Nhật ký · Quản trị', canActivate: [adminGuard('audit')], loadComponent: adminPage },
       {
         path: 'khong-co-quyen',
