@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth';
 import { Message, loginError, toProblem } from '../../core/auth-rules';
@@ -48,9 +49,11 @@ import { PasswordField } from './password-field';
           <app-password-field #password [control]="form.controls.password" inputId="login-password" label="Mật khẩu"
             autocomplete="current-password" [error]="passwordError()" />
 
-          <button type="submit" class="btn btn--primary btn--block" [disabled]="submitting()">
-            {{ submitting() ? 'Đang đăng nhập…' : 'Đăng nhập' }}
+          <button type="submit" class="btn btn--primary btn--block" [disabled]="submitting() || wait() !== null">
+            {{ submitting() ? 'Đang đăng nhập…' : wait() !== null ? 'Thử lại sau ' + waitText() : 'Đăng nhập' }}
           </button>
+          <!-- Không đọc từng giây: chỉ báo một lần khi hết thời gian chờ. -->
+          <span class="sr-only" aria-live="polite">{{ unlockedNote() }}</span>
         </form>
 
         <p class="auth-foot">Quên mật khẩu? Liên hệ quản trị hệ thống để được cấp mật khẩu tạm.</p>
@@ -78,7 +81,31 @@ export class LoginPage {
   private readonly tried = signal(false);
   protected readonly expired = computed(() => this.reason() === 'expired' && !this.tried());
 
+  /**
+   * Có `retryAfterSeconds` thì khoá nút và đếm ngược (review CR7, mục 7). `locked_out` chỉ khoá đúng tên đăng nhập đó,
+   * để người khác vẫn đăng nhập được trên cùng máy; `rate_limited` tính theo IP nên khoá mọi tên.
+   */
+  private readonly lock = signal<{ until: number; userName: string | null } | null>(null);
+  private readonly now = signal(Date.now());
+  private readonly typedUser = toSignal(this.form.controls.userName.valueChanges, { initialValue: '' });
+  protected readonly wait = computed(() => {
+    const l = this.lock();
+    if (!l || this.now() >= l.until) return null;
+    if (l.userName !== null && l.userName !== this.typedUser().trim()) return null;
+    return Math.ceil((l.until - this.now()) / 1000);
+  });
+  protected readonly waitText = computed(() => {
+    const s = this.wait() ?? 0;
+    return s < 60 ? `${s} giây` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  });
+  protected readonly unlockedNote = signal('');
+  private timer: ReturnType<typeof setInterval> | null = null;
+
   private readonly user = viewChild.required<ElementRef<HTMLInputElement>>('user');
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopTimer());
+  }
   private readonly password = viewChild.required<PasswordField>('password');
 
   async submit(): Promise<void> {
@@ -90,21 +117,51 @@ export class LoginPage {
     if (!userName) return this.user().nativeElement.focus();
     if (!password) return this.password().focus();
 
+    if (this.wait() !== null) return;
+
     this.tried.set(true);
     this.error.set(null);
+    this.unlockedNote.set('');
+    this.password().hide(); // Gửi đi thì ẩn lại mật khẩu (GOV.UK password input).
     this.submitting.set(true);
     try {
       const me = await this.auth.login(userName, password);
-      this.auth.enter(me, this.returnUrl()); // Điều hướng cứng: nút giữ trạng thái "Đang đăng nhập…" tới khi trang tải lại.
+      // Xoá mật khẩu và trạng thái "đang gửi" trước khi rời trang, để Back (bfcache) không thấy lại chúng.
+      this.form.controls.password.setValue('');
+      this.submitting.set(false);
+      this.auth.enter(me, this.returnUrl());
     } catch (err) {
       const p = toProblem(err);
       this.submitting.set(false);
       this.form.controls.password.setValue('');
+      if (p.retryAfterSeconds && (p.code === 'locked_out' || p.code === 'rate_limited' || p.status === 429)) {
+        this.startLock(p.retryAfterSeconds, p.code === 'locked_out' ? userName : null);
+      }
       // Lỗi validate của server gắn vào ô; các lỗi khác không nói rõ ô nào sai.
       this.userError.set(p.errors['userName']?.[0] ?? null);
       this.passwordError.set(p.errors['password']?.[0] ?? null);
       this.error.set(loginError(p));
       this.password().focus();
     }
+  }
+
+  private startLock(seconds: number, userName: string | null): void {
+    this.now.set(Date.now());
+    this.lock.set({ until: Date.now() + Math.ceil(seconds) * 1000, userName });
+    this.stopTimer();
+    this.timer = setInterval(() => {
+      this.now.set(Date.now());
+      const l = this.lock();
+      if (l && Date.now() >= l.until) {
+        this.stopTimer();
+        this.lock.set(null);
+        this.unlockedNote.set('Đã hết thời gian chờ, có thể đăng nhập lại.');
+      }
+    }, 1000);
+  }
+
+  private stopTimer(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
   }
 }

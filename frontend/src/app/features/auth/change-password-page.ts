@@ -117,6 +117,8 @@ export class ChangePasswordPage {
     if (failed.length) return this.next().focus();
 
     this.error.set(null);
+    this.current().hide();
+    this.next().hide();
     this.submitting.set(true);
     try {
       await this.auth.changePassword(current, next);

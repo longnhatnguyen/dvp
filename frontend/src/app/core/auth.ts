@@ -9,6 +9,7 @@ import {
   LOGIN_PATH,
   Me,
   canOpen,
+  errorKind,
   homePath,
   pathOf,
   requirementLabel,
@@ -43,32 +44,86 @@ export class AuthService {
   private readonly noticeState = signal<Notice | null>(null);
   readonly notice = this.noticeState.asReadonly();
 
+  /**
+   * Lần nạp `me` lúc khởi động gặp lỗi mạng hoặc 5xx: chưa biết đã đăng nhập hay chưa. App hiện "Không kết nối
+   * được máy chủ" kèm nút Thử lại, không đẩy sang trang đăng nhập (review CR7, mục 5).
+   */
+  private readonly unavailableState = signal(false);
+  readonly unavailable = this.unavailableState.asReadonly();
+  /** Địa chỉ người dùng mở lúc đầu: điều hướng lần đầu bị huỷ thì router đưa URL về "/", nên phải nhớ trước. */
+  private readonly startUrl = (() => {
+    const loc = inject(DOCUMENT).location;
+    return loc.pathname + loc.search + loc.hash;
+  })();
+
   /** Trong phiên trang này đã tải được `me` (contract mục 10: thêm `reason=expired` khi gặp 401). */
   private hadSession = false;
   private inflight: Promise<Me | null> | null = null;
   private redirecting = false;
+  /** Báo các tab khác khi đăng nhập hoặc đăng xuất, để không tab nào giữ số hay tên của phiên cũ. */
+  private readonly channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('dvp-auth') : null;
 
   constructor() {
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe(e => {
       const n = this.noticeState();
       if (n && pathOf(e.urlAfterRedirects) !== n.path) this.noticeState.set(null);
     });
+    const win = this.document.defaultView;
+    if (!win) return;
+    // bfcache: trang có số liệu hoặc mật khẩu không được hiện lại khi bấm Back sau đăng xuất (review CR7, mục 2).
+    // Rời trang: che nội dung và xoá ô mật khẩu trước khi trình duyệt chụp lại trang. Quay lại từ bfcache: tải lại cứng để guard chạy lại.
+    win.addEventListener('pagehide', e => {
+      if (!e.persisted) return;
+      this.document.documentElement.style.visibility = 'hidden';
+      this.document.querySelectorAll<HTMLInputElement>('input[type=password], input[autocomplete$="password"]').forEach(i => (i.value = ''));
+    });
+    win.addEventListener('pageshow', e => {
+      if (e.persisted) win.location.reload();
+    });
+    // Tab khác vừa đăng nhập hoặc đăng xuất: phiên (cookie) đã đổi, tải lại cứng.
+    this.channel?.addEventListener('message', () => win.location.reload());
+    // Quay lại tab: kiểm phiên; khác người hoặc đã hết phiên thì không giữ màn cũ.
+    this.document.addEventListener('visibilitychange', () => {
+      if (this.document.visibilityState === 'visible' && this.current()) void this.load();
+    });
   }
 
-  /** Nạp lại `me`. Gộp các lần gọi trùng nhau. 401 thì coi như chưa đăng nhập; lỗi mạng thì giữ nguyên. */
+  /** Nạp lại `me`. Gộp các lần gọi trùng nhau. Lỗi mạng thì giữ nguyên `me`. */
   load(): Promise<Me | null> {
     this.inflight ??= firstValueFrom(this.http.get<Me>('/api/auth/me'))
       .then(me => {
+        const before = this.current();
+        if (before && before.userName !== me.userName) {
+          // Cookie phiên đã là của người khác (đăng nhập ở tab khác): không trộn tên người cũ với số của người mới.
+          this.document.defaultView?.location.reload();
+          return before;
+        }
         this.current.set(me);
+        this.unavailableState.set(false);
         this.hadSession = true;
         return me;
       })
       .catch((err: unknown) => {
-        if (toProblem(err).status === 401) this.current.set(null);
+        const p = toProblem(err);
+        if (p.status === 401) {
+          this.unavailableState.set(false);
+          // Đã từng có phiên mà me trả 401: phiên hết giữa chừng, về đăng nhập (review CR7, mục 4).
+          if (this.hadSession) this.sessionExpired();
+          else this.current.set(null);
+        } else if (!this.hadSession && errorKind(p) === 'unavailable') {
+          this.unavailableState.set(true);
+        }
         return this.current();
       })
       .finally(() => (this.inflight = null));
     return this.inflight;
+  }
+
+  /** Thử nạp lại `me` sau khi khởi động lỗi; được thì đi tiếp tới đúng địa chỉ đang mở. */
+  async retryStartup(): Promise<void> {
+    await this.load();
+    if (this.unavailableState()) return;
+    await this.router.navigateByUrl(this.startUrl);
   }
 
   login(userName: string, password: string): Promise<Me> {
@@ -77,6 +132,7 @@ export class AuthService {
 
   /** Sau khi đăng nhập: điều hướng cứng để không còn state của phiên trước (contract mục 10). */
   enter(me: Me, returnUrl: unknown): void {
+    this.channel?.postMessage('login');
     const back = safeReturnUrl(returnUrl);
     if (me.mustChangePassword) {
       this.document.location.assign(CHANGE_PASSWORD_PATH + (back ? `?returnUrl=${encodeURIComponent(back)}` : ''));
@@ -107,6 +163,7 @@ export class AuthService {
         throw err;
       }
     }
+    this.channel?.postMessage('logout');
     this.document.location.assign(LOGIN_PATH);
   }
 
@@ -140,6 +197,11 @@ export class AuthService {
 
   /** 401 ngoài login/me: sang trang đăng nhập, kèm `returnUrl` và `reason=expired` nếu phiên trang này đã có `me`. */
   sessionExpired(): void {
+    // Đã ở trang đăng nhập (401 thứ hai tới muộn): giữ nguyên returnUrl đang có.
+    if (pathOf(this.router.url) === LOGIN_PATH) {
+      this.current.set(null);
+      return;
+    }
     if (this.redirecting) return;
     this.redirecting = true;
     const returnUrl = safeReturnUrl(this.router.url);

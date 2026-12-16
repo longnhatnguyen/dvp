@@ -89,10 +89,18 @@ describe('safeReturnUrl (contract mục 10)', () => {
     assert.equal(safeReturnUrl('/nhan-su?period=year&index=1'), '/nhan-su?period=year&index=1');
     assert.equal(safeReturnUrl('/'), '/');
     assert.equal(safeReturnUrl('/tong-quan#x'), '/tong-quan#x');
+    assert.equal(safeReturnUrl('/quan-tri/nhat-ky?page=2'), '/quan-tri/nhat-ky?page=2');
+    assert.equal(safeReturnUrl('/doi-mat-khau'), '/doi-mat-khau');
+    assert.equal(safeReturnUrl('/./tai-chinh'), '/tai-chinh');
   });
   test('chặn chuyển ra ngoài và trang đăng nhập', () => {
     for (const bad of ['//evil.com', '/\\evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', 'evil.com', '', '/dang-nhap',
-      '/dang-nhap?returnUrl=/x', '/a/../dang-nhap', '/x\\y']) {
+      '/dang-nhap?returnUrl=/x', '/a/../dang-nhap', '/x\\y',
+      // Dot-segment: chuẩn hoá xong mới thành "//evil.test" (review CR7, Critical 1).
+      '/.//evil.test/dang-nhap', '/%2e//evil.test/', '/%2E//evil.test/', '/tong-quan/..//evil.test/x?a=1', '/./%2F/evil.test',
+      '/%2e%2e//evil.test', '/a/b/../..//evil.test', '/%5Cevil.test', '/%5C%5Cevil.test', '/%2F%2Fevil.test',
+      // Đường dẫn lạ hoặc không phải màn đã biết.
+      '/khong-ton-tai', '/khong-co-quyen?trang=x', '/dang-nhap/x']) {
       assert.equal(safeReturnUrl(bad), null, JSON.stringify(bad));
     }
     assert.equal(safeReturnUrl(null), null);

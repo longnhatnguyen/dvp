@@ -6,8 +6,13 @@ import { TabId } from './models';
 import { TABS } from './tabs';
 
 /** Chưa đăng nhập thì sang `/dang-nhap?returnUrl=…`. */
-export const authGuard: CanActivateFn = (_route, state) =>
-  inject(AuthService).me() ? true : inject(Router).createUrlTree([LOGIN_PATH], { queryParams: { returnUrl: safeReturnUrl(state.url) } });
+export const authGuard: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthService);
+  if (auth.me()) return true;
+  // Chưa biết đã đăng nhập hay chưa (máy chủ không trả lời): ở lại, App hiện "Không kết nối được máy chủ".
+  if (auth.unavailable()) return false;
+  return inject(Router).createUrlTree([LOGIN_PATH], { queryParams: { returnUrl: safeReturnUrl(state.url) } });
+};
 
 /** Đang bị bắt đổi mật khẩu thì chỉ được ở `/doi-mat-khau` (contract mục 2). */
 export const mustChangeGuard: CanActivateFn = (_route, state) =>

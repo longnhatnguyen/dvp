@@ -58,6 +58,10 @@ export class PasswordField {
     return ids.length ? ids.join(' ') : null;
   });
 
+  hide(): void {
+    this.visible.set(false);
+  }
+
   focus(): void {
     this.input().nativeElement.focus();
   }
