@@ -55,6 +55,56 @@ public sealed class DisabledSessionTests(DvpApiFactory factory) : IClassFixture<
         // Không chờ: contract mục 2, mọi request đã đăng nhập đều kiểm trạng thái khoá.
         using var next = await session.GetAsync($"/api/dashboard/finance?{Demo.Nov2026}");
         await Expect.SessionRejected(next);
+        Assert.True(Expect.ClearsSessionCookie(next), "Phiên của tài khoản bị khoá phải bị xoá cookie.");
+    }
+
+    [Fact]
+    public async Task Old_cookie_after_password_change_is_rejected_without_clearing_cookie()
+    {
+        using var session = new ApiSession(factory);
+        await session.LoginAsync(Demo.NhanSu, factory.DemoPassword);
+        var oldCookie = session.Cookie("dvp.auth")!;
+        using (var change = await session.PostAsync("/api/auth/change-password",
+                   new { currentPassword = factory.DemoPassword, newPassword = Secrets.NewPassword() }))
+            await Expect.Status(change, HttpStatusCode.NoContent);
+
+        // Cookie cũ (ví dụ một request song song gửi trước khi trình duyệt nhận cookie mới) bị từ chối,
+        // nhưng không được kèm lệnh xoá dvp.auth: lệnh đó sẽ đăng xuất luôn phiên mới hợp lệ trong cùng trình duyệt.
+        using var stale = new ApiSession(factory);
+        stale.SetCookie("dvp.auth", oldCookie);
+        using var response = await stale.GetAsync($"/api/dashboard/workforce?{Demo.Nov2026}");
+        await Expect.Problem(response, HttpStatusCode.Unauthorized, "unauthenticated");
+        Assert.False(Expect.ClearsSessionCookie(response), "401 vì cookie cũ không được xoá dvp.auth.");
+
+        await session.GetObjectAsync($"/api/dashboard/workforce?{Demo.Nov2026}");
+    }
+
+    [Fact]
+    public async Task Disable_racing_change_password_never_errors()
+    {
+        await using var isolated = new DvpApiFactory();
+        var admin = await AdminApi.LoginAsync(isolated);
+        using var _ = admin.Session;
+        var allowed = new[] { HttpStatusCode.NoContent, HttpStatusCode.Unauthorized, HttpStatusCode.BadRequest };
+
+        for (var i = 0; i < 20; i++)
+        {
+            var userName = $"dua.{i}";
+            var (id, temporary, _) = await admin.CreateUserAsync(userName, null, "Khai thác");
+            using var user = new ApiSession(isolated);
+            await user.LoginAsync(userName, temporary);
+
+            var disable = admin.Session.PostAsync($"/api/admin/users/{id}/disable");
+            var change = user.PostAsync("/api/auth/change-password", new { currentPassword = temporary, newPassword = Secrets.NewPassword() });
+            await Task.WhenAll(disable, change);
+
+            using var d = await disable;
+            using var c = await change;
+            Assert.True(allowed.Contains(d.StatusCode), $"Lượt {i}: disable trả {(int)d.StatusCode} {await d.Content.ReadAsStringAsync()}");
+            Assert.True(allowed.Contains(c.StatusCode), $"Lượt {i}: change-password trả {(int)c.StatusCode} {await c.Content.ReadAsStringAsync()}");
+            // Kết thúc nào cũng phải để tài khoản ở trạng thái khoá.
+            Assert.Equal("disabled", (string?)(await admin.UserAsync(userName))["status"]);
+        }
     }
 
     [Fact]
@@ -67,11 +117,14 @@ public sealed class DisabledSessionTests(DvpApiFactory factory) : IClassFixture<
         using var __ = admin2;
         var bgdId = await admin.UserIdAsync(Demo.Bgd);
 
+        var stolenCookie = admin2.Cookie("dvp.auth")!;
         using (var disable = await admin.Session.PostAsync($"/api/admin/users/{admin2Id}/disable"))
             await Expect.Status(disable, HttpStatusCode.NoContent);
 
         foreach (var url in new[] { $"/api/admin/users/{admin2Id}/enable", $"/api/admin/users/{bgdId}/disable", $"/api/admin/users/{bgdId}/reset-password" })
         {
+            // Response đầu tiên xoá cookie; kẻ giữ bản sao cookie vẫn gửi lại nó cho các lần sau.
+            admin2.SetCookie("dvp.auth", stolenCookie);
             using var response = await admin2.PostAsync(url);
             await Expect.SessionRejected(response);
         }

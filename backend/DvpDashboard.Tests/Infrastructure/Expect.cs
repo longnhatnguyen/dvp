@@ -26,16 +26,15 @@ public static class Expect
         return problem;
     }
 
-    /// <summary>
-    /// Phiên của tài khoản đã bị khoá bị từ chối. Contract mục 2 chỉ nói 401, không nói mã;
-    /// chấp nhận "unauthenticated" (phiên hết hiệu lực) hoặc "disabled".
-    /// </summary>
-    public static async Task SessionRejected(HttpResponseMessage response)
-    {
-        await Status(response, HttpStatusCode.Unauthorized);
-        var code = (string?)(await Json.ReadObjectAsync(response))["code"];
-        Assert.Contains(code, new[] { "unauthenticated", "disabled" });
-    }
+    /// <summary>Phiên đang mở của tài khoản bị khoá: 401 disabled ở mọi API (contract mục 1).</summary>
+    public static Task SessionRejected(HttpResponseMessage response) =>
+        Problem(response, HttpStatusCode.Unauthorized, "disabled");
+
+    /// <summary>Response có Set-Cookie xoá cookie phiên dvp.auth.</summary>
+    public static bool ClearsSessionCookie(HttpResponseMessage response) =>
+        response.Headers.TryGetValues("Set-Cookie", out var cookies)
+        && cookies.Any(c => c.StartsWith("dvp.auth=;", StringComparison.Ordinal)
+            || (c.StartsWith("dvp.auth=", StringComparison.Ordinal) && c.Contains("expires=Thu, 01 Jan 1970", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>400 validation có errors.&lt;field&gt; (contract mục 1).</summary>
     public static async Task<JsonObject> ValidationError(HttpResponseMessage response, string field)
