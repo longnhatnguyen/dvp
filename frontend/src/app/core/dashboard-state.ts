@@ -3,6 +3,7 @@ import { Injectable, Signal, computed, inject, linkedSignal } from '@angular/cor
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { errorKind, toProblem } from './auth-rules';
 import { CompareMode, Dashboard, Meta, PeriodType, TabId } from './models';
 
 export interface PeriodOption {
@@ -10,6 +11,13 @@ export interface PeriodOption {
   year: number;
   index: number;
   label: string;
+}
+
+/** Lỗi không được giữ số cũ: hết phiên (401) hoặc thiếu quyền (403). */
+function dropsData(error: unknown): boolean {
+  if (!error) return false;
+  const kind = errorKind(toProblem(error));
+  return kind === 'unauthenticated' || kind === 'forbidden' || kind === 'must_change';
 }
 
 const TYPE_LABEL: Record<PeriodType, string> = { month: 'Tháng', quarter: 'Quý', year: 'Năm' };
@@ -91,8 +99,8 @@ export class DashboardState {
 
   /**
    * Dữ liệu 1 tab theo bộ lọc hiện tại. Khi đổi bộ lọc, giữ dữ liệu cũ hiển thị mờ cho tới khi có dữ liệu mới.
-   * Nếu tải lỗi: dữ liệu cũ vẫn hiển thị mờ, còn PageState báo lỗi và cho thử lại, để số của kỳ cũ không bị
-   * tưởng là số của kỳ mới.
+   * Nếu tải lỗi mạng hoặc 5xx: dữ liệu cũ vẫn hiển thị mờ, còn PageState báo lỗi và cho thử lại, để số của kỳ cũ
+   * không bị tưởng là số của kỳ mới. Gặp 401 hoặc 403 thì xoá số cũ, interceptor lo điều hướng.
    * Trạng thái tải gộp cả /api/meta: meta lỗi thì báo lỗi và thử lại meta, thay vì kẹt mãi ở khung xương.
    */
   dashboard(tab: Signal<TabId>) {
@@ -104,9 +112,14 @@ export class DashboardState {
         params: { periodType: this.periodType(), year: period.year, index: period.index, compare: this.compare() },
       };
     });
-    const data = linkedSignal<Dashboard | undefined, Dashboard | undefined>({
-      source: () => (resource.hasValue() ? resource.value() : undefined),
-      computation: (next, previous) => next ?? previous?.value,
+    // 401/403: xoá số cũ ngay (VAN_DIJK R1). Không giữ số kỳ trước dưới lớp mờ như khi mất mạng,
+    // vì người xem có thể vừa mất quyền với chính số đó.
+    const data = linkedSignal<{ value: Dashboard | undefined; drop: boolean }, Dashboard | undefined>({
+      source: () => ({
+        value: resource.hasValue() ? resource.value() : undefined,
+        drop: dropsData(resource.error()) || dropsData(this.meta.error()),
+      }),
+      computation: (next, previous) => (next.drop ? undefined : (next.value ?? previous?.value)),
     });
     const load = {
       isLoading: computed(() => this.meta.isLoading() || resource.isLoading()),
