@@ -4,6 +4,10 @@ import { AdminApi, CONFLICT_MESSAGES, problemMessage, toProblem } from './admin-
 import { AdminDialog } from './admin-dialog';
 import { Department, PERM, Role, UserSummary, describePermissions } from './admin.models';
 import { TempPassword } from './temp-password';
+import { TABS } from '../../core/tabs';
+import { AdminPage, Visibility, computeVisibility, diffLabels, permissionsOf } from './visibility';
+
+const ADMIN_LABEL: Record<AdminPage, string> = { users: 'Tài khoản', roles: 'Vai trò', audit: 'Nhật ký' };
 
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 
@@ -75,6 +79,39 @@ export class UserForm {
     const keepsSystem = this.roleIds().some(id => systemIds.has(id));
     return holders.length === 1 && holders[0].id === u.id && !keepsSystem;
   });
+
+  // ----- Xem trước "tài khoản này sẽ thấy" (P1-9), tính thuần theo contract mục 4 -----
+  protected readonly visibility = computed(() => computeVisibility(this.selectedPerms(), this.departmentCode()));
+  private readonly savedVisibility = computed(() => {
+    const u = this.user();
+    return u ? computeVisibility(permissionsOf(u.roles.map(r => r.id), this.roles()), u.department?.code ?? null) : null;
+  });
+  protected readonly preview = computed(() => {
+    const v = this.visibility();
+    return { tabs: this.tabLabels(v, this.departmentCode()), admin: v.admin.map(a => ADMIN_LABEL[a]) };
+  });
+  protected readonly change = computed(() => {
+    const before = this.savedVisibility();
+    if (!before) return null;
+    const flat = (v: Visibility, dept: string | null) => [
+      ...this.tabLabels(v, dept),
+      ...v.admin.map(a => `Quản trị ${ADMIN_LABEL[a].toLowerCase()}`),
+    ];
+    const d = diffLabels(flat(before, this.user()?.department?.code ?? null), flat(this.visibility(), this.departmentCode()));
+    const parts = [];
+    if (d.added.length) parts.push(`thêm ${d.added.join(', ')}`);
+    if (d.removed.length) parts.push(`mất ${d.removed.join(', ')}`);
+    return parts.length ? parts.join('; ') : null;
+  });
+
+  private tabLabels(v: Visibility, deptCode: string | null): string[] {
+    const dept = this.departments().find(d => d.code === deptCode)?.name;
+    return v.tabs.map(id => {
+      const label = TABS.find(t => t.id === id)?.label ?? id;
+      if (id !== 'workforce') return label;
+      return v.workforceScope === 'own' ? `${label} (chỉ phòng ${dept ?? 'của mình'})` : `${label} (mọi phòng)`;
+    });
+  }
 
   protected readonly selfLosesUsersPage = computed(() => this.isSelf() && !this.selectedPerms().has(PERM.adminUsers));
 

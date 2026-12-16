@@ -79,6 +79,26 @@
         </fieldset>
       </div>
 
+      <section class="preview" aria-labelledby="uf-preview-t">
+        <h3 id="uf-preview-t">Tài khoản này sẽ thấy</h3>
+        @if (preview().tabs.length || preview().admin.length) {
+          <dl>
+            <dt>Màn số liệu</dt>
+            <dd>{{ preview().tabs.length ? preview().tabs.join(' · ') : 'Không có' }}</dd>
+            <dt>Trang quản trị</dt>
+            <dd>{{ preview().admin.length ? preview().admin.join(' · ') : 'Không có' }}</dd>
+          </dl>
+        } @else {
+          <p class="muted">Chưa thấy màn nào. {{ roleIds().length ? '' : 'Chọn ít nhất một vai trò.' }}</p>
+        }
+        @if (visibility().needsDepartment) {
+          <p class="warn"><app-icon name="warning" [size]="15" />Nhân sự &amp; Lương chưa hiện vì chưa chọn phòng ban.</p>
+        }
+        @if (change(); as c) {
+          <p class="change" role="status">So với hiện tại: {{ c }}</p>
+        }
+      </section>
+
       @if (selfLosesUsersPage()) {
         <div class="alert alert--warning">
           <app-icon name="warning" [size]="18" />

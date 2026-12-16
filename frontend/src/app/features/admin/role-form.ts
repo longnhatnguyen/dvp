@@ -9,6 +9,10 @@ export type WorkforceScope = 'none' | 'own' | 'all';
 
 const KNOWN = new Set(PERMISSIONS.map(p => p.code));
 
+function scopeOf(s: ReadonlySet<string>): WorkforceScope {
+  return s.has(PERM.workforceAll) ? 'all' : s.has(PERM.workforceOwn) ? 'own' : 'none';
+}
+
 /**
  * Tạo hoặc sửa vai trò: tên, mô tả, quyền theo nhóm của contract mục 4.
  * Nhân sự & Lương chọn bằng radio nên không thể có cả `all` lẫn `own`.
@@ -49,9 +53,25 @@ export class RoleForm {
 
   protected readonly isSystem = computed(() => !!this.role()?.system);
   protected readonly heading = computed(() => (this.role() ? `Sửa vai trò ${this.role()!.name}` : 'Thêm vai trò'));
-  protected readonly scope = computed<WorkforceScope>(() =>
-    this.perms().has(PERM.workforceAll) ? 'all' : this.perms().has(PERM.workforceOwn) ? 'own' : 'none',
-  );
+  protected readonly scope = computed<WorkforceScope>(() => scopeOf(this.perms()));
+
+  /** Tóm tắt thay đổi so với bản đang lưu, hiện ngay trên nút lưu. */
+  protected readonly changes = computed(() => {
+    const r = this.role();
+    if (!r) return [];
+    const before = new Set(r.permissions);
+    const now = this.perms();
+    const out: string[] = [];
+    const added = PERMISSIONS.filter(p => p.group !== 'Nhân sự & Lương' && now.has(p.code) && !before.has(p.code)).map(p => p.name);
+    const removed = PERMISSIONS.filter(p => p.group !== 'Nhân sự & Lương' && !now.has(p.code) && before.has(p.code)).map(p => p.name);
+    if (added.length) out.push(`Thêm: ${added.join(', ')}`);
+    if (removed.length) out.push(`Bỏ: ${removed.join(', ')}`);
+    const label = (s: Set<string>) => this.scopes.find(x => x.id === scopeOf(s))!.label;
+    if (scopeOf(before) !== scopeOf(now)) out.push(`Nhân sự & Lương: ${label(before)} → ${label(now)}`);
+    const name = this.name().trim();
+    if (name !== r.name) out.push(`Đổi tên: ${r.name} → ${name}`);
+    return out;
+  });
 
   protected readonly errors = computed<Partial<Record<Field, string>>>(() => {
     const e: Partial<Record<Field, string>> = {};

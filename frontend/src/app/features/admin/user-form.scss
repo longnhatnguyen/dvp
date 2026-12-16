@@ -35,5 +35,20 @@
   font-weight: 500;
 }
 
+.preview {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+  h3 { margin: 0; font-size: 13px; font-weight: 650; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+  dt { color: var(--text-3); }
+  dd { margin: 0; color: var(--text-1); font-weight: 500; }
+  p { margin: 0; }
+}
+.warn { display: flex; gap: 6px; align-items: center; color: var(--warning-text); }
+.change { color: var(--text-1); }
 .note { margin: 0; font-size: 13px; color: var(--text-2); }
 .done { display: grid; gap: 16px; p { margin: 0; } }
