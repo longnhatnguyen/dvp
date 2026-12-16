@@ -1,0 +1,49 @@
+:host { display: block; container-type: inline-size; }
+.head-action { margin-left: auto; }
+.notice { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: -8px 0 8px; font-size: 13px; color: var(--good-text); }
+
+// Rộng: ma trận đủ 7 vai trò × 8 quyền. Hẹp: mỗi vai trò một khối, quyền ghi bằng chữ.
+.scroll { overflow-x: auto; }
+.compact { display: none; margin: 0; padding: 0; list-style: none; }
+.compact li { display: flex; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.compact__text { display: grid; gap: 2px; min-width: 0; }
+.compact__perms { font-size: 13px; color: var(--text-2); }
+@container (max-width: 820px) {
+  .scroll { display: none; }
+  .compact { display: block; }
+}
+.matrix { table-layout: fixed; min-width: 860px; }
+.matrix th, .matrix td { vertical-align: middle; }
+.matrix tbody tr:hover { background: transparent; }
+.matrix thead th { white-space: normal; text-align: center; line-height: 1.3; }
+.matrix .groups th[scope='colgroup'] { border-bottom: 1px solid var(--border-strong); color: var(--text-1); }
+.role-col { width: 23%; text-align: left !important; white-space: normal; }
+tbody .role-col { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.perm { width: 8.5%; text-align: center; }
+.wf { width: 11%; text-align: center; white-space: normal; }
+.num { width: 7%; text-align: right; }
+.actions { width: 96px; }
+.actions__in { display: flex; justify-content: flex-end; gap: 4px; }
+.none { color: var(--text-3); }
+td.perm app-icon { color: var(--text-1); }
+
+.role-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: 600; }
+.desc { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-3); }
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.legend { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--text-2); }
+.legend li { display: flex; gap: 6px; align-items: flex-start; }
+.legend app-icon { margin-top: 3px; }
+
+.empty { display: grid; justify-items: center; gap: 12px; padding: 32px 16px; text-align: center; color: var(--text-2); p { margin: 0; } }
+.skel { height: 48px; margin-top: 8px; border-radius: 8px; background: var(--surface-2); }

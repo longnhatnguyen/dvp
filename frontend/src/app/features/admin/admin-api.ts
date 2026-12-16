@@ -97,6 +97,9 @@ export const CONFLICT_MESSAGES: Record<string, string> = {
   concurrency_conflict: 'Tài khoản vừa được người khác sửa. Đã tải lại thông tin mới nhất, hãy kiểm tra rồi làm lại.',
 };
 
+/** concurrency_conflict khi sửa vai trò: cùng ý, khác đối tượng. */
+export const ROLE_CONFLICT = 'Vai trò vừa được người khác sửa. Đã tải lại quyền mới nhất, hãy kiểm tra rồi làm lại.';
+
 /** Câu báo lỗi chung cho một thao tác ghi. Lỗi theo trường (400 validation) do form tự gắn vào ô. */
 export function problemMessage(p: Problem, notFound = 'Không tìm thấy mục này. Có thể nó vừa bị xoá.'): string {
   if (p.status === 409 && p.code && CONFLICT_MESSAGES[p.code]) return CONFLICT_MESSAGES[p.code];

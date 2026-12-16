@@ -1,0 +1,148 @@
+<div class="page-head">
+  <h1>Vai trò</h1>
+  @if (roles.hasValue()) { <span class="page-head__period">{{ list().length }} vai trò</span> }
+  <button type="button" class="btn btn--primary head-action" (click)="open({ kind: 'form', roleId: null })" [disabled]="!roles.hasValue()">
+    <app-icon name="adminPlus" [size]="16" />Thêm vai trò
+  </button>
+</div>
+
+<p class="notice" role="status">
+  @if (notice()) { <app-icon name="good" [size]="16" />{{ notice() }} }
+</p>
+
+@if (!roles.hasValue() && loadFailure(); as f) {
+  <div class="card error-box" role="alert">
+    <app-icon [name]="f.forbidden ? 'lock' : 'critical'" [size]="22" />
+    <div>
+      <b>{{ f.forbidden ? 'Không có quyền quản lý vai trò' : 'Không tải được danh sách vai trò' }}</b>
+      <p>{{ f.message }}</p>
+    </div>
+    @if (f.forbidden) {
+      <a class="btn" routerLink="/">Về trang đầu</a>
+    } @else {
+      <button type="button" class="btn" (click)="roles.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+    }
+  </div>
+} @else if (!roles.hasValue()) {
+  <div class="card" aria-busy="true" aria-label="Đang tải danh sách vai trò">
+    @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) { <div class="skel"></div> }
+  </div>
+} @else if (list().length === 0) {
+  <div class="card empty">
+    <p>Chưa có vai trò nào. Tạo vai trò để gán quyền cho tài khoản.</p>
+    <button type="button" class="btn btn--primary" (click)="open({ kind: 'form', roleId: null })"><app-icon name="adminPlus" [size]="16" />Thêm vai trò</button>
+  </div>
+} @else {
+  <section class="card" aria-labelledby="matrix-title">
+    <h2 id="matrix-title" class="sr-only">Ma trận quyền theo vai trò</h2>
+    <div class="scroll">
+      <table class="data-table matrix">
+        <thead>
+          <tr class="groups">
+            <th scope="col" rowspan="2" class="role-col">Vai trò</th>
+            <th scope="colgroup" colspan="3">Màn hình</th>
+            <th scope="col" rowspan="2" class="wf">Nhân sự &amp; Lương</th>
+            <th scope="colgroup" colspan="3">Quản trị</th>
+            <th scope="col" rowspan="2" class="num">Tài khoản</th>
+            <th scope="col" rowspan="2"><span class="sr-only">Thao tác</span></th>
+          </tr>
+          <tr>
+            @for (p of screens; track p.code) { <th scope="col" class="perm">{{ p.name }}</th> }
+            @for (p of admins; track p.code) { <th scope="col" class="perm">{{ p.name }}</th> }
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of list(); track r.id) {
+            <tr>
+              <th scope="row" class="role-col">
+                <span class="role-name">
+                  {{ r.name }}
+                  @if (r.system) { <span class="tag"><app-icon name="lock" [size]="12" />Hệ thống</span> }
+                </span>
+                @if (r.description) { <span class="desc">{{ r.description }}</span> }
+              </th>
+              @for (p of screens; track p.code) {
+                <td class="perm">
+                  @if (has(r, p.code)) { <app-icon name="check" [size]="18" /><span class="sr-only">Có</span> }
+                  @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
+                </td>
+              }
+              <td class="wf">
+                @if (workforce(r); as w) { {{ w }} } @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
+              </td>
+              @for (p of admins; track p.code) {
+                <td class="perm">
+                  @if (has(r, p.code)) { <app-icon name="check" [size]="18" /><span class="sr-only">Có</span> }
+                  @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
+                </td>
+              }
+              <td class="num">{{ r.userCount }}</td>
+              <td class="actions">
+                <div class="actions__in">
+                  <button type="button" class="icon-btn" (click)="open({ kind: 'form', roleId: r.id })" [attr.aria-label]="'Sửa vai trò ' + r.name">
+                    <app-icon name="adminPencil" [size]="16" />
+                  </button>
+                  @if (canDelete(r)) {
+                    <button type="button" class="icon-btn" (click)="open({ kind: 'delete', role: r })" [attr.aria-label]="'Xoá vai trò ' + r.name">
+                      <app-icon name="adminTrash" [size]="16" />
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <ul class="compact">
+      @for (r of list(); track r.id) {
+        <li>
+          <div class="compact__text">
+            <span class="role-name">
+              {{ r.name }}
+              @if (r.system) { <span class="tag"><app-icon name="lock" [size]="12" />Hệ thống</span> }
+            </span>
+            <span class="compact__perms">{{ summary(r) }}</span>
+            <span class="desc">{{ r.userCount }} tài khoản</span>
+          </div>
+          <div class="actions__in">
+            <button type="button" class="icon-btn" (click)="open({ kind: 'form', roleId: r.id })" [attr.aria-label]="'Sửa vai trò ' + r.name">
+              <app-icon name="adminPencil" [size]="16" />
+            </button>
+            @if (canDelete(r)) {
+              <button type="button" class="icon-btn" (click)="open({ kind: 'delete', role: r })" [attr.aria-label]="'Xoá vai trò ' + r.name">
+                <app-icon name="adminTrash" [size]="16" />
+              </button>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+    <ul class="legend">
+      <li><app-icon name="lock" [size]="13" />Vai trò hệ thống không xoá được và luôn giữ quyền Quản lý tài khoản, Quản lý vai trò, để hệ thống luôn có người quản trị được.</li>
+      <li>Chỉ xoá được vai trò chưa gán cho tài khoản nào. Đổi quyền có hiệu lực trong ≤ 1 phút, người dùng không cần đăng nhập lại.</li>
+    </ul>
+  </section>
+}
+
+@if (dialog(); as d) {
+  @if (d.kind === 'form') {
+    <app-role-form [role]="formRole()" (saved)="onSaved($event)" (stale)="roles.reload()" (closed)="dialog.set(null)" />
+  } @else {
+    <app-admin-dialog #dd [heading]="'Xoá vai trò ' + d.role.name + '?'" [busy]="busy()" (closed)="dialog.set(null)">
+      <ul class="consequences">
+        <li>Vai trò bị xoá hẳn, không khôi phục được. Muốn dùng lại phải tạo lại từ đầu.</li>
+        <li>Hiện không có tài khoản nào mang vai trò này.</li>
+      </ul>
+      <div aria-live="assertive">
+        @if (d.error) { <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ d.error }}</p></div> }
+      </div>
+      <div actions>
+        <button type="button" class="btn" (click)="dd.close()" [disabled]="busy()" autofocus>Huỷ</button>
+        <button type="button" class="btn btn--danger" (click)="remove()" [disabled]="busy() || !!d.error">
+          {{ busy() ? 'Đang xoá…' : 'Xoá vai trò' }}
+        </button>
+      </div>
+    </app-admin-dialog>
+  }
+}
