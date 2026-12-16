@@ -122,7 +122,7 @@ export interface Gap {
   met: boolean;
   /** Độ lớn, không dấu: "1,02 tỷ", "1.738", "2,3 điểm %". */
   abs: string;
-  /** Độ lớn tương đối, không dấu: "3,7%". Null với chỉ tiêu dạng % (đã ghi bằng điểm %) hoặc khi mốc bằng 0. */
+  /** Độ lớn tương đối, không dấu: "3,7%". Null với chỉ tiêu dạng % (đã ghi bằng điểm %), khi mốc bằng 0 hoặc số âm. */
   pct: string | null;
   /** Đủ dấu, dùng trong ô và cảnh báo: "−1,02 tỷ (−3,7%)", "+1.738 (+2,6%)", "−2,3 điểm %". */
   text: string;
@@ -149,7 +149,8 @@ export function gap(value: number, reference: number, format: ValueFormat, decim
   const money = format === 'currency';
   const raw = value - reference;
   const shown = money ? Math.round(raw) : round(raw, decimals);
-  const ratio = reference === 0 ? null : (raw / Math.abs(reference)) * 100;
+  // % so với mốc bằng 0 hoặc khi số/mốc âm (lỗ) không có nghĩa: chỉ ghi số tuyệt đối.
+  const ratio = reference === 0 || reference < 0 || value < 0 ? null : (raw / Math.abs(reference)) * 100;
   const v = round(value, decimals);
   const r = round(reference, decimals);
   const met = shown === 0 || (r !== 0 && (Math.abs(v - r) / Math.abs(r)) * 100 < MET_THRESHOLD_PCT);

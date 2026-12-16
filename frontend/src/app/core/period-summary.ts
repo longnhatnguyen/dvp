@@ -47,9 +47,29 @@ function polarity(k: KpiValue, g: Gap): Clause['polarity'] {
   return (k.direction === 'HigherBetter') === up ? 1 : -1;
 }
 
+/** Lãi/lỗ thay cho số âm: "lỗ 1,23 tỷ", "lãi 2,00 tỷ". */
+function profitWord(v: number): string {
+  return `${v < 0 ? 'lỗ' : 'lãi'} ${formatShort(Math.abs(v), 'currency', 1)}`;
+}
+
+/**
+ * Số hoặc mốc âm (lỗ): % không có nghĩa, nên nói thẳng hai con số. Lợi nhuận dùng chữ lãi/lỗ:
+ * "lỗ 1,23 tỷ (cùng kỳ lỗ 3,50 tỷ)", "lỗ 1,23 tỷ, trong khi KH lãi 2,00 tỷ".
+ */
+function signedClause(k: KpiValue, name: string, value: number, reference: number, ref: string): Clause {
+  const p: Clause['polarity'] = value === reference || k.direction === 'Neutral' ? 0 : (k.direction === 'HigherBetter') === value > reference ? 1 : -1;
+  if (k.code === 'profit') {
+    const same = value < 0 === reference < 0;
+    const text = `${profitWord(value)}${same ? ` (${ref} ${profitWord(reference)})` : `, trong khi ${ref} ${profitWord(reference)}`}`;
+    return { text, polarity: p };
+  }
+  return { text: `${name} ${formatShort(value, k.format, k.decimals)} (${ref} ${formatShort(reference, k.format, k.decimals)})`, polarity: p };
+}
+
 function clause(k: KpiValue, name: string, yoy: boolean): Clause | null {
   const reference = yoy ? k.previous : k.target;
   if (k.value == null || reference == null) return null;
+  if (k.value < 0 || reference < 0) return signedClause(k, name, k.value, reference, yoy ? 'cùng kỳ' : 'KH');
   const g = gap(k.value, reference, k.format, k.decimals);
   const p = polarity(k, g);
   const m = magnitude(k, g);

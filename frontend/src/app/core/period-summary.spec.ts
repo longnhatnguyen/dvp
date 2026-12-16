@@ -114,6 +114,15 @@ test('so cùng kỳ khi chưa có số năm trước', () => {
   assert.ok(periodSummary(dash('yoy', kpis)).startsWith('Chưa có số liệu cùng kỳ năm trước để so sánh. Theo KH và chỉ tiêu, 4 mục'));
 });
 
+test('lợi nhuận âm: nói lãi/lỗ, không ghi %', () => {
+  const loss = (value: number, previous: number, target: number) =>
+    KPIS.map(x => (x.code === 'profit' ? { ...x, value, previous, target } : x));
+  assert.ok(periodSummary(dash('yoy', loss(-1.23e9, -3.5e9, 2e9))).includes(', lỗ 1,23 tỷ (cùng kỳ lỗ 3,50 tỷ).'));
+  assert.ok(periodSummary(dash('plan', loss(-1.23e9, -3.5e9, 2e9))).includes('lỗ 1,23 tỷ, trong khi KH lãi 2,00 tỷ.'));
+  assert.ok(periodSummary(dash('yoy', loss(1.23e9, -3.5e9, 2e9))).includes('lãi 1,23 tỷ, trong khi cùng kỳ lỗ 3,50 tỷ.'));
+  assert.equal(gap(-1.23e9, -3.5e9, 'currency', 1).text, '+2,27 tỷ');
+});
+
 test('cảnh báo v1.1 có số thì định dạng như ô KPI', () => {
   const margin: Alert = {
     ...ALERTS[2], kpiCode: 'margin', value: 37.5772, reference: 39.8741, referenceKind: 'plan', unit: '%', format: 'percent', decimals: 1,
