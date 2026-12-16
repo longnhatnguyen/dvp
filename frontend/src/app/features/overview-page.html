@@ -42,7 +42,7 @@
 
     <section class="kpi-grid kpi-grid--4" aria-label="Chỉ số chính">
       @for (k of d.kpis; track k.code) {
-        <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" />
+        <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" [compare]="d.compare" />
       }
     </section>
 
