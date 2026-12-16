@@ -39,8 +39,13 @@ public sealed class AdminGuardrailTests
         var assistant = new AdminApi(assistantSession);
         var adminId = await assistant.UserIdAsync(Demo.Admin);
 
+        // Hai luật cùng chặn: last_admin, và trợ lý không được thao tác lên tài khoản có admin:* (N1). CR7 chấp nhận cả hai mã.
         using (var disable = await assistantSession.PostAsync($"/api/admin/users/{adminId}/disable"))
-            await Expect.Problem(disable, HttpStatusCode.Conflict, "last_admin");
+        {
+            var code = (string?)(await Json.ReadObjectAsync(disable))["code"];
+            Assert.True((disable.StatusCode, code) is (HttpStatusCode.Conflict, "last_admin") or (HttpStatusCode.Forbidden, "forbidden"),
+                $"Nhận {(int)disable.StatusCode} {code}");
+        }
         // Gỡ vai trò hệ thống của chính mình khi là admin cuối cùng. (Trợ lý thì không được gỡ vai trò quản trị: 403, xem test dưới.)
         using (var demote = await admin.UpdateUserAsync(Demo.Admin, roleNames: ["Ban Giám đốc"]))
             await Expect.Problem(demote, HttpStatusCode.Conflict, "last_admin");
@@ -116,6 +121,108 @@ public sealed class AdminGuardrailTests
 
         Assert.Equal(["admin:roles"], Json.Strings((await admin.RoleAsync("Quản lý vai trò"))["permissions"]));
         Assert.Equal(["roles"], Json.Strings((await session.MeAsync())["admin"]));
+    }
+
+    [Fact]
+    public async Task User_admin_cannot_take_over_accounts_holding_admin_permissions()
+    {
+        await using var factory = new DvpApiFactory();
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+        await admin.CreateRoleAsync("Trợ lý tài khoản", "admin:users");
+        await admin.CreateRoleAsync("Kiểm soát nhật ký", "admin:audit");
+        var (_, assistantTemp, _) = await admin.CreateUserAsync("tro.ly3", null, "Trợ lý tài khoản");
+        var (assistantSession, _) = await AdminApi.ActivateAsync(factory, "tro.ly3", assistantTemp);
+        using var __ = assistantSession;
+        var assistant = new AdminApi(assistantSession);
+
+        // Đối tượng: một quản trị hệ thống, và một tài khoản chỉ có admin:audit qua vai trò thường.
+        var targets = new Dictionary<string, string>();
+        foreach (var (name, role) in new[] { ("quan.tri.b", Demo.SystemRole), ("kiem.soat", "Kiểm soát nhật ký") })
+        {
+            var (_, temp, _) = await admin.CreateUserAsync(name, null, role);
+            var (s, password) = await AdminApi.ActivateAsync(factory, name, temp);
+            s.Dispose();
+            targets[name] = password;
+        }
+
+        foreach (var (name, password) in targets)
+        {
+            var target = await assistant.UserAsync(name);
+            var id = (string)target["id"]!;
+            // VAN_DIJK N1: đặt lại mật khẩu của quản trị rồi đăng nhập thay là leo quyền.
+            foreach (var action in new[] { "reset-password", "disable", "enable" })
+            {
+                using var response = await assistantSession.PostAsync($"/api/admin/users/{id}/{action}");
+                await Expect.Problem(response, HttpStatusCode.Forbidden, "forbidden");
+            }
+            using (var rename = await assistantSession.PutAsync($"/api/admin/users/{id}", new
+                   {
+                       fullName = "Đổi tên trái phép", departmentCode = "KTVT",
+                       roleIds = Json.Objects(target["roles"]).Select(r => (string)r["id"]!).ToArray(),
+                       concurrencyStamp = (string?)target["concurrencyStamp"],
+                   }))
+                await Expect.Problem(rename, HttpStatusCode.Forbidden, "forbidden");
+
+            // Mật khẩu không đổi, tài khoản không bị khoá, thông tin giữ nguyên.
+            using var login = new ApiSession(factory);
+            await login.LoginAsync(name, password);
+            var after = await admin.UserAsync(name);
+            Assert.Equal("active", (string?)after["status"]);
+            Assert.Equal($"Người thử {name}", (string?)after["fullName"]);
+        }
+
+        // Tài khoản thường: trợ lý làm được cả 4 thao tác.
+        var kyThuatId = await assistant.UserIdAsync(Demo.KyThuat);
+        using (var update = await assistant.UpdateUserAsync(Demo.KyThuat, departmentCode: "CG"))
+            await Expect.Status(update, HttpStatusCode.OK);
+        foreach (var (action, status) in new[] { ("disable", HttpStatusCode.NoContent), ("enable", HttpStatusCode.NoContent), ("reset-password", HttpStatusCode.OK) })
+        {
+            using var response = await assistantSession.PostAsync($"/api/admin/users/{kyThuatId}/{action}");
+            await Expect.Status(response, status);
+        }
+
+        // Người giữ vai trò hệ thống làm được với tài khoản quản trị.
+        var adminTargetId = await admin.UserIdAsync("quan.tri.b");
+        using (var update = await admin.UpdateUserAsync("quan.tri.b", departmentCode: "HCNS"))
+            await Expect.Status(update, HttpStatusCode.OK);
+        foreach (var (action, status) in new[] { ("disable", HttpStatusCode.NoContent), ("enable", HttpStatusCode.NoContent), ("reset-password", HttpStatusCode.OK) })
+        {
+            using var response = await admin.Session.PostAsync($"/api/admin/users/{adminTargetId}/{action}");
+            await Expect.Status(response, status);
+        }
+    }
+
+    [Fact]
+    public async Task Role_admin_cannot_create_edit_or_delete_roles_holding_admin_permissions()
+    {
+        await using var factory = new DvpApiFactory();
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+        await admin.CreateRoleAsync("Quản lý vai trò", "admin:roles");
+        await admin.CreateRoleAsync("Kiểm soát nhật ký", "admin:audit");
+        var (_, temporary, _) = await admin.CreateUserAsync("ql.vaitro2", null, "Quản lý vai trò");
+        var (session, _) = await AdminApi.ActivateAsync(factory, "ql.vaitro2", temporary);
+        using var __ = session;
+        var roleAdmin = new AdminApi(session);
+
+        using (var create = await session.PostAsync("/api/admin/roles",
+                   new { name = "Quản trị lậu", description = "", permissions = new[] { "tab:finance", "admin:users" } }))
+            await Expect.Problem(create, HttpStatusCode.Forbidden, "forbidden");
+        // Vai trò đang có admin:*: bỏ hết quyền quản trị cũng không được (tính cả trước khi sửa), xoá cũng không.
+        using (var strip = await roleAdmin.UpdateRoleAsync("Kiểm soát nhật ký", permissions: ["tab:throughput"]))
+            await Expect.Problem(strip, HttpStatusCode.Forbidden, "forbidden");
+        using (var delete = await session.DeleteAsync($"/api/admin/roles/{await roleAdmin.RoleIdAsync("Kiểm soát nhật ký")}"))
+            await Expect.Problem(delete, HttpStatusCode.Forbidden, "forbidden");
+        Assert.Equal(["admin:audit"], Json.Strings((await admin.RoleAsync("Kiểm soát nhật ký"))["permissions"]));
+
+        // Vai trò chỉ có tab:* thì tạo, sửa, xoá được.
+        var created = await roleAdmin.CreateRoleAsync("Chỉ xem tài chính", "tab:finance");
+        Assert.Equal(["tab:finance"], Json.Strings(created["permissions"]));
+        using (var edit = await roleAdmin.UpdateRoleAsync("Chỉ xem tài chính", permissions: ["tab:finance", "tab:throughput"]))
+            await Expect.Status(edit, HttpStatusCode.OK);
+        using (var remove = await session.DeleteAsync($"/api/admin/roles/{created["id"]}"))
+            await Expect.Status(remove, HttpStatusCode.NoContent);
     }
 
     [Fact]

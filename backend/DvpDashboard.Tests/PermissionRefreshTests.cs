@@ -59,7 +59,7 @@ public sealed class PermissionRefreshTests(FastClaimsRefreshFactory factory) : I
             await Expect.Status(disable, HttpStatusCode.NoContent);
 
         using var after = await session.GetAsync("/api/meta");
-        await Expect.Problem(after, HttpStatusCode.Unauthorized, "unauthenticated");
+        await Expect.SessionRejected(after);
     }
 
     [Fact]

@@ -114,6 +114,25 @@ public sealed class AuditLogTests(DvpApiFactory factory) : IClassFixture<DvpApiF
     }
 
     [Fact]
+    public async Task Same_view_from_another_ip_is_recorded_again()
+    {
+        // Contract mục 7: gộp theo người, IP, kỳ, phạm vi. Hai máy khác nhau cùng một tài khoản là dấu vết cần giữ.
+        foreach (var ip in new[] { "10.1.1.1", "10.1.1.2" })
+        {
+            using var session = new ApiSession(factory, clientIp: ip);
+            await session.LoginAsync(Demo.Bgd, factory.DemoPassword);
+            await session.GetObjectAsync($"/api/dashboard/workforce?{Demo.Nov2026}");
+            await session.GetObjectAsync($"/api/dashboard/workforce?{Demo.Nov2026}");
+        }
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+
+        var views = await ItemsAsync(admin.Session, $"user={Demo.Bgd}&action=view.workforce");
+
+        Assert.Equal(["10.1.1.1", "10.1.1.2"], views.Select(v => (string)v["ip"]!).Order());
+    }
+
+    [Fact]
     public async Task Typed_user_name_is_cleaned_before_logging()
     {
         var typed = "gia\r\nmao\u200Bten\u202E" + new string('x', 100);
