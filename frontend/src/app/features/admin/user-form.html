@@ -1,0 +1,109 @@
+<app-admin-dialog #dlg [heading]="heading()" [busy]="busy()" [wide]="!created()" (closed)="closed.emit()">
+  @if (created(); as c) {
+    <div class="done">
+      <p>Đã tạo tài khoản <b>{{ c.user.fullName }}</b> ({{ c.user.userName }}).</p>
+      <app-temp-password [password]="c.password" [userName]="c.user.userName" />
+      <ul class="consequences">
+        <li>Mật khẩu này chỉ hiện một lần. Hãy gửi cho người dùng qua kênh an toàn.</li>
+        <li>Lần đầu đăng nhập, {{ c.user.fullName }} phải đổi sang mật khẩu riêng.</li>
+      </ul>
+    </div>
+  } @else {
+    <form id="user-form" class="form" novalidate (submit)="$event.preventDefault(); submit()">
+      <div class="cols">
+        <div class="col">
+          @if (user(); as u) {
+            <div class="field">
+              <span class="field__label">Tên đăng nhập</span>
+              <p class="readonly">{{ u.userName }}</p>
+              <p class="field__hint">Không đổi được sau khi tạo.</p>
+            </div>
+          } @else {
+            <div class="field">
+              <label for="uf-userName">Tên đăng nhập</label>
+              <input id="uf-userName" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32"
+                [value]="userName()" (input)="setUserName($any($event.target).value)" autofocus
+                [attr.aria-invalid]="!!shownErrors().userName" aria-describedby="uf-userName-hint uf-userName-err" />
+              <p class="field__hint" id="uf-userName-hint">3–32 ký tự: chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang. Không đổi được sau khi tạo.</p>
+              @if (shownErrors().userName; as e) {
+                <p class="field__error" id="uf-userName-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
+              }
+            </div>
+          }
+
+          <div class="field">
+            <label for="uf-fullName">Họ và tên</label>
+            <input id="uf-fullName" class="input" autocomplete="off" maxlength="100" [value]="fullName()"
+              (input)="setFullName($any($event.target).value)" [attr.autofocus]="user() ? '' : null"
+              [attr.aria-invalid]="!!shownErrors().fullName" aria-describedby="uf-fullName-err" />
+            @if (shownErrors().fullName; as e) {
+              <p class="field__error" id="uf-fullName-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="uf-departmentCode">Phòng ban</label>
+            <select id="uf-departmentCode" class="input" (change)="setDepartment($any($event.target).value)"
+              [attr.aria-invalid]="!!shownErrors().departmentCode" aria-describedby="uf-departmentCode-err">
+              <option value="" [selected]="!departmentCode()">Không thuộc phòng nào</option>
+              @for (d of departments(); track d.code) {
+                <option [value]="d.code" [selected]="d.code === departmentCode()">{{ d.name }}</option>
+              }
+            </select>
+            @if (shownErrors().departmentCode; as e) {
+              <p class="field__error" id="uf-departmentCode-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
+            }
+          </div>
+        </div>
+
+        <fieldset class="col roles" [attr.aria-describedby]="shownErrors().roleIds ? 'uf-roleIds-err' : null">
+          <legend class="field__label">Vai trò</legend>
+          @for (r of roleOptions(); track r.id; let first = $first) {
+            <label class="role">
+              <input type="checkbox" [id]="first ? 'uf-roleIds' : null" [checked]="roleIds().includes(r.id)"
+                (change)="toggleRole(r.id, $any($event.target).checked)" />
+              <span class="role__text">
+                <span class="role__name">
+                  {{ r.name }}
+                  @if (r.system) { <span class="tag"><app-icon name="lock" [size]="12" />Hệ thống</span> }
+                </span>
+                <span class="role__perms">{{ r.summary }}</span>
+              </span>
+            </label>
+          } @empty {
+            <p class="muted">Chưa có vai trò nào. Tạo vai trò ở trang Vai trò trước.</p>
+          }
+          @if (shownErrors().roleIds; as e) {
+            <p class="field__error" id="uf-roleIds-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
+          }
+        </fieldset>
+      </div>
+
+      @if (selfLosesUsersPage()) {
+        <div class="alert alert--warning">
+          <app-icon name="warning" [size]="18" />
+          <p>Đây là tài khoản của bạn. Sau khi lưu, bạn sẽ không còn vào được trang Tài khoản (hiệu lực trong ≤ 1 phút).</p>
+        </div>
+      }
+      @if (isEdit()) {
+        <p class="note">Đổi vai trò hoặc phòng ban không làm người dùng bị đăng xuất; quyền mới có hiệu lực trong ≤ 1 phút.</p>
+      }
+      <div aria-live="assertive">
+        @if (formError(); as e) {
+          <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ e }}</p></div>
+        }
+      </div>
+    </form>
+  }
+
+  <div actions>
+    @if (created()) {
+      <button type="button" class="btn btn--primary" (click)="dlg.close()">Xong</button>
+    } @else {
+      <button type="button" class="btn" (click)="dlg.close()" [disabled]="busy()">Huỷ</button>
+      <button type="submit" form="user-form" class="btn btn--primary" [disabled]="busy()">
+        {{ busy() ? 'Đang lưu…' : isEdit() ? 'Lưu thay đổi' : 'Tạo tài khoản' }}
+      </button>
+    }
+  </div>
+</app-admin-dialog>
