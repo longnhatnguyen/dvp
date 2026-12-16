@@ -1,5 +1,10 @@
 <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" title="Tổng quan" [periodLabel]="dash.data()?.period?.label ?? null">
   @if (dash.data(); as d) {
+    <section class="card brief" aria-labelledby="brief-title">
+      <h2 id="brief-title" class="brief__label">Kết luận · so với {{ d.compare === 'yoy' ? 'cùng kỳ ' + (d.period.year - 1) : 'kế hoạch' }}</h2>
+      <p class="brief__text">{{ summary() }}</p>
+    </section>
+
     <section class="kpi-grid kpi-grid--4" aria-label="Chỉ số chính">
       @for (k of d.kpis; track k.code) {
         <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" />
