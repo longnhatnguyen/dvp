@@ -29,14 +29,14 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 | 401 | `unauthenticated` | Chưa đăng nhập, hoặc phiên đã hết hạn |
 | 401 | `invalid_credentials` | Sai tên đăng nhập hoặc mật khẩu |
 | 401 | `locked_out` | Đang bị khoá tạm vì nhập sai nhiều lần. Có `retryAfterSeconds`. |
-| 401 | `disabled` | Tài khoản bị khoá. Chỉ báo khi mật khẩu đúng. |
+| 401 | `disabled` | Tài khoản bị khoá. Ở login chỉ báo khi mật khẩu đúng. Phiên đang mở của tài khoản bị khoá cũng nhận mã này ở mọi API. |
 | 403 | `must_change_password` | Phải đổi mật khẩu trước |
 | 403 | `forbidden` | Thiếu quyền quản trị |
 | 403 | `forbidden_tab` | Không có quyền xem màn này |
 | 404 | `not_found` | |
 | 409 | `username_taken`, `role_name_taken`, `role_in_use`, `system_role`, `last_admin`, `self_action`, `concurrency_conflict` | Xem mục 6 |
 | 415 | `unsupported_media_type` | Body không phải `application/json` |
-| 429 | `rate_limited` | Một IP gửi quá nhiều lần đăng nhập trong 1 phút. Có `retryAfterSeconds` và header `Retry-After`. |
+| 429 | `rate_limited` | Một IP gửi quá nhiều lần đăng nhập trong 1 phút, hoặc một người dùng gọi `/api/dashboard/*` và `/api/meta` quá `RateLimit:ApiPerMinute` (mặc định 300) trong 1 phút. Có `retryAfterSeconds` và header `Retry-After`. |
 
 **`retryAfterSeconds`** (từ v1.1): extension của ProblemDetails, số nguyên ≥ 1, số giây còn phải chờ, làm tròn lên.
 - `locked_out`: tính bằng `LockoutEnd` trừ thời điểm hiện tại.
@@ -50,7 +50,9 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
   - Hết hạn trượt 60 phút. Không có "ghi nhớ đăng nhập".
 - **Làm mới quyền**
   - Claims được làm mới ít nhất mỗi phút (security stamp), nên đổi quyền có hiệu lực trong ≤ 1 phút.
-  - Khoá tài khoản hoặc đặt lại mật khẩu sẽ huỷ phiên của người đó trong ≤ 1 phút.
+  - Khoá tài khoản có hiệu lực ngay ở request kế tiếp: mọi request đã đăng nhập đều kiểm trạng thái khoá. Đặt lại mật khẩu huỷ phiên của người đó trong ≤ 1 phút.
+  - Tài khoản đã bị khoá không bao giờ nhận được cookie mới: change-password trả 401 `disabled` và xoá cookie (VAN_DIJK C1: trước đây người bị khoá tự đổi mật khẩu trong 60 giây đầu là giữ được phiên).
+  - Đăng xuất thu hồi phiên ở server: mọi phiên của người đó hết hiệu lực trong ≤ 1 phút, kể cả cookie đã bị sao lại.
 - **XSRF**
   - Khi đã đăng nhập, `GET /api/auth/me` luôn đặt cookie `XSRF-TOKEN`: không HttpOnly, SameSite=Strict, Path=/.
   - Mọi POST/PUT/DELETE, trừ login, phải gửi header `X-XSRF-TOKEN` bằng giá trị cookie đó. Angular HttpClient tự làm việc này với URL tương đối.
@@ -117,7 +119,7 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
 | `POST /api/auth/login` | `{ "userName", "password" }` | 200 `MeDto`, đặt cookie phiên | 400 validation, 401 invalid_credentials / locked_out / disabled, 429. `locked_out` và 429 có `retryAfterSeconds` (mục 1). |
 | `POST /api/auth/logout` | (rỗng) | 204, xoá cookie | 400 xsrf_invalid |
 | `GET /api/auth/me` | | 200 `MeDto` và đặt `XSRF-TOKEN` | 401 |
-| `POST /api/auth/change-password` | `{ "currentPassword", "newPassword" }` | 204. Cấp lại cookie với `mustChangePassword=false` | 400 validation (`errors.currentPassword` hoặc `errors.newPassword`) |
+| `POST /api/auth/change-password` | `{ "currentPassword", "newPassword" }` | 204. Cấp lại cookie với `mustChangePassword=false` | 400 validation (`errors.currentPassword` hoặc `errors.newPassword`); 401 `disabled`; 401 `locked_out` khi sai mật khẩu hiện tại quá số lần, tính chung bộ đếm với login |
 
 ```json
 // MeDto
@@ -145,14 +147,14 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
 | `GET /api/admin/departments` | admin:users | | `[{ "code", "name" }]` |
 | `GET /api/admin/users?search=` | admin:users | | `UserSummaryDto[]` (tìm theo userName/fullName, không phân biệt hoa thường) |
 | `POST /api/admin/users` | admin:users | `{ "userName", "fullName", "departmentCode", "roleIds" }` | 201 `{ "user": UserSummaryDto, "temporaryPassword" }` |
-| `PUT /api/admin/users/{id}` | admin:users | `{ "fullName", "departmentCode", "roleIds" }` | 200 `UserSummaryDto` |
+| `PUT /api/admin/users/{id}` | admin:users | `{ "fullName", "departmentCode", "roleIds", "concurrencyStamp" }` | 200 `UserSummaryDto` |
 | `POST /api/admin/users/{id}/reset-password` | admin:users | | 200 `{ "temporaryPassword" }`. Gỡ cả khoá tạm, để mật khẩu tạm dùng được ngay. |
 | `POST /api/admin/users/{id}/disable` | admin:users | | 204 |
 | `POST /api/admin/users/{id}/enable` | admin:users | | 204 (gỡ cả khoá tạm) |
 | `GET /api/admin/permissions` | admin:roles | | `[{ "code", "group", "name" }]` theo bảng mục 4 |
 | `GET /api/admin/roles` | admin:users **hoặc** admin:roles | | `RoleDto[]` |
 | `POST /api/admin/roles` | admin:roles | `{ "name", "description", "permissions" }` | 201 `RoleDto` |
-| `PUT /api/admin/roles/{id}` | admin:roles | như POST | 200 `RoleDto` |
+| `PUT /api/admin/roles/{id}` | admin:roles | như POST, thêm `concurrencyStamp` | 200 `RoleDto` |
 | `DELETE /api/admin/roles/{id}` | admin:roles | | 204 |
 | `GET /api/admin/audit` | admin:audit | query ở mục 7 | `{ "items": AuditDto[], "total" }` |
 
@@ -166,10 +168,11 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
   "roles": [{ "id": "…", "name": "Trưởng đơn vị" }],
   "status": "active",
   "mustChangePassword": false,
-  "lastLoginAt": "2026-12-16T13:05:00Z"
+  "lastLoginAt": "2026-12-16T13:05:00Z",
+  "concurrencyStamp": "3f0c…"
 }
 // RoleDto
-{ "id": "…", "name": "Trưởng đơn vị", "description": "…", "permissions": ["tab:workforce:own"], "userCount": 3, "system": false }
+{ "id": "…", "name": "Trưởng đơn vị", "description": "…", "permissions": ["tab:workforce:own"], "userCount": 3, "system": false, "concurrencyStamp": "9a1e…" }
 ```
 
 **Trạng thái tài khoản (`status`)**
@@ -209,10 +212,19 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 | `role_in_use` | Xoá vai trò vẫn còn người dùng |
 | `system_role` | Xoá vai trò hệ thống, hoặc bỏ `admin:users` hay `admin:roles` khỏi nó |
 | `last_admin` | Thao tác làm hệ thống không còn tài khoản đang hoạt động nào giữ vai trò hệ thống, như khoá tài khoản hoặc gỡ vai trò |
-| `self_action` | Admin tự khoá mình, hoặc tự đặt lại mật khẩu của mình. Đổi mật khẩu của mình thì dùng change-password. |
-| `concurrency_conflict` | Hai người cùng sửa một tài khoản; người lưu sau nhận lỗi này. FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
+| `self_action` | Admin tự khoá mình, tự mở khoá mình, hoặc tự đặt lại mật khẩu của mình. Đổi mật khẩu của mình thì dùng change-password. |
+| `concurrency_conflict` | `concurrencyStamp` gửi lên khác bản đang lưu, tức tài khoản hoặc vai trò đã bị người khác sửa sau khi form được mở; hoặc hai lần lưu chồng nhau. PUT thiếu `concurrencyStamp` trả 400 `validation`. Lý do: không có trường này, admin A lưu form cũ sẽ âm thầm cấp lại quyền mà admin B vừa gỡ. FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
 
 Đổi vai trò hoặc phòng ban **không** huỷ phiên của người dùng; quyền mới có hiệu lực trong ≤ 1 phút.
+
+**Tài khoản và vai trò có quyền quản trị:** người thao tác phải đang giữ vai trò hệ thống, không thì 403 `forbidden`, khi:
+- thao tác bất kỳ (sửa thông tin, đổi vai trò, khoá, mở khoá, đặt lại mật khẩu) lên một tài khoản đang giữ quyền `admin:*` nào đó;
+- gán hoặc gỡ một vai trò có chứa quyền `admin:*`;
+- tạo, sửa hoặc xoá một vai trò có chứa quyền `admin:*`, tính cả trước và sau khi sửa.
+
+Lý do: tài khoản chỉ có `admin:users` không được tự nâng mình lên quản trị hệ thống, kể cả đường vòng là đặt lại mật khẩu của quản trị hệ thống rồi đăng nhập thay (VAN_DIJK N1). FE hiện các lựa chọn đó ở dạng chỉ đọc kèm lý do khi người đang đăng nhập không giữ vai trò hệ thống.
+
+Chấp nhận: người có `admin:users` gán được vai trò số liệu (kể cả Ban Giám đốc) cho tài khoản thường, và người có `admin:roles` sửa được quyền `tab:*` của vai trò. Đó là bản chất của hai quyền này; nhật ký ghi lại mọi lần.
 
 ## 7. Nhật ký
 `GET /api/admin/audit?from=2026-12-01&to=2026-12-16&user=kythuat&action=login&page=1&pageSize=50`
@@ -228,7 +240,9 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 
 **Kết quả:** `AuditDto = { "at", "userName", "action", "detail", "ip" }`.
 - `detail` viết bằng tiếng Việt và không bao giờ chứa mật khẩu.
-- Đăng nhập sai với userName không tồn tại vẫn được ghi, với `userName` là chuỗi người dùng đã gõ.
+- Đăng nhập sai với userName không tồn tại vẫn được ghi, với `userName` là chuỗi người dùng đã gõ, sau khi bỏ ký tự điều khiển và ký tự định dạng Unicode, cắt còn 64 ký tự.
+- `view.workforce` và `view.finance`: cùng người, cùng IP, cùng kỳ, cùng phạm vi thì chỉ ghi 1 dòng mỗi 10 phút.
+- `from`–`to` không hợp lệ hoặc dài hơn 366 ngày: 400 `validation`.
 
 | action | Nhãn tiếng Việt (cho FE) |
 |---|---|
@@ -237,6 +251,7 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 | login.locked | Tạm khoá do nhập sai |
 | logout | Đăng xuất |
 | password.change | Đổi mật khẩu |
+| password.change_failed | Đổi mật khẩu thất bại |
 | user.create | Tạo tài khoản |
 | user.update | Sửa tài khoản |
 | user.reset_password | Đặt lại mật khẩu |
@@ -285,7 +300,17 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 - **FE:** có `value` và `reference` thì tự định dạng theo mục 11 và tự tính chênh lệch (điểm % với `format = "percent"`). Thiếu thì hiện `detail`.
 - **Liên kết sâu:** FE tìm thẻ trong tab `tab`: theo `reportId` (khớp `report.id`), nếu không có thì theo `kpiCode` (khớp `report.kpiCode`). Không tìm thấy thì chỉ chuyển tab.
 
-**`ReportDto.kpiCode`** (v1.1): đặt cho mọi báo cáo chi tiết đúng một KPI. Hiện có 6 báo cáo; phase 2 thêm các báo cáo khai thác có ánh xạ rõ ràng, như chiếm dụng bãi theo khu và năng suất từng cẩu. MODRIC ghi danh sách ánh xạ trong bàn giao; CR7 chép vào đây khi gộp.
+**`ReportDto.kpiCode`** (v1.1): đặt cho mọi báo cáo chi tiết đúng một KPI. Hiện có 6 báo cáo; phase 2 thêm các báo cáo khai thác có ánh xạ rõ ràng, như chiếm dụng bãi theo khu và năng suất từng cẩu. Ánh xạ sau phase 2:
+
+| Màn | Báo cáo → KPI |
+|---|---|
+| Tổng quan | `ov_teu` → teu, `ov_profit` → profit |
+| Sản lượng | `tp_monthly` → teu, `tp_calls` → vessel_calls |
+| Khai thác | `op_cranes` → gcr, `op_yard` → yard_occupancy, `op_equipment` → equipment_availability, `op_vessel_time` → port_stay |
+| Nhân sự & Lương | `wf_productivity` → teu_per_worker, `wf_payroll_per_teu` → payroll_per_teu, `wf_structure` → payroll, `wf_dept` → headcount, `wf_overtime` → overtime_hours |
+| Tài chính | `fn_revenue` → revenue, `fn_profit` → profit, `fn_cost_mix` → cost |
+
+Chưa gán, vì báo cáo gồm nhiều KPI hoặc KPI đã có thẻ chính: `tp_mix`, `tp_lines`, `tp_calendar`, `op_productivity`, `op_occupancy`, `fn_waterfall`, `fn_revenue_mix`, `fn_unit`.
 
 **Lọc theo quyền**
 
@@ -360,6 +385,8 @@ Tất cả đều làm ở server, trước khi tính.
 - **Gặp 401** (trừ khi gọi login hoặc me): chuyển sang `/dang-nhap?returnUrl=<url hiện tại>`.
   - Từ v1.1: nếu trong phiên trang này đã tải được `me`, thêm `&reason=expired`. Trang đăng nhập khi đó ghi "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại." thay vì để trống.
   - `reason` chỉ là tham số của FE; server không đọc. Giá trị lạ thì bỏ qua.
+  - 401 `disabled` (phiên đang mở bị admin khoá): chuyển sang `/dang-nhap?reason=disabled`, ghi "Tài khoản của bạn đã bị khoá. Liên hệ quản trị hệ thống."
+  - 401 `locked_out` từ change-password: không chuyển trang; hiện trong form kèm thời gian chờ.
 - **Gặp 403 `must_change_password`:** chuyển sang `/doi-mat-khau`.
 - **Gặp 403 khác:** tải lại `me` để menu cập nhật đúng quyền.
 
@@ -368,10 +395,12 @@ Tất cả đều làm ở server, trước khi tính.
 
 | Trị tuyệt đối | Hiển thị | Ví dụ |
 |---|---|---|
-| ≥ 1.000.000.000 | chia 1e9, đơn vị "tỷ" | 26.512.300.000 → "26,5 tỷ" |
+| ≥ 999.950.000 | chia 1e9, đơn vị "tỷ" | 26.512.300.000 → "26,5 tỷ"; 999.960.000 → "1,00 tỷ" |
 | ≥ 1.000.000 | chia 1e6, đơn vị "triệu" | 1.041.499 → "1,04 triệu" |
 | nhỏ hơn | số nguyên đủ, đơn vị "đ" | 229.677 → "229.677 đ" |
 
+- Mốc đổi sang "tỷ" là 999,95 triệu chứ không phải 1 tỷ, vì số sát 1 tỷ làm tròn lên sẽ thành "1.000,0 triệu".
+- Chênh lệch giữa hai số tiền cũng theo bảng này. % và điểm % luôn tính từ giá trị thô, không từ số đã làm tròn.
 - Sau khi chia: 2 chữ số thập phân nếu trị tuyệt đối nhỏ hơn 9,995, còn lại 1. Mốc 9,995 để 9,996 hiện "10,0" chứ không phải "10,00".
 - Mục đích: hai số khác nhau không được hiện giống nhau. Trước v1.1, 1.041.499 và 1.046.261 đ/TEU cùng hiện "1,0 triệu".
 - FE ghép đơn vị của KPI sau "tỷ"/"triệu", ví dụ "triệu đ/TEU". `detail` ở BE chỉ ghi "tỷ"/"triệu", vì câu đã nói rõ chỉ tiêu.

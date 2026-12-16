@@ -25,7 +25,8 @@ public static class ValueFormat
     // không cùng ra "1,0 triệu".
     private static string Currency(double value) => Math.Abs(value) switch
     {
-        >= 1e9 => Scaled(value / 1e9) + " tỷ",
+        // Mốc 999,95 triệu chứ không phải 1 tỷ: số sát 1 tỷ làm tròn lên sẽ thành "1.000,0 triệu".
+        >= 999_950_000 => Scaled(value / 1e9) + " tỷ",
         >= 1e6 => Scaled(value / 1e6) + " triệu",
         _ => value.ToString("N0", Vi) + " đ",
     };

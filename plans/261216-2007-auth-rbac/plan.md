@@ -32,7 +32,7 @@ Phase 2, 3a và 3b chạy song song trong worktree riêng. 3a và 3b sửa hai b
 | 4 | [Tích hợp, e2e, review, tài liệu, push](phase-04-verify.md) | pending |
 
 **Điểm dừng để user xem (16/12).** User muốn xem giao diện trước khi quyết tiếp:
-- 3b dừng sau nhóm P0; 3a dừng sau đăng nhập, khung, guard và xử lý lỗi theo status. P1 chỉ làm tiếp khi user đã xem.
+- Ban đầu 3a và 3b dừng sau nhóm P0 để user xem. Cùng ngày user bỏ điểm dừng: làm liên tục cả P0 lẫn P1, không cần user quyết; chưa push cho tới khi user bảo.
 - Bản xem thử chạy ở http://localhost:4201, từ worktree `preview`, tự fast-forward theo nhánh 3b và nối với API cũ :5051. Khi backend và 3a có commit chạy được, CR7 gộp thành bản xem thử có đăng nhập.
 
 ## Gates
