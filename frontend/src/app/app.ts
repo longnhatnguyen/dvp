@@ -1,27 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { DashboardState } from './core/dashboard-state';
-import { formatDate } from './core/format';
-import { TABS } from './core/tabs';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { RouterOutlet } from '@angular/router';
 import { ThemeService } from './core/theme';
-import { FilterBar } from './layout/filter-bar';
-import { Icon } from './shared/icon';
 
+/** Gốc của app. Khung có điều hướng nằm ở layout/shell (route cha), trang đăng nhập không có khung. */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FilterBar, Icon],
+  imports: [RouterOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './app.html',
-  styleUrl: './app.scss',
+  template: `<router-outlet />`,
 })
 export class App {
-  protected readonly tabs = TABS;
+  // Tạo sớm để giao diện sáng/tối áp cả cho trang đăng nhập.
   protected readonly theme = inject(ThemeService);
-  private readonly state = inject(DashboardState);
-
-  protected readonly meta = computed(() => (this.state.meta.hasValue() ? this.state.meta.value() : undefined));
-  protected readonly dataAsOf = computed(() => {
-    const m = this.meta();
-    return m ? formatDate(m.dataEnd) : null;
-  });
 }
