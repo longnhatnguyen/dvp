@@ -45,8 +45,15 @@ test('chênh lệch: số tiền ghi số tuyệt đối và %, chỉ tiêu % gh
   assert.equal(gap(67_628, 65_890, 'number', 0).text, '+1.738 (+2,6%)');
 });
 
-test('chênh lệch: bằng mốc sau làm tròn thì không có dấu', () => {
+test('chênh lệch: % và điểm % tính trên giá trị thô, số tuyệt đối làm tròn sau', () => {
+  // Lượt tàu 76 so với KH 73,2111: hiệu thô 2,79 hiện "+3", % thô 3,8% (không phải 3/73 = 4,1%).
+  assert.equal(gap(76, 73.2111, 'number', 0).text, '+3 (+3,8%)');
+  // Chiếm dụng 73,1734% so với 70%: 3,1734 điểm hiện "+3,2 điểm %".
+  assert.equal(gap(73.1734, 70, 'percent', 1).text, '+3,2 điểm %');
+});
+
+test('chênh lệch: bằng mốc sau làm tròn (như API) thì không tô màu', () => {
   const g = gap(25.9801, 26, 'number', 1);
-  assert.equal(g.text, '0,0 (0,0%)');
+  assert.equal(g.text, '0,0 (−0,1%)');
   assert.equal(g.met, true);
 });
