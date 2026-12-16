@@ -58,6 +58,8 @@ public sealed class AdminGuardrailTests
         await admin.CreateRoleAsync("Trợ lý tài khoản", "admin:users");
         var (_, temporary, _) = await admin.CreateUserAsync("tro.ly2", null, "Trợ lý tài khoản");
         await admin.CreateUserAsync("nguoi.thuong", null, "Khai thác");
+        // Có admin hệ thống thứ hai: gỡ vai trò của admin không chạm last_admin, chỉ còn luật quyền quyết định.
+        await admin.CreateUserAsync("quan.tri.phu", null, Demo.SystemRole);
         var (assistantSession, _) = await AdminApi.ActivateAsync(factory, "tro.ly2", temporary);
         using var __ = assistantSession;
         var assistant = new AdminApi(assistantSession);
@@ -89,6 +91,31 @@ public sealed class AdminGuardrailTests
             await Expect.Status(bySystem, HttpStatusCode.OK);
         using (var assistantRole = await admin.UpdateUserAsync(Demo.Bgd, roleNames: ["Ban Giám đốc", "Trợ lý tài khoản"]))
             await Expect.Status(assistantRole, HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Role_admin_without_system_role_cannot_change_admin_permissions_of_roles()
+    {
+        await using var factory = new DvpApiFactory();
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+        await admin.CreateRoleAsync("Quản lý vai trò", "admin:roles");
+        var (_, temporary, _) = await admin.CreateUserAsync("ql.vaitro", null, "Quản lý vai trò");
+        var (session, _) = await AdminApi.ActivateAsync(factory, "ql.vaitro", temporary);
+        using var __ = session;
+        var roleAdmin = new AdminApi(session);
+
+        // Tự thêm admin:audit vào vai trò của mình, hoặc cấp admin:users cho vai trò thường: 403.
+        using (var self = await roleAdmin.UpdateRoleAsync("Quản lý vai trò", permissions: ["admin:roles", "admin:audit"]))
+            await Expect.Problem(self, HttpStatusCode.Forbidden, "forbidden");
+        using (var other = await roleAdmin.UpdateRoleAsync("Khai thác", permissions: ["tab:throughput", "tab:operations", "admin:users"]))
+            await Expect.Problem(other, HttpStatusCode.Forbidden, "forbidden");
+        // Quyền xem số liệu thì sửa được.
+        using (var data = await roleAdmin.UpdateRoleAsync("Khai thác", permissions: ["tab:throughput"]))
+            await Expect.Status(data, HttpStatusCode.OK);
+
+        Assert.Equal(["admin:roles"], Json.Strings((await admin.RoleAsync("Quản lý vai trò"))["permissions"]));
+        Assert.Equal(["roles"], Json.Strings((await session.MeAsync())["admin"]));
     }
 
     [Fact]
