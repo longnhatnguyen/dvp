@@ -261,7 +261,8 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 
 **`DashboardDto`**
 
-- Từ phase 1, `alerts` là **toàn bộ** cảnh báo, không còn bị cắt còn 7. Thứ tự: nghiêm trọng trước, rồi tới mục lệch nhiều theo % so với mục tiêu hoặc ngưỡng. Giao diện hiện 7 mục đầu, kèm nút "Xem thêm N mục".
+- Từ phase 1, `alerts` là **toàn bộ** cảnh báo, không còn bị cắt còn 7. Thứ tự: nghiêm trọng trước, rồi tới mục lệch nhiều theo % so với mục tiêu hoặc ngưỡng.
+- Giao diện tự chọn số mục hiện trước. Từ phase 3b, hàng "Cần chú ý" hiện 4 mục, kèm "+N mục" để mở toàn bộ. Phần bị ẩn có mục nghiêm trọng thì nhãn phải ghi rõ, ví dụ "+3 mục (1 nghiêm trọng)".
 - Phase 2 thêm một trường:
 
 | Trường | Ý nghĩa |
