@@ -10,7 +10,7 @@
 
 <ng-template #body>
   <header class="tile__head">
-    <span class="tile__name">{{ kpi().name }}</span>
+    <span class="tile__name">{{ kpi().name }}@if (scopeName(); as s) {<span class="tile__scope"> · {{ s }}</span>}</span>
     @if (link()) {
       <app-icon name="chevron" [size]="16" class="tile__chevron" />
     } @else {
@@ -21,37 +21,35 @@
     }
   </header>
 
-  <div class="tile__value">
-    <span class="tile__number">{{ parts().value }}</span>
-    @if (parts().unit) { <span class="tile__unit">{{ parts().unit }}</span> }
+  <div class="tile__main">
+    <span class="tile__value">
+      <span class="tile__number">{{ parts().value }}</span>
+      @if (parts().unit) { <span class="tile__unit">{{ parts().unit }}</span> }
+    </span>
+    @if (status(); as s) {
+      <span class="badge" [class]="'badge badge--' + s.key"><app-icon [name]="s.icon" [size]="14" />{{ s.label }}</span>
+    }
   </div>
 
   @if (showFormula()) {
     <p class="tile__formula">{{ kpi().formula }}</p>
   } @else {
-    <div class="tile__meta">
-      @if (status(); as s) {
-        <span class="badge" [class]="'badge badge--' + s.key">
-          <app-icon [name]="s.icon" [size]="14" />{{ s.label }}
-        </span>
-      }
-      <ul class="tile__compare">
-        @for (c of comparisons(); track c.label) {
-          <li>
-            <span class="tile__compare-label">{{ c.label }}</span>
-            <span class="delta" [class]="'delta delta--' + c.tone">
-              @if (c.arrow) { <app-icon [name]="c.arrow" [size]="12" /> }{{ c.text }}
-            </span>
+    @if (lines().length) {
+      <ul class="tile__cmp">
+        @for (c of lines(); track c.kind) {
+          <li [class.is-primary]="c.primary">
+            <span>{{ c.label }} {{ c.reference }}</span>
+            <span class="tile__delta" [class]="'tile__delta tone--' + c.tone">{{ c.delta }}</span>
           </li>
         }
       </ul>
-    </div>
+    }
 
     @if (spark(); as sp) {
       <svg class="tile__spark" [attr.viewBox]="'0 0 ' + sp.w + ' ' + sp.h" preserveAspectRatio="none" role="img"
         [attr.aria-label]="'Xu hướng 12 tháng, ' + kpi().sparklineLabels[0] + ' đến ' + kpi().sparklineLabels[kpi().sparklineLabels.length - 1]">
-        <path [attr.d]="sp.area" class="tile__spark-area" />
         <path [attr.d]="sp.line" class="tile__spark-line" vector-effect="non-scaling-stroke" />
+        <path [attr.d]="sp.dot" class="tile__spark-dot" vector-effect="non-scaling-stroke" />
       </svg>
     }
   }
