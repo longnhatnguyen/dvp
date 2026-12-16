@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import {
+  Me,
+  canOpen,
+  errorKind,
+  homePath,
+  loginError,
+  openableScreens,
+  passwordChecks,
+  requestError,
+  requirementOf,
+  retryAfterText,
+  safeReturnUrl,
+  toProblem,
+} from './auth-rules';
+
+const base: Omit<Me, 'userName' | 'department' | 'roles' | 'tabs' | 'workforceScope' | 'admin'> = {
+  fullName: 'Người dùng',
+  mustChangePassword: false,
+};
+
+/** 6 tài khoản demo, contract mục 9. */
+const ACCOUNTS: Record<string, Me> = {
+  admin: { ...base, userName: 'admin', department: null, roles: ['Quản trị hệ thống'], tabs: [], workforceScope: null, admin: ['users', 'roles', 'audit'] },
+  bgd: {
+    ...base, userName: 'bgd', department: null, roles: ['Ban Giám đốc'],
+    tabs: ['overview', 'throughput', 'operations', 'workforce', 'finance'], workforceScope: 'all', admin: [],
+  },
+  'tp.khaithac': {
+    ...base, userName: 'tp.khaithac', department: { code: 'KTCT', name: 'Khai thác cầu tàu' }, roles: ['Khai thác', 'Trưởng đơn vị'],
+    tabs: ['overview', 'throughput', 'operations', 'workforce'], workforceScope: 'own', admin: [],
+  },
+  'tp.kythuat': {
+    ...base, userName: 'tp.kythuat', department: { code: 'KTVT', name: 'Kỹ thuật – Vật tư' }, roles: ['Kỹ thuật – Cơ giới', 'Trưởng đơn vị'],
+    tabs: ['overview', 'operations', 'workforce'], workforceScope: 'own', admin: [],
+  },
+  'tp.taichinh': {
+    ...base, userName: 'tp.taichinh', department: { code: 'TCKT', name: 'Tài chính – Kế toán' }, roles: ['Tài chính – Kế toán', 'Trưởng đơn vị'],
+    tabs: ['overview', 'workforce', 'finance'], workforceScope: 'own', admin: [],
+  },
+  nhansu: {
+    ...base, userName: 'nhansu', department: { code: 'HCNS', name: 'Hành chính – Nhân sự' }, roles: ['Nhân sự'],
+    tabs: ['overview', 'workforce'], workforceScope: 'all', admin: [],
+  },
+};
+
+describe('homePath (contract mục 10)', () => {
+  test('tab đầu tiên, rồi trang quản trị đầu tiên, rồi /khong-co-quyen', () => {
+    assert.equal(homePath(ACCOUNTS['admin']), '/quan-tri/tai-khoan');
+    assert.equal(homePath(ACCOUNTS['bgd']), '/tong-quan');
+    assert.equal(homePath(ACCOUNTS['nhansu']), '/tong-quan');
+    assert.equal(homePath({ ...ACCOUNTS['admin'], admin: ['audit'] }), '/quan-tri/nhat-ky');
+    assert.equal(homePath({ ...ACCOUNTS['admin'], admin: [] }), '/khong-co-quyen');
+    assert.equal(homePath(null), '/dang-nhap');
+  });
+});
+
+describe('openableScreens khớp cột "Thấy" ở contract mục 9', () => {
+  const expected: Record<string, string[]> = {
+    admin: ['Quản lý tài khoản', 'Quản lý vai trò', 'Xem nhật ký'],
+    bgd: ['Tổng quan', 'Sản lượng', 'Hiệu suất khai thác', 'Nhân sự & Lương', 'Tài chính'],
+    'tp.khaithac': ['Tổng quan', 'Sản lượng', 'Hiệu suất khai thác', 'Nhân sự & Lương'],
+    'tp.kythuat': ['Tổng quan', 'Hiệu suất khai thác', 'Nhân sự & Lương'],
+    'tp.taichinh': ['Tổng quan', 'Nhân sự & Lương', 'Tài chính'],
+    nhansu: ['Tổng quan', 'Nhân sự & Lương'],
+  };
+  for (const [name, labels] of Object.entries(expected)) {
+    test(name, () => assert.deepEqual(openableScreens(ACCOUNTS[name]).map(s => s.label), labels));
+  }
+});
+
+describe('canOpen / requirementOf', () => {
+  test('theo tab và khu quản trị, bỏ qua query', () => {
+    const kt = ACCOUNTS['tp.kythuat'];
+    assert.equal(canOpen(kt, '/nhan-su?period=year'), true);
+    assert.equal(canOpen(kt, '/tai-chinh'), false);
+    assert.equal(canOpen(kt, '/quan-tri/vai-tro'), false);
+    assert.equal(canOpen(kt, '/khong-co-quyen'), true);
+    assert.equal(canOpen(ACCOUNTS['admin'], '/quan-tri/nhat-ky'), true);
+    assert.equal(canOpen(null, '/tong-quan'), false);
+    assert.deepEqual(requirementOf('/quan-tri/tai-khoan/'), { kind: 'admin', area: 'users' });
+    assert.equal(requirementOf('/doi-mat-khau'), null);
+  });
+});
+
+describe('safeReturnUrl (contract mục 10)', () => {
+  test('giữ đường dẫn nội bộ', () => {
+    assert.equal(safeReturnUrl('/nhan-su?period=year&index=1'), '/nhan-su?period=year&index=1');
+    assert.equal(safeReturnUrl('/'), '/');
+    assert.equal(safeReturnUrl('/tong-quan#x'), '/tong-quan#x');
+  });
+  test('chặn chuyển ra ngoài và trang đăng nhập', () => {
+    for (const bad of ['//evil.com', '/\\evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', 'evil.com', '', '/dang-nhap',
+      '/dang-nhap?returnUrl=/x', '/a/../dang-nhap', '/x\\y']) {
+      assert.equal(safeReturnUrl(bad), null, JSON.stringify(bad));
+    }
+    assert.equal(safeReturnUrl(null), null);
+    assert.equal(safeReturnUrl(42), null);
+  });
+});
+
+describe('retryAfterText (contract mục 1)', () => {
+  test('dưới 1 phút ghi giây, từ 1 phút làm tròn lên theo phút', () => {
+    assert.equal(retryAfterText(1), 'Thử lại sau 1 giây.');
+    assert.equal(retryAfterText(42.2), 'Thử lại sau 43 giây.');
+    assert.equal(retryAfterText(59), 'Thử lại sau 59 giây.');
+    assert.equal(retryAfterText(60), 'Thử lại sau 1 phút.');
+    assert.equal(retryAfterText(61), 'Thử lại sau 2 phút.');
+    assert.equal(retryAfterText(900), 'Thử lại sau 15 phút.');
+  });
+  test('thiếu số thì không ghi', () => {
+    assert.equal(retryAfterText(null), null);
+    assert.equal(retryAfterText(undefined), null);
+    assert.equal(retryAfterText(0), null);
+    assert.equal(retryAfterText(Number.NaN), null);
+  });
+});
+
+describe('toProblem', () => {
+  test('đọc ProblemDetails', () => {
+    const p = toProblem({ status: 401, error: { status: 401, code: 'locked_out', title: 'Tạm khoá', retryAfterSeconds: 120 } });
+    assert.deepEqual(p, { status: 401, code: 'locked_out', title: 'Tạm khoá', errors: {}, retryAfterSeconds: 120 });
+  });
+  test('errors về camelCase, header Retry-After làm dự phòng', () => {
+    const p = toProblem({
+      status: 429,
+      error: { code: 'rate_limited', errors: { NewPassword: ['Quá ngắn'], x: 'một chuỗi' } },
+      headers: { get: (n: string) => (n === 'Retry-After' ? '30' : null) },
+    });
+    assert.deepEqual(p.errors, { newPassword: ['Quá ngắn'], x: ['một chuỗi'] });
+    assert.equal(p.retryAfterSeconds, 30);
+  });
+  test('lỗi mạng hoặc thân không phải JSON', () => {
+    assert.deepEqual(toProblem({ status: 0, error: new Error('x') }).status, 0);
+    assert.equal(toProblem({ status: 502, error: 'Bad Gateway' }).title, null);
+    assert.equal(toProblem(undefined).status, 0);
+  });
+});
+
+describe('errorKind', () => {
+  const kind = (status: number, code?: string) => errorKind(toProblem({ status, error: { code } }));
+  test('theo status', () => {
+    assert.equal(kind(0), 'unavailable');
+    assert.equal(kind(401, 'unauthenticated'), 'unauthenticated');
+    assert.equal(kind(403, 'must_change_password'), 'must_change');
+    assert.equal(kind(403, 'forbidden_tab'), 'forbidden');
+    assert.equal(kind(403, 'forbidden'), 'forbidden');
+    assert.equal(kind(400, 'validation'), 'client');
+    assert.equal(kind(404), 'client');
+    assert.equal(kind(429), 'unavailable');
+    assert.equal(kind(500), 'unavailable');
+    assert.equal(kind(504), 'unavailable');
+  });
+});
+
+describe('loginError: mỗi mã có thông báo tiếng Việt', () => {
+  const err = (status: number, body: object) => loginError(toProblem({ status, error: body }));
+  test('dùng title của server, thêm gợi ý khi cần', () => {
+    assert.deepEqual(err(401, { code: 'invalid_credentials', title: 'Sai tên đăng nhập hoặc mật khẩu.' }), {
+      title: 'Sai tên đăng nhập hoặc mật khẩu.', hint: null,
+    });
+    assert.equal(err(401, { code: 'locked_out', title: 'Tạm khoá.', retryAfterSeconds: 840 }).hint, 'Thử lại sau 14 phút.');
+    assert.equal(err(429, { code: 'rate_limited', title: 'Quá nhiều lần.', retryAfterSeconds: 42 }).hint, 'Thử lại sau 42 giây.');
+    assert.equal(err(401, { code: 'disabled', title: 'Bị khoá.' }).hint, 'Liên hệ quản trị hệ thống để được mở khoá.');
+  });
+  test('thiếu retryAfterSeconds thì chỉ hiện title; thiếu title thì có câu dự phòng', () => {
+    assert.deepEqual(err(401, { code: 'locked_out', title: 'Tạm khoá.' }), { title: 'Tạm khoá.', hint: null });
+    for (const code of ['invalid_credentials', 'locked_out', 'disabled', 'validation', 'rate_limited']) {
+      assert.ok(err(code === 'rate_limited' ? 429 : 401, { code }).title.length > 5, code);
+    }
+  });
+  test('mất mạng, 5xx, 415', () => {
+    assert.equal(loginError(toProblem({ status: 0 })).title, 'Không kết nối được máy chủ.');
+    assert.equal(loginError(toProblem({ status: 500, error: 'x' })).title, 'Máy chủ đang gặp sự cố.');
+    assert.equal(err(415, { code: 'unsupported_media_type' }).title, 'Yêu cầu gửi lên không đúng định dạng.');
+    assert.equal(requestError(toProblem({ status: 400, error: { code: 'xsrf_invalid' } })).hint, 'Tải lại trang rồi làm lại.');
+  });
+});
+
+describe('passwordChecks (contract mục 5)', () => {
+  const ok = (cur: string, next: string) => Object.fromEntries(passwordChecks(cur, next).map(c => [c.id, c.ok]));
+  test('từng quy tắc', () => {
+    assert.deepEqual(ok('', ''), { length: false, letter: false, digit: false, different: false });
+    assert.deepEqual(ok('cu', 'abc'), { length: false, letter: true, digit: false, different: true });
+    assert.deepEqual(ok('cu', 'mậtkhẩu2026'), { length: true, letter: true, digit: true, different: true });
+    assert.deepEqual(ok('Abcdefgh12', 'Abcdefgh12'), { length: true, letter: true, digit: true, different: false });
+    assert.deepEqual(ok('x', '1234567890'), { length: true, letter: false, digit: true, different: true });
+  });
+});

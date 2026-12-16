@@ -1,6 +1,19 @@
 import { Routes } from '@angular/router';
+import { authGuard, guestGuard } from './core/auth-guards';
 
 export const routes: Routes = [
+  {
+    path: 'dang-nhap',
+    title: 'Đăng nhập · Cảng Đình Vũ',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/login-page').then(m => m.LoginPage),
+  },
+  {
+    path: 'doi-mat-khau',
+    title: 'Đổi mật khẩu · Cảng Đình Vũ',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/auth/change-password-page').then(m => m.ChangePasswordPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'tong-quan' },
   {
     path: 'tong-quan',

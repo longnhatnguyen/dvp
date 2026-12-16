@@ -1,0 +1,110 @@
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { AuthService } from '../../core/auth';
+import { Message, loginError, toProblem } from '../../core/auth-rules';
+import { Icon } from '../../shared/icon';
+import { PasswordField } from './password-field';
+
+/** Đăng nhập một bước (báo cáo UX mục 3.4). Không có "Ghi nhớ đăng nhập" (contract mục 2). */
+@Component({
+  selector: 'app-login-page',
+  imports: [ReactiveFormsModule, Icon, PasswordField],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <main class="auth-page">
+      <section class="auth-card" aria-labelledby="login-title">
+        <div class="auth-brand">
+          <img src="logo.png" alt="" width="44" height="44" />
+          <div><b>Cảng Đình Vũ</b><span>Dashboard điều hành</span></div>
+        </div>
+        <h1 id="login-title">Đăng nhập</h1>
+        <p class="auth-lead">Dùng tài khoản do quản trị hệ thống cấp.</p>
+
+        <div role="alert">
+          @if (error(); as e) {
+            <div class="form-alert form-alert--critical">
+              <app-icon name="critical" [size]="18" />
+              <div><b>{{ e.title }}</b>@if (e.hint) { <p>{{ e.hint }}</p> }</div>
+            </div>
+          }
+        </div>
+        @if (expired()) {
+          <div class="form-alert form-alert--info" role="status">
+            <app-icon name="info" [size]="18" /><p>Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.</p>
+          </div>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <div class="field">
+            <label class="field__label" for="login-user">Tên đăng nhập</label>
+            <input #user id="login-user" class="input" formControlName="userName" autocomplete="username"
+              autocapitalize="none" spellcheck="false" [attr.aria-invalid]="userError() ? 'true' : null"
+              [attr.aria-describedby]="userError() ? 'login-user-error' : null" />
+            @if (userError(); as msg) {
+              <p class="field__error" id="login-user-error"><app-icon name="critical" [size]="16" />{{ msg }}</p>
+            }
+          </div>
+
+          <app-password-field #password [control]="form.controls.password" inputId="login-password" label="Mật khẩu"
+            autocomplete="current-password" [error]="passwordError()" />
+
+          <button type="submit" class="btn btn--primary btn--block" [disabled]="submitting()">
+            {{ submitting() ? 'Đang đăng nhập…' : 'Đăng nhập' }}
+          </button>
+        </form>
+
+        <p class="auth-foot">Quên mật khẩu? Liên hệ quản trị hệ thống để được cấp mật khẩu tạm.</p>
+      </section>
+    </main>
+  `,
+})
+export class LoginPage {
+  /** Query `?returnUrl=`, kiểm lại bằng safeReturnUrl trước khi dùng. */
+  readonly returnUrl = input<string>();
+  /** Query `?reason=expired` (contract mục 10). Giá trị lạ thì bỏ qua. */
+  readonly reason = input<string>();
+
+  private readonly auth = inject(AuthService);
+
+  protected readonly form = new FormGroup({
+    userName: new FormControl('', { nonNullable: true }),
+    password: new FormControl('', { nonNullable: true }),
+  });
+  protected readonly submitting = signal(false);
+  protected readonly error = signal<Message | null>(null);
+  protected readonly userError = signal<string | null>(null);
+  protected readonly passwordError = signal<string | null>(null);
+  /** Câu "phiên hết hạn" chỉ hiện tới lần thử đăng nhập đầu tiên. */
+  private readonly tried = signal(false);
+  protected readonly expired = computed(() => this.reason() === 'expired' && !this.tried());
+
+  private readonly user = viewChild.required<ElementRef<HTMLInputElement>>('user');
+  private readonly password = viewChild.required<PasswordField>('password');
+
+  async submit(): Promise<void> {
+    if (this.submitting()) return;
+    const userName = this.form.controls.userName.value.trim();
+    const password = this.form.controls.password.value;
+    this.userError.set(userName ? null : 'Nhập tên đăng nhập.');
+    this.passwordError.set(password ? null : 'Nhập mật khẩu.');
+    if (!userName) return this.user().nativeElement.focus();
+    if (!password) return this.password().focus();
+
+    this.tried.set(true);
+    this.error.set(null);
+    this.submitting.set(true);
+    try {
+      const me = await this.auth.login(userName, password);
+      this.auth.enter(me, this.returnUrl()); // Điều hướng cứng: nút giữ trạng thái "Đang đăng nhập…" tới khi trang tải lại.
+    } catch (err) {
+      const p = toProblem(err);
+      this.submitting.set(false);
+      this.form.controls.password.setValue('');
+      // Lỗi validate của server gắn vào ô; các lỗi khác không nói rõ ô nào sai.
+      this.userError.set(p.errors['userName']?.[0] ?? null);
+      this.passwordError.set(p.errors['password']?.[0] ?? null);
+      this.error.set(loginError(p));
+      this.password().focus();
+    }
+  }
+}
