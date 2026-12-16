@@ -23,7 +23,8 @@
           <ul id="att-list" class="att__list">
             @for (a of shownAlerts(); track $index) {
               <li>
-                <a class="att__item" [routerLink]="tabPath(a.tab)" queryParamsHandling="preserve">
+                <a class="att__item" [routerLink]="tabPath(a.tab)" [state]="{ dvpFocus: { reportId: a.reportId ?? null, kpiCode: a.kpiCode ?? null } }"
+                  queryParamsHandling="preserve">
                   <span class="att__icon" [class]="'att__icon att__icon--' + a.severity">
                     <app-icon [name]="a.severity" [size]="16" />
                   </span>
