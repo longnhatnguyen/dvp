@@ -1,5 +1,6 @@
 import { formatDate, formatNumber, formatSignedPercent, formatValue } from '../core/format';
 import { CompareMode, Report, Series, ValueFormat } from '../core/models';
+import { BRIDGE_ID } from './chart-options';
 
 export interface TableColumn {
   label: string;
@@ -96,6 +97,23 @@ export function buildTable(report: Report, compare: CompareMode): TableModel {
 
     case 'waterfall': {
       const values = report.series[0].data;
+      if (report.id === BRIDGE_ID) {
+        // Cầu lợi nhuận: cột Tác động ghi bằng chữ, để tốt/xấu không chỉ nằm ở màu.
+        const last = values.length - 1;
+        return {
+          columns: [{ label: 'Khoản mục', numeric: false }, { label: 'Giá trị', numeric: true }, { label: 'Tác động', numeric: false }],
+          rows: report.categories.map((c, i) => {
+            const v = values[i] ?? 0;
+            const delta = i !== 0 && i !== last;
+            const cell = num(v, report.format, report.decimals, report.unit);
+            return [
+              text(c),
+              delta && v > 0 ? { ...cell, text: '+' + cell.text } : cell,
+              text(delta ? (v >= 0 ? 'Tăng lợi nhuận' : 'Giảm lợi nhuận') : '—'),
+            ];
+          }),
+        };
+      }
       const revenue = values[0] ?? 0;
       return {
         columns: [{ label: 'Khoản mục', numeric: false }, { label: 'Giá trị', numeric: true }, { label: '% doanh thu', numeric: true }],

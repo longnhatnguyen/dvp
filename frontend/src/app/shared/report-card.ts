@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSign
 import { formatNumber, formatValue } from '../core/format';
 import { CompareMode, Direction, Report } from '../core/models';
 import { ThemeService } from '../core/theme';
-import { buildChartOption } from './chart-options';
+import { BRIDGE_ID, buildChartOption } from './chart-options';
 import { Echart } from './echart';
 import { Icon } from './icon';
 import { DEPT_REPORT_ID, buildTable, toCsv } from './report-table';
@@ -76,7 +76,7 @@ export class ReportCard {
     const r = this.report();
     if (r.kind === 'hbar') return Math.max(160, r.categories.length * 38 + (r.thresholds?.length ? 40 : 16));
     if (r.kind === 'calendar') return (r.calendar?.length ?? 0) > 100 ? 200 : 300;
-    if (r.kind === 'waterfall') return r.categories.length * 36 + 32;
+    if (r.kind === 'waterfall') return r.id === BRIDGE_ID ? 250 : r.categories.length * 36 + 32;
     return 280;
   });
 
