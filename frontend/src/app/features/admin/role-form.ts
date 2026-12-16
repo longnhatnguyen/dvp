@@ -1,0 +1,165 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Icon } from '../../shared/icon';
+import { AdminApi, CONFLICT_MESSAGES, ROLE_CONFLICT, problemMessage, toProblem } from './admin-api';
+import { AdminDialog } from './admin-dialog';
+import { PERM, PERMISSIONS, Role, SYSTEM_LOCKED } from './admin.models';
+
+type Field = 'name' | 'description' | 'permissions';
+export type WorkforceScope = 'none' | 'own' | 'all';
+
+const KNOWN = new Set(PERMISSIONS.map(p => p.code));
+
+/**
+ * Tạo hoặc sửa vai trò: tên, mô tả, quyền theo nhóm của contract mục 4.
+ * Nhân sự & Lương chọn bằng radio nên không thể có cả `all` lẫn `own`.
+ * Vai trò hệ thống luôn giữ Quản lý tài khoản và Quản lý vai trò (ô khoá, có ghi lý do).
+ */
+@Component({
+  selector: 'app-role-form',
+  imports: [AdminDialog, Icon],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './role-form.html',
+  styleUrls: ['./admin-shared.scss', './role-form.scss'],
+})
+export class RoleForm {
+  /** null khi tạo mới. */
+  readonly role = input<Role | null>(null);
+  readonly closed = output<void>();
+  readonly saved = output<{ role: Role; created: boolean }>();
+  /** Vai trò không còn (404) hoặc vừa đổi: cha tải lại danh sách. */
+  readonly stale = output<void>();
+
+  private readonly api = inject(AdminApi);
+
+  protected readonly screens = PERMISSIONS.filter(p => p.group === 'Màn hình');
+  protected readonly admins = PERMISSIONS.filter(p => p.group === 'Quản trị');
+  protected readonly scopes: { id: WorkforceScope; label: string; hint: string }[] = [
+    { id: 'none', label: 'Không', hint: 'Không thấy màn Nhân sự & Lương' },
+    { id: 'own', label: 'Chỉ phòng mình', hint: 'Chỉ số người và lương của phòng ban gán cho tài khoản' },
+    { id: 'all', label: 'Tất cả phòng ban', hint: 'Số người và lương của mọi phòng' },
+  ];
+
+  protected readonly name = signal('');
+  protected readonly description = signal('');
+  protected readonly perms = signal<Set<string>>(new Set());
+  protected readonly busy = signal(false);
+  protected readonly submitted = signal(false);
+  protected readonly formError = signal<string | null>(null);
+  protected readonly serverErrors = signal<Partial<Record<Field, string>>>({});
+
+  protected readonly isSystem = computed(() => !!this.role()?.system);
+  protected readonly heading = computed(() => (this.role() ? `Sửa vai trò ${this.role()!.name}` : 'Thêm vai trò'));
+  protected readonly scope = computed<WorkforceScope>(() =>
+    this.perms().has(PERM.workforceAll) ? 'all' : this.perms().has(PERM.workforceOwn) ? 'own' : 'none',
+  );
+
+  protected readonly errors = computed<Partial<Record<Field, string>>>(() => {
+    const e: Partial<Record<Field, string>> = {};
+    const n = this.name().trim();
+    if (n.length < 2) e.name = 'Tên vai trò dài 2–64 ký tự.';
+    else if (n.length > 64) e.name = 'Tên vai trò tối đa 64 ký tự.';
+    if (this.description().trim().length > 200) e.description = 'Mô tả tối đa 200 ký tự.';
+    for (const [k, v] of Object.entries(this.serverErrors())) if (v) e[k as Field] = v;
+    return e;
+  });
+  protected readonly shownErrors = computed(() => (this.submitted() ? this.errors() : this.serverErrors()));
+
+  private pendingReload = false;
+
+  constructor() {
+    // Nạp lúc mở; sau concurrency_conflict thì nạp lại khi danh sách mới về.
+    let loadedFrom: Role | null | undefined;
+    effect(() => {
+      const r = this.role();
+      if (loadedFrom !== undefined && !(this.pendingReload && r !== loadedFrom)) return;
+      loadedFrom = r;
+      this.pendingReload = false;
+      this.name.set(r?.name ?? '');
+      this.description.set(r?.description ?? '');
+      this.perms.set(new Set(r?.permissions ?? []));
+    });
+  }
+
+  protected isLocked(code: string): boolean {
+    return this.isSystem() && SYSTEM_LOCKED.includes(code);
+  }
+
+  protected toggle(code: string, on: boolean): void {
+    if (this.isLocked(code)) return;
+    this.perms.update(s => {
+      const next = new Set(s);
+      if (on) next.add(code);
+      else next.delete(code);
+      return next;
+    });
+    this.clearServer('permissions');
+  }
+
+  protected setScope(scope: WorkforceScope): void {
+    this.perms.update(s => {
+      const next = new Set(s);
+      next.delete(PERM.workforceAll);
+      next.delete(PERM.workforceOwn);
+      if (scope === 'all') next.add(PERM.workforceAll);
+      if (scope === 'own') next.add(PERM.workforceOwn);
+      return next;
+    });
+    this.clearServer('permissions');
+  }
+
+  protected setName(v: string): void {
+    this.name.set(v);
+    this.clearServer('name');
+  }
+  protected setDescription(v: string): void {
+    this.description.set(v);
+    this.clearServer('description');
+  }
+
+  protected async submit(): Promise<void> {
+    if (this.busy()) return;
+    this.submitted.set(true);
+    this.formError.set(null);
+    const errs = this.errors();
+    if (errs.name || errs.description) {
+      document.getElementById(errs.name ? 'rf-name' : 'rf-description')?.focus();
+      return;
+    }
+    const r = this.role();
+    const perms = this.perms();
+    // Giữ nguyên mã quyền mà giao diện chưa biết, để lưu không làm mất quyền do server thêm sau.
+    const body = {
+      name: this.name().trim(),
+      description: this.description().trim(),
+      permissions: [...PERMISSIONS.map(p => p.code).filter(c => perms.has(c)), ...[...perms].filter(c => !KNOWN.has(c))],
+      ...(r?.concurrencyStamp ? { concurrencyStamp: r.concurrencyStamp } : {}),
+    };
+    this.busy.set(true);
+    try {
+      const role = r ? await this.api.updateRole(r.id, body) : await this.api.createRole(body);
+      this.saved.emit({ role, created: !r });
+    } catch (err) {
+      const p = toProblem(err);
+      const fe: Partial<Record<Field, string>> = {};
+      for (const f of ['name', 'description', 'permissions'] as Field[]) if (p.errors[f]?.length) fe[f] = p.errors[f].join(' ');
+      if (p.code === 'role_name_taken') fe.name = CONFLICT_MESSAGES['role_name_taken'];
+      this.serverErrors.set(fe);
+      if (fe.name) document.getElementById('rf-name')?.focus();
+      if (p.code === 'concurrency_conflict') {
+        this.pendingReload = true;
+        this.formError.set(ROLE_CONFLICT);
+      } else if (p.code !== 'role_name_taken' && !(p.status === 400 && Object.keys(fe).length))
+        this.formError.set(problemMessage(p, 'Vai trò này không còn tồn tại. Có thể người khác vừa xoá nó.'));
+      if (p.status === 404 || p.status === 409) this.stale.emit();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private clearServer(f: Field): void {
+    if (!this.serverErrors()[f]) return;
+    const next = { ...this.serverErrors() };
+    delete next[f];
+    this.serverErrors.set(next);
+  }
+}

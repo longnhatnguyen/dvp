@@ -1,0 +1,20 @@
+.form { display: grid; gap: 16px; }
+.group { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.group legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
+.opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 40px;
+  padding: 9px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  &:hover { background: var(--surface-2); }
+  input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--brand-accent); }
+}
+.opt.locked { cursor: default; color: var(--text-2); &:hover { background: none; } }
+.opt__name { display: block; }
+.opt__hint { display: block; font-size: 13px; color: var(--text-3); }
+.field__hint { display: flex; gap: 6px; align-items: flex-start; }
+.note { margin: 0; font-size: 13px; color: var(--text-2); }
+@media (pointer: coarse) { .opt { min-height: 44px; } }

@@ -21,6 +21,8 @@ export interface UserSummary {
   status: UserStatus;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
+  /** Contract mục 6: gửi lại khi PUT để server phát hiện người khác vừa sửa. Backend cũ chưa có. */
+  concurrencyStamp?: string;
 }
 
 export interface CreateUserRequest {
@@ -30,7 +32,7 @@ export interface CreateUserRequest {
   roleIds: string[];
 }
 
-export type UpdateUserRequest = Omit<CreateUserRequest, 'userName'>;
+export type UpdateUserRequest = Omit<CreateUserRequest, 'userName'> & { concurrencyStamp?: string };
 
 export interface CreateUserResponse {
   user: UserSummary;
@@ -44,12 +46,14 @@ export interface Role {
   permissions: string[];
   userCount: number;
   system: boolean;
+  concurrencyStamp?: string;
 }
 
 export interface RoleRequest {
   name: string;
   description: string;
   permissions: string[];
+  concurrencyStamp?: string;
 }
 
 export interface AuditEntry {

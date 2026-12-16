@@ -1,0 +1,72 @@
+<app-admin-dialog #dlg [heading]="heading()" [busy]="busy()" (closed)="closed.emit()">
+  <form id="role-form" class="form" novalidate (submit)="$event.preventDefault(); submit()">
+    <div class="field">
+      <label for="rf-name">Tên vai trò</label>
+      <input id="rf-name" class="input" maxlength="64" autocomplete="off" [value]="name()" autofocus
+        (input)="setName($any($event.target).value)" [attr.aria-invalid]="!!shownErrors().name" aria-describedby="rf-name-err" />
+      @if (shownErrors().name; as e) { <p class="field__error" id="rf-name-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+    </div>
+
+    <div class="field">
+      <label for="rf-description">Mô tả <span class="muted">(không bắt buộc)</span></label>
+      <input id="rf-description" class="input" maxlength="200" autocomplete="off" [value]="description()"
+        (input)="setDescription($any($event.target).value)" [attr.aria-invalid]="!!shownErrors().description"
+        aria-describedby="rf-description-err" />
+      @if (shownErrors().description; as e) { <p class="field__error" id="rf-description-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+    </div>
+
+    <fieldset class="group">
+      <legend>Màn hình số liệu</legend>
+      @for (p of screens; track p.code) {
+        <label class="opt">
+          <input type="checkbox" [checked]="perms().has(p.code)" (change)="toggle(p.code, $any($event.target).checked)" />
+          {{ p.name }}
+        </label>
+      }
+      <p class="field__hint">Có ít nhất một màn số liệu thì thấy thêm màn Tổng quan.</p>
+    </fieldset>
+
+    <fieldset class="group">
+      <legend>Nhân sự &amp; Lương</legend>
+      @for (s of scopes; track s.id) {
+        <label class="opt">
+          <input type="radio" name="rf-scope" [checked]="scope() === s.id" (change)="setScope(s.id)" />
+          <span><span class="opt__name">{{ s.label }}</span><span class="opt__hint">{{ s.hint }}</span></span>
+        </label>
+      }
+    </fieldset>
+
+    <fieldset class="group">
+      <legend>Quản trị</legend>
+      @for (p of admins; track p.code) {
+        <label class="opt" [class.locked]="isLocked(p.code)">
+          <input type="checkbox" [checked]="perms().has(p.code) || isLocked(p.code)" [disabled]="isLocked(p.code)"
+            (change)="toggle(p.code, $any($event.target).checked)" />
+          {{ p.name }}
+          @if (isLocked(p.code)) { <app-icon name="lock" [size]="14" /> }
+        </label>
+      }
+      @if (isSystem()) {
+        <p class="field__hint"><app-icon name="lock" [size]="13" /> Vai trò hệ thống luôn giữ quyền quản lý tài khoản và vai trò, để hệ thống luôn có người quản trị được.</p>
+      }
+    </fieldset>
+    @if (shownErrors().permissions; as e) { <p class="field__error"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+
+    @if (role(); as r) {
+      <p class="note">
+        Thay đổi áp dụng cho {{ r.userCount ? r.userCount + ' tài khoản đang có vai trò này' : 'vai trò chưa gán cho tài khoản nào' }};
+        có hiệu lực trong ≤ 1 phút, người dùng không cần đăng nhập lại.
+      </p>
+    }
+    <div aria-live="assertive">
+      @if (formError(); as e) { <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ e }}</p></div> }
+    </div>
+  </form>
+
+  <div actions>
+    <button type="button" class="btn" (click)="dlg.close()" [disabled]="busy()">Huỷ</button>
+    <button type="submit" form="role-form" class="btn btn--primary" [disabled]="busy()">
+      {{ busy() ? 'Đang lưu…' : role() ? 'Lưu thay đổi' : 'Tạo vai trò' }}
+    </button>
+  </div>
+</app-admin-dialog>

@@ -156,7 +156,7 @@ export class UserForm {
     try {
       const u = this.user();
       if (u) {
-        const user = await this.api.updateUser(u.id, body);
+        const user = await this.api.updateUser(u.id, u.concurrencyStamp ? { ...body, concurrencyStamp: u.concurrencyStamp } : body);
         this.saved.emit({ user, created: false });
       } else {
         const res = await this.api.createUser({ userName: this.userName(), ...body });
