@@ -29,7 +29,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 | 401 | `unauthenticated` | Chưa đăng nhập, hoặc phiên đã hết hạn |
 | 401 | `invalid_credentials` | Sai tên đăng nhập hoặc mật khẩu |
 | 401 | `locked_out` | Đang bị khoá tạm vì nhập sai nhiều lần. Có `retryAfterSeconds`. |
-| 401 | `disabled` | Tài khoản bị khoá. Chỉ báo khi mật khẩu đúng. |
+| 401 | `disabled` | Tài khoản bị khoá. Ở login chỉ báo khi mật khẩu đúng. Phiên đang mở của tài khoản bị khoá cũng nhận mã này ở mọi API. |
 | 403 | `must_change_password` | Phải đổi mật khẩu trước |
 | 403 | `forbidden` | Thiếu quyền quản trị |
 | 403 | `forbidden_tab` | Không có quyền xem màn này |
@@ -217,7 +217,14 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 
 Đổi vai trò hoặc phòng ban **không** huỷ phiên của người dùng; quyền mới có hiệu lực trong ≤ 1 phút.
 
-**Gán vai trò quản trị:** gán hoặc gỡ một vai trò có chứa bất kỳ quyền `admin:*` nào thì người thao tác phải đang giữ vai trò hệ thống; không thì 403 `forbidden`. Lý do: tài khoản chỉ có `admin:users` không được tự nâng mình lên quản trị hệ thống. FE ẩn các vai trò đó khỏi form khi người đang đăng nhập không giữ vai trò hệ thống.
+**Tài khoản và vai trò có quyền quản trị:** người thao tác phải đang giữ vai trò hệ thống, không thì 403 `forbidden`, khi:
+- thao tác bất kỳ (sửa thông tin, đổi vai trò, khoá, mở khoá, đặt lại mật khẩu) lên một tài khoản đang giữ quyền `admin:*` nào đó;
+- gán hoặc gỡ một vai trò có chứa quyền `admin:*`;
+- tạo, sửa hoặc xoá một vai trò có chứa quyền `admin:*`, tính cả trước và sau khi sửa.
+
+Lý do: tài khoản chỉ có `admin:users` không được tự nâng mình lên quản trị hệ thống, kể cả đường vòng là đặt lại mật khẩu của quản trị hệ thống rồi đăng nhập thay (VAN_DIJK N1). FE hiện các lựa chọn đó ở dạng chỉ đọc kèm lý do khi người đang đăng nhập không giữ vai trò hệ thống.
+
+Chấp nhận: người có `admin:users` gán được vai trò số liệu (kể cả Ban Giám đốc) cho tài khoản thường, và người có `admin:roles` sửa được quyền `tab:*` của vai trò. Đó là bản chất của hai quyền này; nhật ký ghi lại mọi lần.
 
 ## 7. Nhật ký
 `GET /api/admin/audit?from=2026-12-01&to=2026-12-16&user=kythuat&action=login&page=1&pageSize=50`
@@ -234,7 +241,7 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 **Kết quả:** `AuditDto = { "at", "userName", "action", "detail", "ip" }`.
 - `detail` viết bằng tiếng Việt và không bao giờ chứa mật khẩu.
 - Đăng nhập sai với userName không tồn tại vẫn được ghi, với `userName` là chuỗi người dùng đã gõ, sau khi bỏ ký tự điều khiển và ký tự định dạng Unicode, cắt còn 64 ký tự.
-- `view.workforce` và `view.finance`: cùng người, cùng kỳ, cùng phạm vi thì chỉ ghi 1 dòng mỗi 10 phút.
+- `view.workforce` và `view.finance`: cùng người, cùng IP, cùng kỳ, cùng phạm vi thì chỉ ghi 1 dòng mỗi 10 phút.
 - `from`–`to` không hợp lệ hoặc dài hơn 366 ngày: 400 `validation`.
 
 | action | Nhãn tiếng Việt (cho FE) |
@@ -378,6 +385,8 @@ Tất cả đều làm ở server, trước khi tính.
 - **Gặp 401** (trừ khi gọi login hoặc me): chuyển sang `/dang-nhap?returnUrl=<url hiện tại>`.
   - Từ v1.1: nếu trong phiên trang này đã tải được `me`, thêm `&reason=expired`. Trang đăng nhập khi đó ghi "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại." thay vì để trống.
   - `reason` chỉ là tham số của FE; server không đọc. Giá trị lạ thì bỏ qua.
+  - 401 `disabled` (phiên đang mở bị admin khoá): chuyển sang `/dang-nhap?reason=disabled`, ghi "Tài khoản của bạn đã bị khoá. Liên hệ quản trị hệ thống."
+  - 401 `locked_out` từ change-password: không chuyển trang; hiện trong form kèm thời gian chờ.
 - **Gặp 403 `must_change_password`:** chuyển sang `/doi-mat-khau`.
 - **Gặp 403 khác:** tải lại `me` để menu cập nhật đúng quyền.
 
