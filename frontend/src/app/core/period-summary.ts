@@ -138,8 +138,14 @@ export function periodSummary(d: Dashboard): string {
  */
 export function alertDetail(a: Alert): string {
   if (a.value == null || a.reference == null || !a.format) return a.detail;
-  const decimals = a.decimals ?? 0;
-  const ref = a.referenceKind === 'threshold' ? 'chỉ tiêu' : 'KH';
-  const value = formatValue(a.value, a.format, decimals, a.unit ?? '');
-  return `${value} · ${ref} ${formatShort(a.reference, a.format, decimals)} · ${gap(a.value, a.reference, a.format, decimals, a.unit ?? '').text}`;
+  const unit = a.unit ?? '';
+  // Cảnh báo luôn là mục lệch: nếu làm tròn ra chênh 0 (85,04% so với ngưỡng 85%) thì thêm chữ số thập phân.
+  let decimals = a.decimals ?? 1;
+  let g = gap(a.value, a.reference, a.format, decimals, unit);
+  for (let extra = 0; g.sign === 0 && a.value !== a.reference && a.format !== 'currency' && extra < 2; extra++) {
+    decimals += 1;
+    g = gap(a.value, a.reference, a.format, decimals, unit);
+  }
+  const ref = a.referenceKind === 'threshold' ? 'chỉ tiêu ' : a.referenceKind === 'plan' ? 'KH ' : 'so với ';
+  return `${formatValue(a.value, a.format, decimals, unit)} · ${ref}${formatShort(a.reference, a.format, decimals)} · ${g.text}`;
 }
