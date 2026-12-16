@@ -141,6 +141,9 @@ test('cảnh báo v1.1 có số thì định dạng như ô KPI', () => {
     ...ALERTS[3], reportId: 'op_yard', value: 88.3537, reference: 85, referenceKind: 'threshold', unit: '%', format: 'percent', decimals: 1,
   };
   assert.equal(alertDetail(yard), '88,4% · chỉ tiêu 85,0% · +3,4 điểm %');
+  // Làm tròn ra chênh 0 thì thêm chữ số thập phân; thiếu decimals dùng 1; thiếu referenceKind thì không ghi "KH".
+  assert.equal(alertDetail({ ...yard, value: 85.04 }), '85,04% · chỉ tiêu 85,00% · +0,04 điểm %');
+  assert.equal(alertDetail({ ...yard, decimals: null, referenceKind: null }), '88,4% · so với 85,0% · +3,4 điểm %');
   // API cũ: giữ nguyên chuỗi của server.
   assert.equal(alertDetail(ALERTS[0]), ALERTS[0].detail);
   // Ô Biên lợi nhuận ở màn Tài chính cũng ra −2,3 điểm %.
