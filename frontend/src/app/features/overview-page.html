@@ -1,55 +1,57 @@
 <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" title="Tổng quan" [periodLabel]="dash.data()?.period?.label ?? null">
   @if (dash.data(); as d) {
+    <!-- Thứ tự đọc: kết luận → cần chú ý → các ô → biểu đồ. Điện thoại giữ nguyên thứ tự này. -->
+    <section class="card brief" aria-labelledby="brief-title">
+      <h2 id="brief-title" class="brief__label">Kết luận · so với {{ d.compare === 'yoy' ? 'cùng kỳ ' + (d.period.year - 1) : 'kế hoạch' }}</h2>
+      <p class="brief__text">{{ summary() }}</p>
+
+      <div class="att" role="region" aria-labelledby="att-title">
+        <div class="att__head">
+          <h2 id="att-title" class="att__title">Cần chú ý</h2>
+          @if (d.alerts.length) { <span class="att__count">{{ d.alerts.length }}</span> }
+          @if (hidden(); as h) {
+            <button type="button" class="att__more" aria-controls="att-list" [attr.aria-expanded]="showAll()" (click)="showAll.set(!showAll())">
+              {{ showAll() ? 'Thu gọn' : h.label }}
+              <app-icon name="chevron" [size]="14" class="att__more-icon" [class.att__more-icon--open]="showAll()" />
+            </button>
+          }
+        </div>
+
+        @if (d.alerts.length === 0) {
+          <p class="att__empty"><app-icon name="good" [size]="18" />Không có mục nào cần chú ý trong kỳ này.</p>
+        } @else {
+          <ul id="att-list" class="att__list">
+            @for (a of shownAlerts(); track $index) {
+              <li>
+                <a class="att__item" [routerLink]="tabPath(a.tab)" queryParamsHandling="preserve">
+                  <span class="att__icon" [class]="'att__icon att__icon--' + a.severity">
+                    <app-icon [name]="a.severity" [size]="16" />
+                  </span>
+                  <span class="att__text">
+                    <span class="att__name">{{ a.title }}</span>
+                    <span class="att__detail">{{ alertDetail(a) }}</span>
+                  </span>
+                  <span class="sr-only">{{ a.severity === 'critical' ? 'Mức nghiêm trọng' : 'Mức cần theo dõi' }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </section>
+
     <section class="kpi-grid kpi-grid--4" aria-label="Chỉ số chính">
       @for (k of d.kpis; track k.code) {
         <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" />
       }
     </section>
 
-    <div class="overview-row">
-      @for (r of d.reports; track r.id) {
-        <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" />
-      }
-
-      <section class="card alerts" aria-labelledby="alerts-title">
-        <header class="alerts__head">
-          <h3 id="alerts-title" class="card__title">Cần chú ý</h3>
-          @if (d.alerts.length) { <span class="alerts__count">{{ d.alerts.length }}</span> }
-        </header>
-
-        @if (d.alerts.length === 0) {
-          <div class="alerts__empty">
-            <app-icon name="good" [size]="22" />
-            <p>Tất cả chỉ số đều đạt mục tiêu trong kỳ này.</p>
-          </div>
-        } @else {
-          <div class="alerts__body">
-          <ul class="alerts__list">
-            @for (a of showAllAlerts() ? d.alerts : d.alerts.slice(0, alertLimit); track a.title) {
-              <li>
-                <a class="alert" [routerLink]="tabPath(a.tab)" queryParamsHandling="preserve">
-                  <span class="alert__icon" [class]="'alert__icon alert__icon--' + a.severity">
-                    <app-icon [name]="a.severity" [size]="16" />
-                  </span>
-                  <span class="alert__text">
-                    <span class="alert__title">{{ a.title }}</span>
-                    <span class="alert__detail">{{ a.detail }}</span>
-                  </span>
-                  <span class="sr-only">{{ a.severity === 'critical' ? 'Mức nghiêm trọng' : 'Mức cảnh báo' }}</span>
-                  <app-icon name="chevron" [size]="16" class="alert__chevron" />
-                </a>
-              </li>
-            }
-          </ul>
-          </div>
-          @if (d.alerts.length > alertLimit) {
-            <button type="button" class="alerts__more" [attr.aria-expanded]="showAllAlerts()" (click)="showAllAlerts.set(!showAllAlerts())">
-              {{ showAllAlerts() ? 'Thu gọn' : 'Xem thêm ' + (d.alerts.length - alertLimit) + ' mục' }}
-              <app-icon name="chevron" [size]="14" [class.alerts__more-icon--open]="showAllAlerts()" class="alerts__more-icon" />
-            </button>
-          }
+    @if (d.reports.length) {
+      <section class="overview-reports" aria-label="Xu hướng theo tháng">
+        @for (r of d.reports; track r.id) {
+          <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" />
         }
       </section>
-    </div>
+    }
   }
 </app-page-state>
