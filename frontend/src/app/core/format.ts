@@ -141,30 +141,30 @@ function signChar(v: number): string {
  * Chênh lệch giữa số thực hiện và mốc.
  * - Số tiền: số tuyệt đối theo contract mục 11 kèm % ("−1,02 tỷ (−3,7%)").
  * - Chỉ tiêu dạng %: chênh bằng điểm % ("−2,3 điểm %"), không ghi % tương đối.
- * - Số đếm: số tuyệt đối kèm % ("+1.738 (+2,6%)"), đơn vị đã có ở số chính.
- * Làm tròn hai số như khi hiển thị trước khi trừ, để "26,0 so với chỉ tiêu 26,0" không ra −0,1%.
+ * - Số đếm: số tuyệt đối kèm % ("+3 (+3,8%)"), đơn vị đã có ở số chính.
+ * % và điểm % luôn tính trên giá trị thô; số tuyệt đối là hiệu thô rồi mới làm tròn để hiện (CR7 chốt sau soát của
+ * VAN_DIJK). "Coi như bằng mốc" thì xét như API (KpiRegistry.Status): trên số đã làm tròn theo decimals.
  */
 export function gap(value: number, reference: number, format: ValueFormat, decimals: number): Gap {
-  // Số tiền hiện theo tỷ/triệu nên trừ trên số gốc rồi làm tròn tới đồng; số khác làm tròn như khi hiển thị trước.
   const money = format === 'currency';
-  const digits = money ? 0 : decimals;
-  const v = money ? value : round(value, digits);
-  const r = money ? reference : round(reference, digits);
-  const diff = round(v - r, digits);
-  const ratio = r === 0 ? null : (diff / Math.abs(r)) * 100;
-  const met = diff === 0 || (ratio !== null && Math.abs(ratio) < MET_THRESHOLD_PCT);
+  const raw = value - reference;
+  const shown = money ? Math.round(raw) : round(raw, decimals);
+  const ratio = reference === 0 ? null : (raw / Math.abs(reference)) * 100;
+  const v = round(value, decimals);
+  const r = round(reference, decimals);
+  const met = shown === 0 || (r !== 0 && (Math.abs(v - r) / Math.abs(r)) * 100 < MET_THRESHOLD_PCT);
 
   let abs: string;
-  if (format === 'percent') abs = `${formatNumber(Math.abs(diff), decimals)} điểm %`;
-  else if (format === 'currency') {
-    const m = moneyParts(Math.abs(diff));
+  if (format === 'percent') abs = `${formatNumber(Math.abs(shown), decimals)} điểm %`;
+  else if (money) {
+    const m = moneyParts(Math.abs(shown));
     abs = `${m.value} ${m.scale || 'đ'}`;
-  } else abs = formatNumber(Math.abs(diff), decimals);
+  } else abs = formatNumber(Math.abs(shown), decimals);
 
   const pctRounded = ratio === null ? 0 : round(ratio, 1);
   const pct = format === 'percent' || ratio === null ? null : `${formatNumber(Math.abs(pctRounded), 1)}%`;
-  const text = `${signChar(diff)}${abs}${pct === null ? '' : ` (${signChar(pctRounded)}${pct})`}`;
-  return { sign: Math.sign(diff) as Gap['sign'], met, abs, pct, text };
+  const text = `${signChar(shown)}${abs}${pct === null ? '' : ` (${signChar(pctRounded)}${pct})`}`;
+  return { sign: Math.sign(shown) as Gap['sign'], met, abs, pct, text };
 }
 
 /** Tốt hay xấu theo chiều tốt của chỉ tiêu. Bằng mốc hoặc chỉ tiêu trung tính thì không tô màu. */
