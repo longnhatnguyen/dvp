@@ -104,6 +104,12 @@ public sealed class AuditLogTests(DvpApiFactory factory) : IClassFixture<DvpApiF
         Assert.Single(page["items"]!.AsArray());
         Assert.True((int?)page["total"] >= 2);
 
+        // Trang rất xa: không tràn số khi tính vị trí bỏ qua, trả trang rỗng với total đúng.
+        var total = (int?)(await admin.Session.GetObjectAsync("/api/admin/audit?pageSize=100"))["total"];
+        var farPage = await admin.Session.GetObjectAsync($"/api/admin/audit?page={int.MaxValue}&pageSize=100");
+        Assert.Empty(farPage["items"]!.AsArray());
+        Assert.Equal(total, (int?)farPage["total"]);
+
         foreach (var bad in new[] { "pageSize=0", "pageSize=101", "page=0" })
         {
             using var response = await admin.Session.GetAsync($"/api/admin/audit?{bad}");

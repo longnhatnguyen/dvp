@@ -126,7 +126,8 @@ public sealed class DepartmentScopeTests(DvpApiFactory factory) : IClassFixture<
         var byDepartment = Json.Objects(dashboard["reports"]).Single(r => (string?)r["id"] == "wf_dept");
 
         Assert.Null(dashboard["scope"]);
-        Assert.Equal(Demo.Departments.Values.Order(), Json.Strings(byDepartment["categories"]).Order());
+        Assert.Equal("Lao động và quỹ lương theo phòng/đội", (string?)byDepartment["title"]);
+        Assert.Equal(Demo.Departments.Values.Order(),Json.Strings(byDepartment["categories"]).Order());
         AssertClose(ExpectedHeadcount(start, end, null), (double?)Json.Kpi(dashboard, "headcount")["value"], "headcount toàn cảng");
         // Đối chứng cho bộ quét chuỗi ở test "own": ở đây nó phải thấy đủ 7 phòng còn lại.
         Assert.Equal(7, ForeignDepartmentMentions(dashboard, "KTVT").Count(m => Demo.Departments.Values.Contains(m)));

@@ -62,7 +62,20 @@ public sealed class AdminApi(ApiSession session)
             foreach (var name in roleNames) roleIds.Add(await RoleIdAsync(name));
         var department = departmentCode ?? (keepDepartment ? (string?)user["department"]?["code"] : null);
         return await session.PutAsync($"/api/admin/users/{user["id"]}",
-            new { fullName = (string?)user["fullName"], departmentCode = department, roleIds });
+            new { fullName = (string?)user["fullName"], departmentCode = department, roleIds, concurrencyStamp = (string?)user["concurrencyStamp"] });
+    }
+
+    /// <summary>Sửa vai trò theo tên, gửi kèm concurrencyStamp vừa đọc (contract mục 6).</summary>
+    public async Task<HttpResponseMessage> UpdateRoleAsync(string name, string? newName = null, string[]? permissions = null)
+    {
+        var role = await RoleAsync(name);
+        return await session.PutAsync($"/api/admin/roles/{role["id"]}", new
+        {
+            name = newName ?? name,
+            description = (string?)role["description"],
+            permissions = permissions ?? Json.Strings(role["permissions"]).ToArray(),
+            concurrencyStamp = (string?)role["concurrencyStamp"],
+        });
     }
 
     /// <summary>Đăng nhập bằng mật khẩu tạm, đổi sang mật khẩu mới: tài khoản dùng được bình thường.</summary>

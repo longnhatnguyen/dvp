@@ -22,8 +22,7 @@ public sealed class SeedTests
                     await Expect.Status(move, HttpStatusCode.OK);
                 using (var delete = await admin.Session.DeleteAsync($"/api/admin/roles/{await admin.RoleIdAsync("Nhân sự")}"))
                     await Expect.Status(delete, HttpStatusCode.NoContent);
-                using (var rename = await admin.Session.PutAsync($"/api/admin/roles/{await admin.RoleIdAsync("Khai thác")}",
-                           new { name = "Khai thác cảng", description = "Đã đổi tên", permissions = new[] { "tab:throughput" } }))
+                using (var rename = await admin.UpdateRoleAsync("Khai thác", newName: "Khai thác cảng", permissions: ["tab:throughput"]))
                     await Expect.Status(rename, HttpStatusCode.OK);
             }
 

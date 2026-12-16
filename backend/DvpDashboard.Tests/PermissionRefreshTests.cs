@@ -19,9 +19,7 @@ public sealed class PermissionRefreshTests(FastClaimsRefreshFactory factory) : I
 
         var admin = await AdminApi.LoginAsync(factory);
         using var _ = admin.Session;
-        var role = await admin.RoleAsync("Tài chính – Kế toán");
-        using (var update = await admin.Session.PutAsync($"/api/admin/roles/{role["id"]}",
-                   new { name = (string?)role["name"], description = (string?)role["description"], permissions = new[] { "tab:throughput" } }))
+        using (var update = await admin.UpdateRoleAsync("Tài chính – Kế toán", permissions: ["tab:throughput"]))
             await Expect.Status(update, HttpStatusCode.OK);
 
         // Cùng cookie cũ, không đăng nhập lại.
@@ -62,6 +60,24 @@ public sealed class PermissionRefreshTests(FastClaimsRefreshFactory factory) : I
 
         using var after = await session.GetAsync("/api/meta");
         await Expect.Problem(after, HttpStatusCode.Unauthorized, "unauthenticated");
+    }
+
+    [Fact]
+    public async Task Logout_revokes_copied_session_cookie()
+    {
+        using var session = new ApiSession(factory);
+        await session.LoginAsync(Demo.Bgd, factory.DemoPassword);
+        var copied = session.Cookie("dvp.auth");
+        Assert.NotNull(copied);
+
+        using (var logout = await session.PostAsync("/api/auth/logout"))
+            await Expect.Status(logout, HttpStatusCode.NoContent);
+
+        // Cookie đã bị sao lại trước khi đăng xuất, dùng ở "máy khác".
+        using var thief = new ApiSession(factory);
+        thief.SetCookie("dvp.auth", copied);
+        using var dashboard = await thief.GetAsync($"/api/dashboard/overview?{Demo.Nov2026}");
+        await Expect.Problem(dashboard, HttpStatusCode.Unauthorized, "unauthenticated");
     }
 
     [Fact]

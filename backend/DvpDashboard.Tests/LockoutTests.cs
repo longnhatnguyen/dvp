@@ -41,6 +41,34 @@ public sealed class LockoutTests(DvpApiFactory factory) : IClassFixture<DvpApiFa
     }
 
     [Fact]
+    public async Task Wrong_current_password_on_change_password_locks_like_login()
+    {
+        using var session = new ApiSession(factory);
+        await session.LoginAsync(Demo.Bgd, factory.DemoPassword);
+
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            using var wrong = await session.PostAsync("/api/auth/change-password",
+                new { currentPassword = $"sai-mat-khau-{attempt}", newPassword = Secrets.NewPassword() });
+            await Expect.ValidationError(wrong, "currentPassword");
+        }
+        // Lần sai thứ 5 làm khoá; như login, chỉ đòi lỗi, không đòi mã cụ thể.
+        using (var fifth = await session.PostAsync("/api/auth/change-password",
+                   new { currentPassword = "sai-mat-khau-5", newPassword = Secrets.NewPassword() }))
+            Assert.False(fifth.IsSuccessStatusCode);
+
+        // Đã khoá thì kể cả mật khẩu hiện tại đúng cũng nhận locked_out; bộ đếm dùng chung với login.
+        using var correct = await session.PostAsync("/api/auth/change-password",
+            new { currentPassword = factory.DemoPassword, newPassword = Secrets.NewPassword() });
+        var problem = await Expect.Problem(correct, HttpStatusCode.Unauthorized, "locked_out");
+        Assert.InRange(Expect.RetryAfterSeconds(problem), LockoutSeconds - 120, LockoutSeconds);
+
+        using var other = new ApiSession(factory);
+        using var login = await other.PostLoginAsync(Demo.Bgd, factory.DemoPassword);
+        await Expect.Problem(login, HttpStatusCode.Unauthorized, "locked_out");
+    }
+
+    [Fact]
     public async Task Reset_password_lifts_temporary_lockout()
     {
         using var session = new ApiSession(factory);

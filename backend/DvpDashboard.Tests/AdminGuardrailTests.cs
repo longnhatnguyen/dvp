@@ -59,8 +59,7 @@ public sealed class AdminGuardrailTests
 
         using (var delete = await admin.Session.DeleteAsync($"/api/admin/roles/{role["id"]}"))
             await Expect.Problem(delete, HttpStatusCode.Conflict, "system_role");
-        using (var strip = await admin.Session.PutAsync($"/api/admin/roles/{role["id"]}",
-                   new { name = Demo.SystemRole, description = (string?)role["description"], permissions = new[] { "admin:audit" } }))
+        using (var strip = await admin.UpdateRoleAsync(Demo.SystemRole, permissions: ["admin:audit"]))
             await Expect.Problem(strip, HttpStatusCode.Conflict, "system_role");
 
         var after = await admin.RoleAsync(Demo.SystemRole);

@@ -28,6 +28,9 @@ public sealed class ApiSession : IDisposable
 
     public string? XsrfToken => Cookie("XSRF-TOKEN");
 
+    /// <summary>Đặt cookie bằng tay, để giả lập cookie bị sao chép sang máy khác.</summary>
+    public void SetCookie(string name, string value) => _cookies.Add(BaseAddress, new Cookie(name, value, "/"));
+
     public Task<HttpResponseMessage> PostLoginAsync(string userName, string password) =>
         Http.PostAsJsonAsync("/api/auth/login", new { userName, password });
 
