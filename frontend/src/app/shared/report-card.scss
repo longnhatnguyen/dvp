@@ -4,7 +4,6 @@
 .card { height: 100%; transition: box-shadow 0.3s; }
 // Đích của liên kết sâu: viền nhấn trong 2 giây (tab-page thêm rồi gỡ class).
 .card.is-target { box-shadow: 0 0 0 2px var(--brand-accent); }
-.card:focus { outline: none; }
 
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .card__titles { min-width: 0; }
