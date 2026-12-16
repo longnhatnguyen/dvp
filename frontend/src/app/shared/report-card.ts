@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { formatNumber, formatValue } from '../core/format';
-import { CompareMode, Report } from '../core/models';
+import { CompareMode, Direction, Report } from '../core/models';
 import { ThemeService } from '../core/theme';
 import { buildChartOption } from './chart-options';
 import { Echart } from './echart';
@@ -23,6 +23,8 @@ export class ReportCard {
   readonly wide = input(false);
   /** Tên phòng khi số liệu của thẻ chỉ tính trên một phòng (contract mục 8, `scope`). */
   readonly scope = input<string | null>(null);
+  /** Chiều tốt của KPI gắn với báo cáo (qua report.kpiCode), để tô màu cột vượt ngưỡng. */
+  readonly direction = input<Direction | null>(null);
 
   private readonly theme = inject(ThemeService);
 
@@ -42,7 +44,7 @@ export class ReportCard {
     return !r.series.some(s => s.data.some(v => v != null));
   });
 
-  protected readonly option = computed(() => buildChartOption(this.report(), this.theme.palette(), this.compare()));
+  protected readonly option = computed(() => buildChartOption(this.report(), this.theme.palette(), this.compare(), this.direction()));
   protected readonly table = computed(() => buildTable(this.report(), this.compare()));
 
   protected readonly rows = computed(() => {

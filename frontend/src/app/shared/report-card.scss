@@ -41,8 +41,8 @@
 }
 .thresholds__line { width: 18px; border-top: 2px dashed currentColor; }
 .thresholds__line--target { color: var(--text-1); }
-.thresholds__line--warning { color: #fbb315; }
-.thresholds__line--critical { color: #dc3c3d; }
+.thresholds__line--warning { color: var(--text-3); }
+.thresholds__line--critical { color: var(--text-1); border-top-style: solid; }
 
 .empty {
   display: grid;
