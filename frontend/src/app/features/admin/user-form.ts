@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Icon } from '../../shared/icon';
-import { AdminApi, CONFLICT_MESSAGES, problemMessage, toProblem } from './admin-api';
+import { ADMIN_PERM_REASON, AdminApi, CONFLICT_MESSAGES, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
-import { Department, PERM, Role, UserSummary, describePermissions } from './admin.models';
+import { Department, PERM, Role, UserSummary, describePermissions, hasAdminPerm } from './admin.models';
 import { TempPassword } from './temp-password';
 import { TABS } from '../../core/tabs';
 import { AdminPage, Visibility, computeVisibility, diffLabels, permissionsOf } from './visibility';
@@ -31,6 +31,10 @@ export class UserForm {
   readonly roles = input.required<Role[]>();
   readonly departments = input.required<Department[]>();
   readonly selfUserName = input<string | null>(null);
+  /** Người thao tác giữ vai trò hệ thống: mới được gán, gỡ vai trò có quyền quản trị (contract mục 6). */
+  readonly actorSystem = input(false);
+  /** Danh sách đang tải lại (vừa khoá, mở khoá, đặt lại mật khẩu): stamp lúc mở có thể đã cũ. */
+  readonly listLoading = input(false);
   readonly closed = output<void>();
   /** Đã lưu: cha tải lại danh sách và báo kết quả. */
   readonly saved = output<{ user: UserSummary; created: boolean }>();
@@ -59,8 +63,16 @@ export class UserForm {
   });
 
   protected readonly roleOptions = computed(() =>
-    this.roles().map(r => ({ ...r, summary: describePermissions(r.permissions) })),
+    this.roles().map(r => ({
+      ...r,
+      summary: describePermissions(r.permissions),
+      locked: !this.actorSystem() && hasAdminPerm(r.permissions),
+    })),
   );
+  protected readonly anyLocked = computed(() => this.roleOptions().some(r => r.locked));
+
+  /** concurrencyStamp gửi lại khi PUT (contract mục 6): lấy lúc mở form, cập nhật khi danh sách mới về. */
+  private readonly stamp = signal<string | undefined>(undefined);
 
   private readonly selectedPerms = computed(() => {
     const ids = new Set(this.roleIds());
@@ -148,12 +160,24 @@ export class UserForm {
 
   constructor() {
     // Nạp dữ liệu lúc mở; sau concurrency_conflict thì nạp lại khi danh sách mới về.
+    // Mở form lúc danh sách đang tải lại thì stamp có thể đã cũ: lấy stamp (không đụng tới ô đang nhập) khi bản mới về.
     let loadedFrom: UserSummary | null | undefined;
+    let refreshStamp = false;
     effect(() => {
       const u = this.user();
-      if (loadedFrom !== undefined && !(this.pendingReload && u !== loadedFrom)) return;
+      const fullReload = loadedFrom === undefined || (this.pendingReload && u !== loadedFrom);
+      if (!fullReload) {
+        if (refreshStamp && u !== loadedFrom) {
+          this.stamp.set(u?.concurrencyStamp);
+          refreshStamp = false;
+          loadedFrom = u;
+        }
+        return;
+      }
+      refreshStamp = untracked(() => this.listLoading());
       loadedFrom = u;
       this.pendingReload = false;
+      this.stamp.set(u?.concurrencyStamp);
       this.userName.set(u?.userName ?? '');
       this.fullName.set(u?.fullName ?? '');
       this.departmentCode.set(u?.department?.code ?? null);
@@ -174,6 +198,7 @@ export class UserForm {
     this.clearServer('departmentCode');
   }
   protected toggleRole(id: string, on: boolean): void {
+    if (this.roleOptions().find(r => r.id === id)?.locked) return;
     this.roleIds.update(ids => (on ? [...ids, id] : ids.filter(x => x !== id)));
     this.clearServer('roleIds');
   }
@@ -193,7 +218,8 @@ export class UserForm {
     try {
       const u = this.user();
       if (u) {
-        const user = await this.api.updateUser(u.id, u.concurrencyStamp ? { ...body, concurrencyStamp: u.concurrencyStamp } : body);
+        const stamp = this.stamp();
+        const user = await this.api.updateUser(u.id, stamp ? { ...body, concurrencyStamp: stamp } : body);
         this.saved.emit({ user, created: false });
       } else {
         const res = await this.api.createUser({ userName: this.userName(), ...body });
@@ -214,11 +240,19 @@ export class UserForm {
         this.stale.emit();
       }
       if (!Object.keys(fieldErrors).length || p.status !== 400) {
-        if (p.code !== 'username_taken') this.formError.set(problemMessage(p, 'Tài khoản này không còn tồn tại.'));
+        if (p.code !== 'username_taken')
+          this.formError.set(p.status === 403 && this.touchesAdminRoles() ? ADMIN_PERM_REASON : problemMessage(p, 'Tài khoản này không còn tồn tại.'));
       }
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Lần lưu này có gán hoặc gỡ vai trò mang quyền quản trị không. */
+  private touchesAdminRoles(): boolean {
+    const before = new Set(this.user()?.roles.map(r => r.id) ?? []);
+    const after = new Set(this.roleIds());
+    return this.roles().some(r => hasAdminPerm(r.permissions) && before.has(r.id) !== after.has(r.id));
   }
 
   private clearServer(f: Field): void {

@@ -20,6 +20,8 @@
   &:has(input:checked) { border-color: var(--brand-accent); }
   input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--brand-accent); }
 }
+.role--locked { cursor: default; background: var(--surface-2); &:hover { background: var(--surface-2); } }
+.lock-note { display: flex; gap: 6px; align-items: flex-start; }
 .role__text { display: grid; gap: 2px; min-width: 0; }
 .role__name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: 600; }
 .role__perms { font-size: 13px; color: var(--text-2); }

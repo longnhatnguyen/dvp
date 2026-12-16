@@ -70,6 +70,8 @@ export interface Problem {
   title: string | null;
   /** Lỗi validate theo trường (camelCase). */
   errors: Record<string, string[]>;
+  /** 429 rate_limited, locked_out: số giây còn phải chờ (contract mục 1). */
+  retryAfterSeconds: number | null;
 }
 
 export function toProblem(err: unknown): Problem {
@@ -81,9 +83,10 @@ export function toProblem(err: unknown): Problem {
       code: typeof body.code === 'string' ? body.code : null,
       title: typeof body.title === 'string' ? body.title : null,
       errors,
+      retryAfterSeconds: typeof body.retryAfterSeconds === 'number' && body.retryAfterSeconds > 0 ? body.retryAfterSeconds : null,
     };
   }
-  return { status: 0, code: null, title: null, errors: {} };
+  return { status: 0, code: null, title: null, errors: {}, retryAfterSeconds: null };
 }
 
 /** Mỗi mã 409 một thông điệp riêng, nói rõ việc cần làm tiếp. */
@@ -100,8 +103,19 @@ export const CONFLICT_MESSAGES: Record<string, string> = {
 /** concurrency_conflict khi sửa vai trò: cùng ý, khác đối tượng. */
 export const ROLE_CONFLICT = 'Vai trò vừa được người khác sửa. Đã tải lại quyền mới nhất, hãy kiểm tra rồi làm lại.';
 
+/** 429 có thể tới từ bất kỳ API nào. Dưới 1 phút ghi theo giây, còn lại làm tròn lên theo phút (contract mục 1). */
+export function rateLimitMessage(p: Problem): string {
+  const s = p.retryAfterSeconds;
+  if (!s) return 'Bạn thao tác quá nhanh. Đợi một lát rồi thử lại.';
+  return `Bạn thao tác quá nhanh, thử lại sau ${s < 60 ? `${s} giây` : `${Math.ceil(s / 60)} phút`}.`;
+}
+
+/** 403 khi đụng tới quyền quản trị mà người thao tác không giữ vai trò hệ thống (contract mục 6). */
+export const ADMIN_PERM_REASON = 'Chỉ người giữ vai trò hệ thống mới gán, gỡ hoặc sửa quyền quản trị.';
+
 /** Câu báo lỗi chung cho một thao tác ghi. Lỗi theo trường (400 validation) do form tự gắn vào ô. */
 export function problemMessage(p: Problem, notFound = 'Không tìm thấy mục này. Có thể nó vừa bị xoá.'): string {
+  if (p.status === 429) return rateLimitMessage(p);
   if (p.status === 409 && p.code && CONFLICT_MESSAGES[p.code]) return CONFLICT_MESSAGES[p.code];
   if (p.status === 404) return notFound;
   if (p.status === 403) return 'Tài khoản của bạn không còn quyền làm thao tác này. Quyền có thể vừa được thay đổi.';
@@ -111,12 +125,20 @@ export function problemMessage(p: Problem, notFound = 'Không tìm thấy mục 
   return p.title ?? 'Có lỗi xảy ra. Hãy thử lại.';
 }
 
-/** Lỗi khi tải dữ liệu của trang. Trả `forbidden` để trang hiện trạng thái không có quyền, không có nút Thử lại. */
-export function loadError(err: unknown): { forbidden: boolean; message: string } {
+/**
+ * Lỗi khi tải dữ liệu của trang. `forbidden`: hiện trạng thái không có quyền, không có nút Thử lại.
+ * `retry`: chỉ có với lỗi mạng, 5xx, 429; 400 là do tham số, thử lại cũng vậy.
+ */
+export function loadError(err: unknown): { forbidden: boolean; retry: boolean; message: string } {
   const p = toProblem(err);
-  if (p.status === 403) return { forbidden: true, message: 'Tài khoản của bạn không có quyền xem mục này. Quyền có thể vừa được thay đổi.' };
-  if (p.status === 0 || p.status >= 500) return { forbidden: false, message: 'Không kết nối được máy chủ. Thử lại sau ít phút.' };
-  return { forbidden: false, message: p.title ?? 'Không tải được dữ liệu.' };
+  if (p.status === 403) return { forbidden: true, retry: false, message: 'Tài khoản của bạn không có quyền xem mục này. Quyền có thể vừa được thay đổi.' };
+  if (p.status === 429) return { forbidden: false, retry: true, message: rateLimitMessage(p) };
+  if (p.status === 0 || p.status >= 500) return { forbidden: false, retry: true, message: 'Không kết nối được máy chủ. Thử lại sau ít phút.' };
+  if (p.status === 400) {
+    const first = Object.values(p.errors).flat()[0];
+    return { forbidden: false, retry: false, message: first ?? p.title ?? 'Bộ lọc không hợp lệ.' };
+  }
+  return { forbidden: false, retry: true, message: p.title ?? 'Không tải được dữ liệu.' };
 }
 
 // ----- Ngày giờ (giờ Việt Nam, contract mục 7) -----

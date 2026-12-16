@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Icon } from '../../shared/icon';
-import { AdminApi, CONFLICT_MESSAGES, ROLE_CONFLICT, problemMessage, toProblem } from './admin-api';
+import { ADMIN_PERM_REASON, AdminApi, CONFLICT_MESSAGES, ROLE_CONFLICT, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
 import { PERM, PERMISSIONS, Role, SYSTEM_LOCKED } from './admin.models';
 
@@ -32,6 +32,13 @@ export class RoleForm {
   readonly saved = output<{ role: Role; created: boolean }>();
   /** Vai trò không còn (404) hoặc vừa đổi: cha tải lại danh sách. */
   readonly stale = output<void>();
+  /** Người thao tác giữ vai trò hệ thống: mới được thêm, bỏ quyền admin:* (contract mục 6). */
+  readonly actorSystem = input(false);
+  /** Danh sách đang tải lại: stamp lúc mở có thể đã cũ. */
+  readonly listLoading = input(false);
+
+  private readonly stamp = signal<string | undefined>(undefined);
+  protected readonly adminLocked = computed(() => !this.actorSystem());
 
   private readonly api = inject(AdminApi);
 
@@ -89,19 +96,35 @@ export class RoleForm {
   constructor() {
     // Nạp lúc mở; sau concurrency_conflict thì nạp lại khi danh sách mới về.
     let loadedFrom: Role | null | undefined;
+    let refreshStamp = false;
     effect(() => {
       const r = this.role();
-      if (loadedFrom !== undefined && !(this.pendingReload && r !== loadedFrom)) return;
+      const fullReload = loadedFrom === undefined || (this.pendingReload && r !== loadedFrom);
+      if (!fullReload) {
+        if (refreshStamp && r !== loadedFrom) {
+          this.stamp.set(r?.concurrencyStamp);
+          refreshStamp = false;
+          loadedFrom = r;
+        }
+        return;
+      }
+      refreshStamp = untracked(() => this.listLoading());
       loadedFrom = r;
       this.pendingReload = false;
+      this.stamp.set(r?.concurrencyStamp);
       this.name.set(r?.name ?? '');
       this.description.set(r?.description ?? '');
       this.perms.set(new Set(r?.permissions ?? []));
     });
   }
 
-  protected isLocked(code: string): boolean {
+  /** Vai trò hệ thống luôn giữ quyền này: ô khoá ở trạng thái bật. */
+  protected systemLocked(code: string): boolean {
     return this.isSystem() && SYSTEM_LOCKED.includes(code);
+  }
+
+  protected isLocked(code: string): boolean {
+    return this.systemLocked(code) || (this.adminLocked() && code.startsWith('admin:'));
   }
 
   protected toggle(code: string, on: boolean): void {
@@ -152,7 +175,7 @@ export class RoleForm {
       name: this.name().trim(),
       description: this.description().trim(),
       permissions: [...PERMISSIONS.map(p => p.code).filter(c => perms.has(c)), ...[...perms].filter(c => !KNOWN.has(c))],
-      ...(r?.concurrencyStamp ? { concurrencyStamp: r.concurrencyStamp } : {}),
+      ...(this.stamp() ? { concurrencyStamp: this.stamp() } : {}),
     };
     this.busy.set(true);
     try {
@@ -169,11 +192,20 @@ export class RoleForm {
         this.pendingReload = true;
         this.formError.set(ROLE_CONFLICT);
       } else if (p.code !== 'role_name_taken' && !(p.status === 400 && Object.keys(fe).length))
-        this.formError.set(problemMessage(p, 'Vai trò này không còn tồn tại. Có thể người khác vừa xoá nó.'));
+        this.formError.set(
+          p.status === 403 && this.touchesAdminPerms()
+            ? ADMIN_PERM_REASON
+            : problemMessage(p, 'Vai trò này không còn tồn tại. Có thể người khác vừa xoá nó.'),
+        );
       if (p.status === 404 || p.status === 409) this.stale.emit();
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private touchesAdminPerms(): boolean {
+    const before = new Set(this.role()?.permissions ?? []);
+    return this.admins.some(p => before.has(p.code) !== this.perms().has(p.code));
   }
 
   private clearServer(f: Field): void {

@@ -59,19 +59,23 @@
         <fieldset class="col roles" [attr.aria-describedby]="shownErrors().roleIds ? 'uf-roleIds-err' : null">
           <legend class="field__label">Vai trò</legend>
           @for (r of roleOptions(); track r.id; let first = $first) {
-            <label class="role">
+            <label class="role" [class.role--locked]="r.locked">
               <input type="checkbox" name="roleIds" [value]="r.id" [id]="first ? 'uf-roleIds' : null" [checked]="roleIds().includes(r.id)"
-                (change)="toggleRole(r.id, $any($event.target).checked)" />
+                [disabled]="r.locked" (change)="toggleRole(r.id, $any($event.target).checked)" />
               <span class="role__text">
                 <span class="role__name">
                   {{ r.name }}
                   @if (r.system) { <span class="tag"><app-icon name="lock" [size]="12" />Hệ thống</span> }
+                  @if (r.locked) { <span class="tag">Chỉ đọc</span> }
                 </span>
                 <span class="role__perms">{{ r.summary }}</span>
               </span>
             </label>
           } @empty {
             <p class="muted">Chưa có vai trò nào. Tạo vai trò ở trang Vai trò trước.</p>
+          }
+          @if (anyLocked()) {
+            <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />Vai trò có quyền quản trị chỉ đọc: chỉ người giữ vai trò hệ thống mới gán hoặc gỡ được.</p>
           }
           @if (shownErrors().roleIds; as e) {
             <p class="field__error" id="uf-roleIds-err"><app-icon name="critical" [size]="16" />{{ e }}</p>

@@ -19,7 +19,7 @@
     </div>
     @if (f.forbidden) {
       <a class="btn" routerLink="/">Về trang đầu</a>
-    } @else {
+    } @else if (f.retry) {
       <button type="button" class="btn" (click)="users.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
     }
   </div>
@@ -104,7 +104,7 @@
   @if (d.kind === 'form') {
     @if (formReady()) {
       <app-user-form [user]="formUser()" [users]="list()" [roles]="roles.value()!" [departments]="departments.value()!"
-        [selfUserName]="self()" (saved)="onSaved($event)" (stale)="users.reload()" (closed)="dialog.set(null)" />
+        [selfUserName]="self()" [actorSystem]="actorSystem()" [listLoading]="users.isLoading()" (saved)="onSaved($event)" (stale)="users.reload()" (closed)="dialog.set(null)" />
     } @else {
       <app-admin-dialog heading="Tài khoản" (closed)="dialog.set(null)">
         @if (roles.error() || departments.error()) {

@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../../shared/icon';
 import { AdminApi, loadError, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
-import { PERM, PERMISSIONS, Role, describePermissions } from './admin.models';
+import { PERM, PERMISSIONS, Role, actorIsSystem, describePermissions } from './admin.models';
 import { RoleForm } from './role-form';
 
 type DialogState = { kind: 'form'; roleId: string | null } | { kind: 'delete'; role: Role; error?: string };
@@ -20,6 +20,10 @@ export class AdminRolesPage {
   private readonly api = inject(AdminApi);
 
   protected readonly roles = this.api.rolesResource();
+  private readonly me = this.api.meResource();
+  protected readonly actorSystem = computed(() =>
+    actorIsSystem(this.me.hasValue() ? this.me.value() : undefined, this.roles.hasValue() ? this.roles.value() : []),
+  );
   protected readonly dialog = signal<DialogState | null>(null);
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
