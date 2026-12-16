@@ -463,3 +463,11 @@ h1, h2, h3 { line-height: 1.25; }
   .num & { flex-direction: row-reverse; text-align: right; }
 }
 .th-unit { display: block; font-weight: 400; color: var(--text-3); }
+
+// Vùng chạm tối thiểu 44px trên màn cảm ứng (P1-6).
+@media (pointer: coarse) {
+  .seg button { min-height: 44px; min-width: 44px; justify-content: center; }
+  .select select { min-height: 44px; }
+}
+// Ô chọn gọn trên điện thoại: ít đệm hơn để bộ lọc vừa một dòng.
+.select--compact select { padding: 0 20px 0 8px; background-position: right 3px center; }
