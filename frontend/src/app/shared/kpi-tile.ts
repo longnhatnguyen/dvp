@@ -66,7 +66,7 @@ export class KpiTile {
     const ref = ' ' + (short === 'KH' ? short : short.toLowerCase());
     switch (k.status) {
       case 'good': return { key: 'good', label: 'Đạt', ref, icon: 'check' };
-      case 'warning': return { key: 'warning', label: 'Cần theo dõi', ref: '', icon: 'warning' };
+      case 'warning': return { key: 'warning', label: 'Cần theo dõi', ref: ' ·' + ref, icon: 'warning' };
       case 'critical': return { key: 'critical', label: 'Chưa đạt', ref, icon: 'critical' };
       default: return null;
     }
