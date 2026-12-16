@@ -1,4 +1,5 @@
 using System.Globalization;
+using DvpDashboard.Api.Admin;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
@@ -24,6 +25,8 @@ builder.Services.AddHttpLogging(o =>
         | HttpLoggingFields.ResponseStatusCode | HttpLoggingFields.Duration;
     o.CombineLogs = true;
 });
+// Identity + cookie, SQLite, Data Protection, XSRF, giới hạn tần suất đăng nhập, mặc định mọi endpoint cần đăng nhập.
+builder.AddDvpAuth();
 
 var app = builder.Build();
 
@@ -37,15 +40,23 @@ app.Use((context, next) =>
     context.Response.Headers.CacheControl = "no-store";
     return next(context);
 });
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+// Hai middleware dưới đặt sau UseAuthorization: phiên hết hạn phải trả 401, không phải 403 hay 400.
+app.UseMiddleware<MustChangePasswordMiddleware>();
+app.UseMiddleware<XsrfMiddleware>();
 
 var api = app.MapGroup("/api");
+api.MapAuthEndpoints();
+api.MapAdminEndpoints();
 
 api.MapGet("/meta", (DashboardService service) => service.GetMeta());
 
 // Thứ tự kiểm tra theo contract mục 8: 401 → 403 must_change_password → 404 → 403 forbidden_tab → 400.
 // year/index nhận dạng chuỗi rồi tự parse, để "year=abc" trả 400 sau bước kiểm quyền chứ không chặn trước nó.
-api.MapGet("/dashboard/{tab}", (string tab, string? periodType, string? year, string? index, string? compare,
-    HttpContext http, DashboardService service) =>
+api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? year, string? index, string? compare,
+    HttpContext http, DashboardService service, AuditLog audit) =>
 {
     if (!DashboardService.IsTab(tab))
         return ApiProblem.NotFound($"Không có màn '{tab}'.");
@@ -69,11 +80,22 @@ api.MapGet("/dashboard/{tab}", (string tab, string? periodType, string? year, st
         return ApiProblem.Validation(field, "Kỳ báo cáo không hợp lệ hoặc nằm ngoài phạm vi dữ liệu.");
     }
 
-    return Results.Ok(service.Build(tab, period, compare == "yoy", scope));
+    var dashboard = service.Build(tab, period, compare == "yoy", scope);
+    // Xem số liệu lương hoặc tài chính đều để lại dấu vết (contract mục 8).
+    if (tab is "workforce" or "finance")
+    {
+        var range = tab == "finance" ? "toàn cảng"
+            : scope.Workforce == WorkforceScope.Own ? $"phòng {scope.DepartmentCode}" : "tất cả phòng ban";
+        await audit.WriteAsync(http, $"view.{tab}", AuditLog.Actor(http),
+            $"{period.Label}, {(compare == "yoy" ? "so cùng kỳ" : "so kế hoạch")}, phạm vi {range}.");
+    }
+    return Results.Ok(dashboard);
 });
 
 // Sinh dữ liệu mock ngay khi khởi động, không để request đầu tiên phải chờ.
 app.Services.GetRequiredService<IPortDataSource>();
+// Tạo/nâng cấp DB tài khoản rồi seed. Ngoài Development mà chưa có tài khoản và thiếu Seed__AdminPassword thì dừng ở đây.
+await AuthSeeder.InitializeAsync(app);
 
 app.Run();
 

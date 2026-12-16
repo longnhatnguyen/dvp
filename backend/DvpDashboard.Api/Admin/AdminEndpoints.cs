@@ -1,0 +1,122 @@
+using System.Globalization;
+using DvpDashboard.Api.Auth;
+using DvpDashboard.Api.Contracts;
+using DvpDashboard.Api.Data;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace DvpDashboard.Api.Admin;
+
+/// <summary>
+/// API quản trị (contract mục 6, 7). Mỗi endpoint tự khai quyền bằng <see cref="PermissionFilter.RequirePermission"/>;
+/// filter chạy sau middleware bắt đổi mật khẩu, nên tài khoản phải đổi mật khẩu luôn nhận must_change_password trước.
+/// </summary>
+public static class AdminEndpoints
+{
+    private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
+
+    public static RouteGroupBuilder MapAdminEndpoints(this RouteGroupBuilder api)
+    {
+        var admin = api.MapGroup("/admin");
+        admin.MapGet("/departments", (IPortDataSource data) => data.Departments.Select(d => new DepartmentDto(d.Code, d.Name)).ToList())
+            .RequirePermission(Permissions.AdminUsers);
+        admin.MapGet("/permissions", () => Permissions.All).RequirePermission(Permissions.AdminRoles);
+        admin.MapGet("/audit", QueryAudit).RequirePermission(Permissions.AdminAudit);
+        UserAdmin.Map(admin);
+        RoleAdmin.Map(admin);
+        return admin;
+    }
+
+    /// <summary>
+    /// Nhật ký, mới nhất trước. from/to tính theo ngày giờ Việt Nam (UTC+7), lấy cả 2 đầu, mặc định 7 ngày gần nhất.
+    /// user: chứa chuỗi, không phân biệt hoa thường. action: khớp đúng hoặc khớp tiền tố trước dấu chấm.
+    /// </summary>
+    private static async Task<IResult> QueryAudit(string? from, string? to, string? user, string? action, string? page, string? pageSize,
+        AuthDbContext db)
+    {
+        var errors = new Dictionary<string, string[]>();
+        var fromDate = ParseDate(from, "from", errors);
+        var toDate = ParseDate(to, "to", errors);
+        var pageNumber = ParseInt(page, 1, 1, int.MaxValue, "page", "Trang phải là số nguyên từ 1 trở lên.", errors);
+        var size = ParseInt(pageSize, 50, 1, 100, "pageSize", "Số dòng mỗi trang phải từ 1 đến 100.", errors);
+        var end = toDate ?? DateOnly.FromDateTime(DateTime.UtcNow + VietnamOffset);
+        var start = fromDate ?? end.AddDays(-6);
+        if (start > end && !errors.ContainsKey("from")) errors["from"] = ["Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."];
+        if (errors.Count > 0) return ApiProblem.Validation(errors);
+
+        var fromUtc = start.ToDateTime(TimeOnly.MinValue) - VietnamOffset;
+        var toUtcExclusive = end.AddDays(1).ToDateTime(TimeOnly.MinValue) - VietnamOffset;
+        var query = db.AuditEntries.AsNoTracking().Where(e => e.AtUtc >= fromUtc && e.AtUtc < toUtcExclusive);
+        if (!string.IsNullOrWhiteSpace(user))
+        {
+            var term = user.Trim().ToLowerInvariant();
+            query = query.Where(e => e.UserName.ToLower().Contains(term));
+        }
+        if (!string.IsNullOrWhiteSpace(action))
+        {
+            var exact = action.Trim();
+            var prefix = exact + ".";
+            query = query.Where(e => e.Action == exact || e.Action.StartsWith(prefix));
+        }
+
+        var total = await query.CountAsync();
+        var rows = await query
+            .OrderByDescending(e => e.AtUtc).ThenByDescending(e => e.Id)
+            .Skip((pageNumber - 1) * size).Take(size)
+            .Select(e => new { e.AtUtc, e.UserName, e.Action, e.Detail, e.Ip })
+            .ToListAsync();
+        return Results.Ok(new AuditPageDto(rows.Select(e => new AuditDto(IsoTime.Utc(e.AtUtc), e.UserName, e.Action, e.Detail, e.Ip)).ToList(), total));
+    }
+
+    private static DateOnly? ParseDate(string? raw, string field, Dictionary<string, string[]> errors)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        if (DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return date;
+        errors[field] = ["Ngày phải có dạng yyyy-MM-dd."];
+        return null;
+    }
+
+    private static int ParseInt(string? raw, int fallback, int min, int max, string field, string message, Dictionary<string, string[]> errors)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return fallback;
+        if (int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= min && value <= max) return value;
+        errors[field] = [message];
+        return fallback;
+    }
+}
+
+/// <summary>Lỗi dùng chung của API quản trị.</summary>
+internal static class AdminProblems
+{
+    public static IResult LastAdmin() => ApiProblem.Conflict("last_admin",
+        "Thao tác này làm hệ thống không còn tài khoản quản trị nào đang hoạt động.");
+
+    /// <summary>Đổi IdentityResult lỗi thành ProblemDetails theo contract.</summary>
+    public static IResult FromIdentity(IdentityResult result, string subject)
+    {
+        var codes = result.Errors.Select(e => e.Code).ToHashSet(StringComparer.Ordinal);
+        if (codes.Contains(nameof(IdentityErrorDescriber.ConcurrencyFailure)))
+            return ApiProblem.Conflict("concurrency_conflict", $"{subject} vừa được người khác sửa. Tải lại rồi thử lại.");
+        if (codes.Contains(nameof(IdentityErrorDescriber.DuplicateUserName)))
+            return ApiProblem.Conflict("username_taken", "Tên đăng nhập đã có người dùng.");
+        if (codes.Contains(nameof(IdentityErrorDescriber.DuplicateRoleName)))
+            return ApiProblem.Conflict("role_name_taken", "Đã có vai trò cùng tên.");
+        var messages = result.Errors.Select(e => e.Description).ToArray();
+        return ApiProblem.Validation(new Dictionary<string, string[]> { ["request"] = messages }, messages.FirstOrDefault() ?? "Dữ liệu chưa hợp lệ.");
+    }
+
+    /// <summary>Tài khoản có giữ vai trò hệ thống không.</summary>
+    public static Task<bool> HoldsSystemRoleAsync(AuthDbContext db, string userId) =>
+        (from ur in db.UserRoles
+         join r in db.Roles on ur.RoleId equals r.Id
+         where ur.UserId == userId && r.IsSystem
+         select ur.UserId).AnyAsync();
+
+    /// <summary>Còn tài khoản nào khác (chưa bị khoá) giữ vai trò hệ thống không.</summary>
+    public static Task<bool> OtherActiveSystemAdminExistsAsync(AuthDbContext db, string userId) =>
+        (from ur in db.UserRoles
+         join r in db.Roles on ur.RoleId equals r.Id
+         join u in db.Users on ur.UserId equals u.Id
+         where r.IsSystem && !u.IsDisabled && u.Id != userId
+         select u.Id).AnyAsync();
+}

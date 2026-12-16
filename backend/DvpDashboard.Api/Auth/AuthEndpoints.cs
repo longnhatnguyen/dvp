@@ -1,0 +1,190 @@
+using System.Security.Claims;
+using System.Text.Json;
+using DvpDashboard.Api.Contracts;
+using DvpDashboard.Api.Data;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Identity;
+
+namespace DvpDashboard.Api.Auth;
+
+/// <summary>Đăng nhập, đăng xuất, thông tin phiên, đổi mật khẩu (contract mục 5).</summary>
+public static class AuthEndpoints
+{
+    private static readonly AppUser DummyUser = new();
+    private static string? _dummyHash;
+
+    public static RouteGroupBuilder MapAuthEndpoints(this RouteGroupBuilder api)
+    {
+        var auth = api.MapGroup("/auth");
+        auth.MapPost("/login", Login)
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthSetup.LoginRateLimitPolicy)
+            .WithMetadata(SkipXsrfCheck.Instance, AllowDuringPasswordChange.Instance);
+        auth.MapPost("/logout", Logout).WithMetadata(AllowDuringPasswordChange.Instance);
+        auth.MapGet("/me", Me).WithMetadata(AllowDuringPasswordChange.Instance);
+        auth.MapPost("/change-password", ChangePassword).WithMetadata(AllowDuringPasswordChange.Instance);
+        return auth;
+    }
+
+    public static MeDto BuildMe(ClaimsPrincipal user, IPortDataSource data)
+    {
+        var scope = AccessScope.From(user);
+        return new MeDto(
+            user.Identity?.Name ?? "",
+            user.FindFirst(AppClaims.FullName)?.Value ?? "",
+            DepartmentOf(scope.DepartmentCode, data),
+            user.FindAll(ClaimTypes.Role).Select(c => c.Value).Distinct().Order(StringComparer.Ordinal).ToList(),
+            user.FindFirst(AppClaims.MustChangePassword)?.Value == "true",
+            scope.Tabs,
+            scope.WorkforceScopeName,
+            scope.Admin);
+    }
+
+    public static DepartmentDto? DepartmentOf(string? code, IPortDataSource data) =>
+        code is null ? null : new DepartmentDto(code, data.Departments.FirstOrDefault(d => d.Code == code)?.Name ?? code);
+
+    private static async Task<IResult> Login(HttpContext http, UserManager<AppUser> users,
+        SignInManager<AppUser> signIn, AuditLog audit, IPortDataSource data)
+    {
+        // Chỉ nhận JSON: form của trang khác không gửi được vào đây (login không kiểm XSRF).
+        var (body, bodyError) = await ReadJsonAsync<LoginRequest>(http);
+        if (bodyError is not null) return bodyError;
+
+        var userName = body?.UserName?.Trim() ?? "";
+        var password = body?.Password ?? "";
+        var errors = new Dictionary<string, string[]>();
+        if (userName.Length == 0) errors["userName"] = ["Nhập tên đăng nhập."];
+        if (password.Length == 0) errors["password"] = ["Nhập mật khẩu."];
+        if (errors.Count > 0) return ApiProblem.Validation(errors);
+
+        var user = await users.FindByNameAsync(userName);
+        if (user is null)
+        {
+            // Vẫn băm 1 lần để thời gian phản hồi không cho biết tên đăng nhập nào có thật.
+            _dummyHash ??= users.PasswordHasher.HashPassword(DummyUser, PasswordGenerator.Generate());
+            _ = users.PasswordHasher.VerifyHashedPassword(DummyUser, _dummyHash, password);
+            await audit.WriteAsync(http, "login.failure", userName, "Tên đăng nhập không tồn tại.");
+            return InvalidCredentials();
+        }
+
+        var wasLockedOut = await users.IsLockedOutAsync(user);
+        var result = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+        if (result.IsLockedOut)
+        {
+            await audit.WriteAsync(http, wasLockedOut ? "login.failure" : "login.locked", user.UserName, wasLockedOut
+                ? "Đăng nhập khi tài khoản đang bị tạm khoá."
+                : "Nhập sai mật khẩu 5 lần liên tiếp, tài khoản bị tạm khoá 15 phút.");
+            return LockedOut(await users.GetLockoutEndDateAsync(user));
+        }
+        if (!result.Succeeded)
+        {
+            await audit.WriteAsync(http, "login.failure", user.UserName, "Sai mật khẩu.");
+            return InvalidCredentials();
+        }
+        // Chỉ báo "đã bị khoá" khi mật khẩu đúng, để người đoán mật khẩu không biết được trạng thái tài khoản.
+        if (user.IsDisabled)
+        {
+            await audit.WriteAsync(http, "login.failure", user.UserName, "Tài khoản đã bị khoá.");
+            return ApiProblem.Of(StatusCodes.Status401Unauthorized, "disabled", "Tài khoản đã bị khoá. Liên hệ quản trị hệ thống.");
+        }
+
+        // Cookie phiên không "ghi nhớ đăng nhập". SignInAsync gán luôn principal mới vào http.User.
+        await signIn.SignInAsync(user, isPersistent: false);
+        user.LastLoginAt = DateTime.UtcNow;
+        await users.UpdateAsync(user); // Lỗi ghi giờ đăng nhập (sửa đồng thời) không làm hỏng lần đăng nhập.
+        await audit.WriteAsync(http, "login.success", user.UserName, "Đăng nhập thành công.");
+        return Results.Ok(BuildMe(http.User, data));
+    }
+
+    private static async Task<IResult> Logout(HttpContext http, SignInManager<AppUser> signIn, AuditLog audit)
+    {
+        var userName = AuditLog.Actor(http);
+        await signIn.SignOutAsync();
+        http.Response.Cookies.Delete(AuthSetup.XsrfCookie, new CookieOptions { Path = "/" });
+        await audit.WriteAsync(http, "logout", userName, "Đăng xuất.");
+        return Results.NoContent();
+    }
+
+    private static IResult Me(HttpContext http, IAntiforgery antiforgery, IPortDataSource data, IHostEnvironment env)
+    {
+        // Antiforgery tự ghi Cache-Control "no-cache, no-store" (vẫn có no-store). Đặt sẵn giá trị đó để nó không log cảnh báo ghi đè.
+        http.Response.Headers.CacheControl = "no-cache, no-store";
+        var tokens = antiforgery.GetAndStoreTokens(http);
+        http.Response.Cookies.Append(AuthSetup.XsrfCookie, tokens.RequestToken!, new CookieOptions
+        {
+            HttpOnly = false, // Angular HttpClient đọc cookie này rồi gửi lại trong header X-XSRF-TOKEN.
+            SameSite = SameSiteMode.Strict,
+            Path = "/",
+            Secure = !env.IsDevelopment() || http.Request.IsHttps,
+        });
+        return Results.Ok(BuildMe(http.User, data));
+    }
+
+    private static async Task<IResult> ChangePassword(HttpContext http, UserManager<AppUser> users,
+        SignInManager<AppUser> signIn, AuditLog audit)
+    {
+        var (body, bodyError) = await ReadJsonAsync<ChangePasswordRequest>(http);
+        if (bodyError is not null) return bodyError;
+
+        var current = body?.CurrentPassword ?? "";
+        var next = body?.NewPassword ?? "";
+        var errors = new Dictionary<string, string[]>();
+        if (current.Length == 0) errors["currentPassword"] = ["Nhập mật khẩu hiện tại."];
+        if (next.Length == 0) errors["newPassword"] = ["Nhập mật khẩu mới."];
+        else if (next == current) errors["newPassword"] = ["Mật khẩu mới phải khác mật khẩu hiện tại."];
+        if (errors.Count > 0) return ApiProblem.Validation(errors);
+
+        var user = await users.GetUserAsync(http.User);
+        if (user is null)
+            return ApiProblem.Of(StatusCodes.Status401Unauthorized, "unauthenticated", "Bạn chưa đăng nhập hoặc phiên làm việc đã hết hạn.");
+
+        // Gỡ cờ trong cùng lần lưu mật khẩu mới: đổi không thành công thì không có gì được lưu.
+        user.MustChangePassword = false;
+        var result = await users.ChangePasswordAsync(user, current, next);
+        if (!result.Succeeded)
+        {
+            if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)))
+                return ApiProblem.Conflict("concurrency_conflict", "Tài khoản vừa được người khác sửa. Tải lại rồi thử lại.");
+            var field = result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch)) ? "currentPassword" : "newPassword";
+            var messages = result.Errors.Select(e => e.Description).ToArray();
+            return ApiProblem.Validation(new Dictionary<string, string[]> { [field] = messages }, messages[0]);
+        }
+
+        // Đổi mật khẩu đã đổi security stamp: cấp lại cookie cho phiên này (claim must_change_password = false).
+        // Phiên ở máy khác bị huỷ trong ≤ 1 phút.
+        await signIn.RefreshSignInAsync(user);
+        await audit.WriteAsync(http, "password.change", user.UserName, "Đổi mật khẩu.");
+        return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Đọc body JSON bằng tay cho 2 endpoint dùng được khi chưa đăng nhập hoặc khi đang bị bắt đổi mật khẩu.
+    /// Nếu để framework bind, endpoint mang metadata "chỉ nhận JSON"; request sai Content-Type khi đó bị routing chuyển sang
+    /// endpoint 415 dựng sẵn, và endpoint đó không có AllowAnonymous/AllowDuringPasswordChange nên trả 401 hoặc 403 thay vì 415.
+    /// </summary>
+    private static async Task<(T? Body, IResult? Error)> ReadJsonAsync<T>(HttpContext http) where T : class
+    {
+        if (!http.Request.HasJsonContentType())
+            return (null, ApiProblem.Of(StatusCodes.Status415UnsupportedMediaType, "unsupported_media_type", "Chỉ nhận dữ liệu dạng JSON."));
+        try
+        {
+            return (await http.Request.ReadFromJsonAsync<T>(http.RequestAborted), null);
+        }
+        catch (JsonException)
+        {
+            return (null, ApiProblem.Validation("body", "Dữ liệu gửi lên không đúng dạng JSON."));
+        }
+    }
+
+    private static IResult InvalidCredentials() =>
+        ApiProblem.Of(StatusCodes.Status401Unauthorized, "invalid_credentials", "Sai tên đăng nhập hoặc mật khẩu.");
+
+    private static IResult LockedOut(DateTimeOffset? lockoutEnd)
+    {
+        var extensions = new Dictionary<string, object?>();
+        if (lockoutEnd is { } end)
+            extensions["retryAfterSeconds"] = Math.Max(1, (int)Math.Ceiling((end - DateTimeOffset.UtcNow).TotalSeconds));
+        return ApiProblem.Of(StatusCodes.Status401Unauthorized, "locked_out",
+            "Tài khoản đang bị tạm khoá vì nhập sai mật khẩu nhiều lần.", extensions);
+    }
+}
