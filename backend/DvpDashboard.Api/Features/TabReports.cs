@@ -1,0 +1,167 @@
+using DvpDashboard.Api.Contracts;
+using DvpDashboard.Api.Kpi;
+using static DvpDashboard.Api.Features.ReportFactory;
+
+namespace DvpDashboard.Api.Features;
+
+/// <summary>Danh sách báo cáo của từng tab. Thêm/bớt báo cáo chỉ sửa ở đây.</summary>
+public static class TabReports
+{
+    public static IReadOnlyList<ReportDto> Overview(ReportContext ctx) =>
+    [
+        MonthlyCompare(ctx, "ov_teu", "Sản lượng thông qua theo tháng", "teu"),
+        MonthlyCompare(ctx, "ov_profit", "Lợi nhuận trước thuế theo tháng", "profit"),
+    ];
+
+    public static IReadOnlyList<ReportDto> Throughput(ReportContext ctx)
+    {
+        var calls = ctx.Metrics.Calls(ctx.Range).ToList();
+        var byLine = calls.GroupBy(c => c.Line).Select(g => (g.Key, g.Sum(c => c.Teu))).ToList();
+        var lineCalls = calls.GroupBy(c => c.Line).ToDictionary(g => g.Key, g => (double?)g.Count());
+
+        var mix = new ReportDto(
+            "tp_mix", "Cơ cấu sản lượng", ctx.Period.Label, "segments", "TEU", KpiRegistry.Number, 0, [], [],
+            Groups:
+            [
+                new SegmentGroupDto("Luồng hàng", "TEU",
+                [
+                    new("Xuất khẩu", calls.Sum(c => c.ExportTeu)), new("Nhập khẩu", calls.Sum(c => c.ImportTeu)),
+                    new("Nội địa", calls.Sum(c => c.DomesticTeu)),
+                ]),
+                new SegmentGroupDto("Tình trạng", "TEU",
+                [
+                    new("Có hàng", calls.Sum(c => c.Teu - c.EmptyTeu)), new("Rỗng", calls.Sum(c => c.EmptyTeu)),
+                ]),
+                new SegmentGroupDto("Kích cỡ", "cont",
+                [
+                    new("Cont 40'", calls.Sum(c => c.Boxes40)), new("Cont 20'", calls.Sum(c => c.Boxes20)),
+                ]),
+            ]);
+
+        var calendar = new ReportDto(
+            "tp_calendar", "Sản lượng theo ngày", $"{ctx.Period.Label} · TEU/ngày", "calendar", "TEU", KpiRegistry.Number, 0, [], [],
+            Calendar: calls.GroupBy(c => c.Date).OrderBy(g => g.Key)
+                .Select(g => new CalendarPointDto(g.Key.ToString("yyyy-MM-dd"), Math.Round(g.Sum(c => c.Teu)))).ToList(),
+            Note: "Màu ô theo thang Thấp → Cao bên dưới biểu đồ. Chủ nhật thường thấp hơn các ngày trong tuần.");
+
+        return
+        [
+            MonthlyCompare(ctx, "tp_monthly", "Sản lượng thông qua theo tháng", "teu"),
+            mix,
+            Ranked("tp_lines", "Sản lượng theo hãng tàu", $"{ctx.Period.Label} · TEU", "TEU", KpiRegistry.Number, 0, byLine,
+                tableColumns: [("Lượt tàu", "lượt", KpiRegistry.Number, 0, n => lineCalls.GetValueOrDefault(n))], withShare: true),
+            calendar,
+            MonthlyCompare(ctx, "tp_calls", "Lượt tàu theo tháng", "vessel_calls"),
+        ];
+    }
+
+    public static IReadOnlyList<ReportDto> Operations(ReportContext ctx)
+    {
+        var shifts = ctx.Metrics.Shifts(ctx.Range).GroupBy(s => s.Crane).OrderBy(g => g.Key).ToList();
+        var craneMoves = shifts.ToDictionary(g => g.Key, g => (double?)g.Sum(s => s.Moves));
+        var craneHours = shifts.ToDictionary(g => g.Key, g => (double?)g.Sum(s => s.Hours));
+        var gcrTarget = KpiRegistry.Get("gcr").FixedTarget!.Value;
+
+        var yard = ctx.Metrics.Yard(ctx.Range).GroupBy(y => y.Block).OrderBy(g => g.Key)
+            .Select(g => (g.Key, g.Sum(y => y.UsedTeu) / g.Sum(y => y.CapacityTeu) * 100)).ToList();
+        var equipment = ctx.Metrics.Equipment(ctx.Range).GroupBy(e => e.Type)
+            .Select(g => (g.Key, g.Average(e => e.AvailabilityPct))).ToList();
+        var units = ctx.Metrics.Equipment(ctx.Range).GroupBy(e => e.Type).ToDictionary(g => g.Key, g => (double?)g.Max(e => e.Units));
+
+        double? AvgCall(DateRange m, Func<Data.VesselCall, double> f)
+        {
+            var list = ctx.Metrics.Calls(m).ToList();
+            return list.Count == 0 ? null : list.Average(f);
+        }
+
+        return
+        [
+            Ranked("op_cranes", "Năng suất từng cẩu bờ", $"{ctx.Period.Label} · moves/giờ", "moves/giờ", KpiRegistry.Number, 1,
+                shifts.Select(g => (g.Key, g.Sum(s => s.Moves) / g.Sum(s => s.Hours))).ToList(),
+                thresholds: [new ThresholdDto($"Chỉ tiêu {gcrTarget:0}", gcrTarget, "target")],
+                tableColumns:
+                [
+                    ("Moves", "moves", KpiRegistry.Number, 0, n => craneMoves.GetValueOrDefault(n)),
+                    ("Giờ làm việc", "giờ", KpiRegistry.Number, 0, n => craneHours.GetValueOrDefault(n)),
+                ]),
+            MonthlyLines(ctx, "op_productivity", "Năng suất cẩu bờ và giải phóng tàu", "gcr", "bph"),
+            MonthlyStacked(ctx, "op_vessel_time", "Thời gian bình quân 1 lượt tàu ở cảng", "giờ", KpiRegistry.Number, 1,
+            [
+                ("Làm hàng tại cầu", m => AvgCall(m, c => c.BerthHours)),
+                ("Chờ cầu", m => AvgCall(m, c => c.WaitHours)),
+                ("Thủ tục, hoa tiêu", m => AvgCall(m, c => c.OtherHours)),
+            ]),
+            Ranked("op_yard", "Chiếm dụng bãi theo khu", $"{ctx.Period.Label} · % sức chứa", "%", KpiRegistry.Percent, 1, yard,
+                sortDescending: false,
+                thresholds: [new ThresholdDto("Ngưỡng tối ưu 70%", 70, "warning"), new ThresholdDto("Quá tải 85%", 85, "critical")]),
+            MonthlyLines(ctx, "op_occupancy", "Chiếm dụng cầu bến và bãi", "berth_occupancy", "yard_occupancy"),
+            Ranked("op_equipment", "Mức sẵn sàng thiết bị", $"{ctx.Period.Label} · %", "%", KpiRegistry.Percent, 1, equipment,
+                thresholds: [new ThresholdDto("Chỉ tiêu 93%", 93, "target")],
+                tableColumns: [("Số thiết bị", "chiếc", KpiRegistry.Number, 0, n => units.GetValueOrDefault(n))]),
+        ];
+    }
+
+    public static IReadOnlyList<ReportDto> Workforce(ReportContext ctx)
+    {
+        var depts = ctx.Metrics.Workforce(ctx.Range).GroupBy(w => w.Department).ToList();
+        var monthsInRange = Math.Max(1, ctx.Range.MonthStarts().Count());
+        var avgHeadcount = depts.ToDictionary(g => g.Key, g => g.Average(w => (double)w.Headcount));
+        var payroll = depts.ToDictionary(g => g.Key, g => (double?)g.Sum(w => w.TotalPay));
+        var income = depts.ToDictionary(g => g.Key, g => (double?)(g.Sum(w => w.TotalPay) / g.Sum(w => w.Headcount)));
+        var otPerHead = depts.ToDictionary(g => g.Key, g => (double?)(g.Sum(w => w.OvertimeHours) / g.Sum(w => w.Headcount)));
+
+        double Sum(DateRange m, Func<Data.WorkforceMonth, double> f) => ctx.Metrics.Workforce(m).Sum(f);
+
+        return
+        [
+            MonthlyCompare(ctx, "wf_productivity", "Năng suất lao động theo tháng", "teu_per_worker"),
+            MonthlyCompare(ctx, "wf_payroll_per_teu", "Chi phí lương trên mỗi TEU", "payroll_per_teu",
+                $"Theo tháng năm {ctx.Period.Year} · VND/TEU — thấp hơn là tốt"),
+            MonthlyStacked(ctx, "wf_structure", "Cơ cấu quỹ lương theo tháng", "VND", KpiRegistry.Currency, 1,
+            [
+                ("Lương cơ bản", m => Sum(m, w => w.BasicPay)),
+                ("Lương khoán sản lượng", m => Sum(m, w => w.OutputPay)),
+                ("Phụ cấp", m => Sum(m, w => w.Allowance)),
+                ("Tăng ca", m => Sum(m, w => w.OvertimePay)),
+            ]),
+            Ranked("wf_dept", "Lao động theo phòng/đội", $"{ctx.Period.Label} · người (bình quân)", "người", KpiRegistry.Number, 0,
+                avgHeadcount.Select(kv => (kv.Key, kv.Value)).ToList(),
+                tableColumns:
+                [
+                    ("Quỹ lương", "VND", KpiRegistry.Currency, 1, n => payroll.GetValueOrDefault(n)),
+                    ("Thu nhập BQ/tháng", "VND", KpiRegistry.Currency, 1, n => income.GetValueOrDefault(n)),
+                ]),
+            Ranked("wf_overtime", "Giờ tăng ca bình quân theo phòng/đội", $"{ctx.Period.Label} · giờ/người/tháng", "giờ", KpiRegistry.Number, 1,
+                otPerHead.Select(kv => (kv.Key, kv.Value ?? 0)).ToList()),
+        ];
+    }
+
+    public static IReadOnlyList<ReportDto> Finance(ReportContext ctx)
+    {
+        var finance = ctx.Metrics.Finance(ctx.Range).ToList();
+        var revenue = Aggregate(finance.Select(f => f.Revenue));
+        var cost = Aggregate(finance.Select(f => f.Cost));
+        var totalRevenue = revenue.Sum(r => r.Value);
+        var costItems = cost.OrderByDescending(c => c.Value).ToList();
+
+        var waterfall = new ReportDto(
+            "fn_waterfall", "Từ doanh thu đến lợi nhuận", $"{ctx.Period.Label} · VND", "waterfall", "VND", KpiRegistry.Currency, 1,
+            ["Doanh thu", .. costItems.Select(c => c.Name), "Lợi nhuận"],
+            [new SeriesDto("Giá trị", "actual",
+                [totalRevenue, .. costItems.Select(c => (double?)-c.Value), totalRevenue - cost.Sum(c => c.Value)])]);
+
+        return
+        [
+            MonthlyCompare(ctx, "fn_revenue", "Doanh thu theo tháng", "revenue"),
+            MonthlyCompare(ctx, "fn_profit", "Lợi nhuận trước thuế theo tháng", "profit"),
+            waterfall,
+            Ranked("fn_revenue_mix", "Cơ cấu doanh thu theo dịch vụ", $"{ctx.Period.Label} · VND", "VND", KpiRegistry.Currency, 1,
+                revenue, withShare: true),
+            Ranked("fn_cost_mix", "Cơ cấu chi phí", $"{ctx.Period.Label} · VND", "VND", KpiRegistry.Currency, 1, cost, withShare: true),
+            MonthlyLines(ctx, "fn_unit", "Doanh thu và chi phí trên mỗi TEU", "revenue_per_teu", "cost_per_teu"),
+        ];
+    }
+
+    private static List<(string Name, double Value)> Aggregate(IEnumerable<IReadOnlyDictionary<string, double>> rows) =>
+        rows.SelectMany(r => r).GroupBy(kv => kv.Key).Select(g => (g.Key, g.Sum(kv => kv.Value))).ToList();
+}

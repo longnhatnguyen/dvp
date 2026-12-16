@@ -1,0 +1,92 @@
+<section class="card" [attr.aria-labelledby]="report().id + '-title'">
+  <header class="card__head">
+    <div class="card__titles">
+      <h3 class="card__title" [id]="report().id + '-title'">{{ report().title }}</h3>
+      @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
+    </div>
+    <div class="card__actions">
+      <div class="seg" role="group" aria-label="Kiểu hiển thị">
+        <button type="button" [class.active]="view() === 'chart'" [attr.aria-pressed]="view() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
+          <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
+        </button>
+        <button type="button" [class.active]="view() === 'table'" [attr.aria-pressed]="view() === 'table'" (click)="view.set('table')" title="Xem bảng số liệu">
+          <app-icon name="table" [size]="15" /><span class="seg__label">Bảng</span>
+        </button>
+      </div>
+      @if (formula() || report().note) {
+        <button type="button" class="icon-btn" (click)="showInfo.set(!showInfo())" [attr.aria-expanded]="showInfo()" aria-label="Giải thích số liệu">
+          <app-icon name="info" />
+        </button>
+      }
+      <button type="button" class="icon-btn" (click)="download()" [disabled]="isEmpty()" aria-label="Tải dữ liệu CSV">
+        <app-icon name="download" />
+      </button>
+    </div>
+  </header>
+
+  @if (showInfo()) {
+    <div class="card__info">
+      @if (formula()) { <p><b>Cách tính:</b> {{ formula() }}</p> }
+      @if (report().note) { <p>{{ report().note }}</p> }
+    </div>
+  }
+
+  @if (view() === 'chart' && !isEmpty() && report().thresholds?.length) {
+    <ul class="thresholds" aria-label="Ngưỡng tham chiếu">
+      @for (t of report().thresholds ?? []; track t.label) {
+        <li><span class="thresholds__line" [class]="'thresholds__line thresholds__line--' + t.severity"></span>{{ t.label }}</li>
+      }
+    </ul>
+  }
+
+  <div class="card__body">
+    @if (isEmpty()) {
+      <div class="empty" [style.height.px]="chartHeight()">Chưa có dữ liệu cho kỳ này</div>
+    } @else if (view() === 'table') {
+      <div class="table-wrap" [style.max-height.px]="tableHeight()">
+        <table class="data-table">
+          <thead>
+            <tr>
+              @for (c of table().columns; track $index) { <th scope="col" [class.num]="c.numeric">{{ c.label }}</th> }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of table().rows; track $index) {
+              <tr>
+                @for (cell of row; track $index) {
+                  @if ($first) { <th scope="row">{{ cell.text }}</th> } @else { <td class="num">{{ cell.text }}</td> }
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (report().kind === 'segments') {
+      <div class="segments">
+        @for (g of segments(); track g.label) {
+          <div class="segments__group">
+            <div class="segments__head"><span>{{ g.label }}</span><span class="muted">{{ g.total }}</span></div>
+            <div class="segments__bar" role="img" [attr.aria-label]="g.label">
+              @for (p of g.parts; track p.name) {
+                <span class="segments__part" [style.flex-grow]="p.share" [style.background]="'var(--series-' + p.slot + ')'"
+                  [attr.title]="p.name + ': ' + p.value + ' (' + p.shareText + ')'"></span>
+              }
+            </div>
+            <ul class="segments__legend">
+              @for (p of g.parts; track p.name) {
+                <li>
+                  <span class="swatch" [style.background]="'var(--series-' + p.slot + ')'"></span>
+                  <span>{{ p.name }}</span>
+                  <b>{{ p.shareText }}</b>
+                  <span class="muted">{{ p.value }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+    } @else if (option(); as opt) {
+      <div class="chart" [appEchart]="opt" [style.height.px]="chartHeight()" role="img" [attr.aria-label]="report().title + '. Chọn Bảng để xem số liệu chi tiết.'"></div>
+    }
+  </div>
+</section>

@@ -1,0 +1,117 @@
+import { httpResource } from '@angular/common/http';
+import { Injectable, Signal, computed, inject, linkedSignal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, map } from 'rxjs';
+import { CompareMode, Dashboard, Meta, PeriodType, TabId } from './models';
+
+export interface PeriodOption {
+  value: string; // "2026-11"
+  year: number;
+  index: number;
+  label: string;
+}
+
+const TYPE_LABEL: Record<PeriodType, string> = { month: 'Tháng', quarter: 'Quý', year: 'Năm' };
+
+/**
+ * Bộ lọc dùng chung cho mọi màn hình. Nguồn sự thật là query string của URL
+ * (?period=month&year=2026&index=11&compare=plan) → chia sẻ link là mở đúng kỳ đang xem.
+ */
+@Injectable({ providedIn: 'root' })
+export class DashboardState {
+  private readonly router = inject(Router);
+
+  readonly meta = httpResource<Meta>(() => '/api/meta');
+
+  private readonly query = toSignal(
+    this.router.events.pipe(
+      filter(e => e instanceof NavigationEnd),
+      map(() => this.router.parseUrl(this.router.url).queryParamMap),
+    ),
+    { initialValue: this.router.parseUrl(this.router.url).queryParamMap },
+  );
+
+  private readonly dataEnd = computed(() => {
+    const end = this.meta.hasValue() ? this.meta.value().dataEnd : undefined;
+    return end ? { year: +end.slice(0, 4), month: +end.slice(5, 7) } : null;
+  });
+
+  readonly periodType = computed<PeriodType>(() => {
+    const p = this.query().get('period');
+    return p === 'quarter' || p === 'year' ? p : 'month';
+  });
+
+  readonly compare = computed<CompareMode>(() => (this.query().get('compare') === 'yoy' ? 'yoy' : 'plan'));
+
+  /** Danh sách kỳ có dữ liệu, mới nhất trước. */
+  readonly options = computed<PeriodOption[]>(() => {
+    const meta = this.meta.hasValue() ? this.meta.value() : undefined;
+    const end = this.dataEnd();
+    if (!meta || !end) return [];
+    const startYear = +meta.dataStart.slice(0, 4);
+    const type = this.periodType();
+    const result: PeriodOption[] = [];
+    for (let y = end.year; y >= startYear; y--) {
+      const lastIndex =
+        type === 'year' ? 1 : type === 'quarter' ? (y === end.year ? Math.ceil(end.month / 3) : 4) : y === end.year ? end.month : 12;
+      for (let i = lastIndex; i >= 1; i--) {
+        const partial = y === end.year && ((type === 'year' && end.month !== 12) || (type === 'quarter' && i === Math.ceil(end.month / 3) && end.month % 3 !== 0));
+        const label = type === 'year' ? `Năm ${y}` : `${TYPE_LABEL[type]} ${i}/${y}`;
+        result.push({ value: `${y}-${i}`, year: y, index: i, label: partial ? `${label} (lũy kế)` : label });
+      }
+    }
+    return result;
+  });
+
+  /** Kỳ đang chọn — mặc định là kỳ mới nhất có dữ liệu. */
+  readonly selected = computed<PeriodOption | null>(() => {
+    const options = this.options();
+    if (options.length === 0) return null;
+    const q = this.query();
+    const year = Number(q.get('year'));
+    const index = Number(q.get('index') ?? 1);
+    return options.find(o => o.year === year && o.index === (this.periodType() === 'year' ? 1 : index)) ?? options[0];
+  });
+
+  setPeriodType(type: PeriodType): void {
+    this.navigate({ period: type, year: null, index: null });
+  }
+
+  setPeriod(value: string): void {
+    const [year, index] = value.split('-');
+    this.navigate({ year, index });
+  }
+
+  setCompare(mode: CompareMode): void {
+    this.navigate({ compare: mode });
+  }
+
+  /** Dữ liệu 1 tab theo bộ lọc hiện tại. Khi đổi bộ lọc, giữ dữ liệu cũ hiển thị mờ cho tới khi có dữ liệu mới. */
+  dashboard(tab: Signal<TabId>) {
+    const resource = httpResource<Dashboard>(() => {
+      const period = this.selected();
+      if (!period) return undefined;
+      return {
+        url: `/api/dashboard/${tab()}`,
+        params: { periodType: this.periodType(), year: period.year, index: period.index, compare: this.compare() },
+      };
+    });
+    const data = linkedSignal<Dashboard | undefined, Dashboard | undefined>({
+      source: () => (resource.hasValue() ? resource.value() : undefined),
+      computation: (next, previous) => next ?? previous?.value,
+    });
+    return { resource, data };
+  }
+
+  private navigate(changes: Record<string, string | number | null>): void {
+    const tree = this.router.parseUrl(this.router.url);
+    const params: Record<string, string | number> = { ...tree.queryParams };
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) delete params[key];
+      else params[key] = value;
+    }
+    tree.queryParams = params;
+    void this.router.navigateByUrl(tree);
+  }
+}

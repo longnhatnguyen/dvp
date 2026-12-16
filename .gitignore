@@ -1,0 +1,18 @@
+# Tài liệu tham chiếu bên ngoài, không thuộc dự án
+Update BC QLTS.zip
+*.zip
+
+# .NET
+bin/
+obj/
+.vs/
+*.user
+
+# Node / Angular (frontend/.gitignore có quy tắc chi tiết hơn)
+node_modules/
+dist/
+.angular/
+
+# Hệ điều hành
+.DS_Store
+Thumbs.db

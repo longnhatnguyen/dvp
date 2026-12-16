@@ -1,0 +1,72 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+
+// Biểu tượng nét từ bộ Lucide (giấy phép ISC), nhúng sẵn để không phụ thuộc gói ngoài.
+interface Shape {
+  p?: string;
+  c?: [number, number, number];
+  r?: [number, number, number, number, number];
+}
+
+const ICONS = {
+  dashboard: [{ r: [3, 3, 7, 9, 1] }, { r: [14, 3, 7, 5, 1] }, { r: [14, 12, 7, 9, 1] }, { r: [3, 16, 7, 5, 1] }],
+  container: [
+    { p: 'M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z' },
+    { p: 'M10 21.9V14L2.1 9.1' }, { p: 'm10 14 11.9-6.9' }, { p: 'M14 19.8v-8.1' }, { p: 'M18 17.5V9.4' },
+  ],
+  gauge: [{ p: 'm12 14 4-4' }, { p: 'M3.34 19a10 10 0 1 1 17.32 0' }],
+  users: [
+    { p: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' }, { c: [9, 7, 4] },
+    { p: 'M22 21v-2a4 4 0 0 0-3-3.87' }, { p: 'M16 3.13a4 4 0 0 1 0 7.75' },
+  ],
+  wallet: [
+    { p: 'M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1' },
+    { p: 'M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4' },
+  ],
+  sun: [
+    { c: [12, 12, 4] }, { p: 'M12 2v2' }, { p: 'M12 20v2' }, { p: 'm4.93 4.93 1.41 1.41' }, { p: 'm17.66 17.66 1.41 1.41' },
+    { p: 'M2 12h2' }, { p: 'M20 12h2' }, { p: 'm6.34 17.66-1.41 1.41' }, { p: 'm19.07 4.93-1.41 1.41' },
+  ],
+  moon: [{ p: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z' }],
+  info: [{ c: [12, 12, 10] }, { p: 'M12 16v-4' }, { p: 'M12 8h.01' }],
+  table: [{ p: 'M12 3v18' }, { r: [3, 3, 18, 18, 2] }, { p: 'M3 9h18' }, { p: 'M3 15h18' }],
+  chart: [{ p: 'M3 3v16a2 2 0 0 0 2 2h16' }, { p: 'M18 17V9' }, { p: 'M13 17V5' }, { p: 'M8 17v-3' }],
+  download: [{ p: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }, { p: 'm7 10 5 5 5-5' }, { p: 'M12 15V3' }],
+  good: [{ c: [12, 12, 10] }, { p: 'm9 12 2 2 4-4' }],
+  warning: [{ p: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3' }, { p: 'M12 9v4' }, { p: 'M12 17h.01' }],
+  critical: [
+    { p: 'M12 16h.01' }, { p: 'M12 8v4' },
+    { p: 'M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z' },
+  ],
+  up: [{ p: 'm5 12 7-7 7 7' }, { p: 'M12 19V5' }],
+  down: [{ p: 'M12 5v14' }, { p: 'm19 12-7 7-7-7' }],
+  chevron: [{ p: 'm9 18 6-6-6-6' }],
+  refresh: [
+    { p: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8' }, { p: 'M21 3v5h-5' },
+    { p: 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16' }, { p: 'M8 16H3v5' },
+  ],
+  anchor: [{ p: 'M12 22V8' }, { p: 'M5 12H2a10 10 0 0 0 20 0h-3' }, { c: [12, 5, 3] }],
+} satisfies Record<string, Shape[]>;
+
+export type IconName = keyof typeof ICONS;
+
+@Component({
+  selector: 'app-icon',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { 'aria-hidden': 'true', class: 'icon' },
+  template: `
+    <svg viewBox="0 0 24 24" [attr.width]="size()" [attr.height]="size()" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      @for (s of shapes(); track $index) {
+        @if (s.p; as d) { <svg:path [attr.d]="d" /> }
+        @else if (s.c; as c) { <svg:circle [attr.cx]="c[0]" [attr.cy]="c[1]" [attr.r]="c[2]" /> }
+        @else if (s.r; as r) { <svg:rect [attr.x]="r[0]" [attr.y]="r[1]" [attr.width]="r[2]" [attr.height]="r[3]" [attr.rx]="r[4]" /> }
+      }
+    </svg>
+  `,
+  styles: `:host { display: inline-flex; flex: none; line-height: 0; }`,
+})
+export class Icon {
+  readonly name = input.required<IconName>();
+  readonly size = input(18);
+  protected readonly shapes = computed<Shape[]>(() => ICONS[this.name()]);
+}

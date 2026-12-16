@@ -1,0 +1,49 @@
+<app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" title="Tổng quan">
+  @if (dash.data(); as d) {
+    <section class="kpi-grid kpi-grid--4" aria-label="Chỉ số chính">
+      @for (k of d.kpis; track k.code) {
+        <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" />
+      }
+    </section>
+
+    <div class="overview-row">
+      @for (r of d.reports; track r.id) {
+        <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" />
+      }
+
+      <section class="card alerts" aria-labelledby="alerts-title">
+        <header class="alerts__head">
+          <h3 id="alerts-title" class="card__title">Cần chú ý</h3>
+          @if (d.alerts.length) { <span class="alerts__count">{{ d.alerts.length }}</span> }
+        </header>
+
+        @if (d.alerts.length === 0) {
+          <div class="alerts__empty">
+            <app-icon name="good" [size]="22" />
+            <p>Tất cả chỉ số đều đạt mục tiêu trong kỳ này.</p>
+          </div>
+        } @else {
+          <div class="alerts__body">
+          <ul class="alerts__list">
+            @for (a of d.alerts; track a.title) {
+              <li>
+                <a class="alert" [routerLink]="tabPath(a.tab)" queryParamsHandling="preserve">
+                  <span class="alert__icon" [class]="'alert__icon alert__icon--' + a.severity">
+                    <app-icon [name]="a.severity" [size]="16" />
+                  </span>
+                  <span class="alert__text">
+                    <span class="alert__title">{{ a.title }}</span>
+                    <span class="alert__detail">{{ a.detail }}</span>
+                  </span>
+                  <span class="sr-only">{{ a.severity === 'critical' ? 'Mức nghiêm trọng' : 'Mức cảnh báo' }}</span>
+                  <app-icon name="chevron" [size]="16" class="alert__chevron" />
+                </a>
+              </li>
+            }
+          </ul>
+          </div>
+        }
+      </section>
+    </div>
+  }
+</app-page-state>
