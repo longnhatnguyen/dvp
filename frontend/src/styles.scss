@@ -314,6 +314,9 @@ h1, h2, h3 { line-height: 1.25; }
   &:hover { background: none; color: var(--text-1); }
 }
 
+// Hết phiên hoặc thiếu quyền khi tải số liệu: không phải lỗi hệ thống, không dùng màu đỏ.
+.error-box--blocked { color: var(--text-2); }
+
 // Ô nhập
 .field { display: grid; gap: 6px; margin-bottom: 18px; }
 .field__label { font-size: 14px; font-weight: 600; color: var(--text-1); }
