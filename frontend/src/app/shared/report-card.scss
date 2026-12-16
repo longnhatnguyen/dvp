@@ -12,6 +12,7 @@
 .card__scope { font-weight: 400; color: var(--text-3); }
 .card__subtitle { margin: 2px 0 0; font-size: 12px; color: var(--text-3); }
 .card__actions { display: flex; align-items: center; gap: 4px; }
+@media (pointer: coarse) { .card__actions .icon-btn { width: 44px; height: 44px; } }
 
 .card__info {
   margin-top: 12px;
