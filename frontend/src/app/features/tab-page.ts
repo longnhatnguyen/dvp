@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { DashboardState } from '../core/dashboard-state';
-import { Report, TabId } from '../core/models';
+import { Direction, Report, TabId } from '../core/models';
 import { TABS } from '../core/tabs';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
@@ -21,7 +21,7 @@ import { ReportCard } from '../shared/report-card';
         <section class="report-grid" aria-label="Báo cáo chi tiết">
           @for (r of d.reports; track r.id) {
             <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" [wide]="isWide(r)"
-              [scope]="tab() === 'workforce' ? (d.scope?.departmentName ?? null) : null" />
+              [scope]="tab() === 'workforce' ? (d.scope?.departmentName ?? null) : null" [direction]="directionOf(r)" />
           }
         </section>
       }
@@ -37,6 +37,10 @@ export class TabPage {
 
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;
+  }
+
+  protected directionOf(r: Report): Direction | null {
+    return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.direction ?? null;
   }
 
   /** 8 chỉ số → 2 hàng × 4; 6 → 1 hàng (màn lớn) hoặc 2 × 3; 5 → 1 hàng. */

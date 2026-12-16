@@ -1,5 +1,5 @@
 import { axisScale, formatScaled, formatSignedPercent, formatValue } from '../core/format';
-import { CompareMode, Report } from '../core/models';
+import { CompareMode, Direction, Report, Threshold } from '../core/models';
 import { ChartPalette } from '../core/theme';
 import { ChartOption } from './echart';
 
@@ -20,14 +20,53 @@ function esc(s: string | null | undefined): string {
   return (s ?? '').replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
 }
 const DIMMED = 0.38;
+/**
+ * Cột "bình thường" (đạt, hoặc biểu đồ cơ cấu): xám trung tính, để màu chỉ còn cho mục lệch (P1-3).
+ * Trộn sẵn thành màu đặc thay vì dùng opacity, vì opacity làm mờ luôn nhãn số của cột.
+ */
+function neutral(p: ChartPalette): string {
+  const hex = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const [a, b] = [hex(p.inkMuted), hex(p.surface)];
+  return '#' + a.map((x, i) => Math.round(x * 0.55 + b[i] * 0.45).toString(16).padStart(2, '0')).join('');
+}
+
+type BarStatus = 'warning' | 'critical' | null;
+
+const STATUS_WORD: Record<'warning' | 'critical', string> = { warning: 'Cần theo dõi', critical: 'Nghiêm trọng' };
+
+/**
+ * Chiều tốt của thước đo trong báo cáo thanh ngang. Ưu tiên KPI gắn với báo cáo (report.kpiCode, API v1.1).
+ * API cũ: suy từ ngưỡng cảnh báo tăng dần (ngưỡng tối ưu 70% → quá tải 85%: càng cao càng xấu).
+ * Không suy được thì trả null và không tô màu cột nào, để không đoán sai chiều.
+ */
+function badDirection(report: Report, direction: Direction | null): 'up' | 'down' | null {
+  if (direction === 'HigherBetter') return 'down';
+  if (direction === 'LowerBetter') return 'up';
+  const t = report.thresholds ?? [];
+  const warn = t.find(x => x.severity === 'warning');
+  const crit = t.find(x => x.severity === 'critical');
+  if (warn && crit && warn.value !== crit.value) return crit.value > warn.value ? 'up' : 'down';
+  return null;
+}
+
+/** Mức của một cột so với các ngưỡng: vượt ngưỡng nghiêm trọng, vượt ngưỡng cảnh báo hoặc lệch chỉ tiêu. */
+function barStatus(v: number | null, thresholds: Threshold[], bad: 'up' | 'down' | null, decimals: number): BarStatus {
+  if (v == null || bad === null) return null;
+  const f = 10 ** decimals;
+  const x = Math.round(v * f) / f;
+  const beyond = (t: Threshold) => (bad === 'up' ? x > t.value : x < t.value);
+  if (thresholds.some(t => t.severity === 'critical' && beyond(t))) return 'critical';
+  if (thresholds.some(t => t.severity !== 'critical' && beyond(t))) return 'warning';
+  return null;
+}
 
 /** Dựng option ECharts theo loại báo cáo. Mọi biểu đồ dùng 1 trục giá trị duy nhất. */
-export function buildChartOption(report: Report, p: ChartPalette, compare: CompareMode): ChartOption | null {
+export function buildChartOption(report: Report, p: ChartPalette, compare: CompareMode, direction: Direction | null = null): ChartOption | null {
   switch (report.kind) {
     case 'bar-vs-line': return barVsLine(report, p, compare);
     case 'line': return lines(report, p);
     case 'stacked-bar': return stacked(report, p);
-    case 'hbar': return hbar(report, p);
+    case 'hbar': return hbar(report, p, direction);
     case 'calendar': return calendar(report, p);
     case 'waterfall': return waterfall(report, p);
     default: return null;
@@ -217,9 +256,18 @@ function stacked(report: Report, p: ChartPalette): ChartOption {
   };
 }
 
-function hbar(report: Report, p: ChartPalette): ChartOption {
+function hbar(report: Report, p: ChartPalette, direction: Direction | null): ChartOption {
   const actual = report.series.find(s => s.role === 'actual')!;
-  const thresholdColor = { target: p.ink, warning: p.status.warning, critical: p.status.critical };
+  // Đường ngưỡng là đường tham chiếu: màu chữ, không dùng màu trạng thái (đỏ chỉ dành cho mục lệch).
+  const thresholdLine = {
+    target: { color: p.ink, type: 'dashed' },
+    warning: { color: p.inkMuted, type: 'dashed' },
+    critical: { color: p.ink, type: 'solid' },
+  } as const;
+  const thresholds = report.thresholds ?? [];
+  const bad = badDirection(report, direction);
+  const status = actual.data.map(v => barStatus(v, thresholds, bad, report.decimals));
+  const statusText = { warning: p.dark ? '#fbb315' : '#8a5300', critical: p.dark ? '#f47a7a' : '#b42318' };
   const max = Math.max(...actual.data.map(v => v ?? 0), ...(report.thresholds ?? []).map(t => t.value));
   // Đơn vị đếm đã ghi ở phụ đề thẻ → cột số chỉ giữ "%" và "tỷ đ".
   const column = actual.data.map(v => formatValue(v, report.format, report.decimals, report.format === 'number' ? '' : report.unit));
@@ -232,7 +280,8 @@ function hbar(report: Report, p: ChartPalette): ChartOption {
       trigger: 'item',
       formatter: (raw: unknown) => {
         const x = raw as TooltipParam;
-        return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${fmt(report, x.value as number)}`;
+        const s = status[(x as TooltipParam & { dataIndex: number }).dataIndex];
+        return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${fmt(report, x.value as number)}${s ? ` · ${STATUS_WORD[s]}` : ''}`;
       },
     },
     // Trục ngang hẹp: ít vạch để nhãn "20 tỷ" không chạm nhau; giá trị đã ghi ở đầu thanh.
@@ -243,7 +292,21 @@ function hbar(report: Report, p: ChartPalette): ChartOption {
         ...categoryAxisBase,
         data: report.categories,
         axisLine: { lineStyle: { color: p.axis } },
-        axisLabel: { color: p.ink, fontSize: 12, width: 150, overflow: 'truncate' },
+        // Mục lệch có thêm chữ trạng thái dưới tên: màu không bao giờ đứng một mình.
+        axisLabel: {
+          color: p.ink,
+          fontSize: 12,
+          width: 150,
+          overflow: 'truncate',
+          formatter: (name: string, i: number) => {
+            const s = status[i];
+            return s ? `${name}\n{${s}|${STATUS_WORD[s]}}` : name;
+          },
+          rich: {
+            warning: { color: statusText.warning, fontSize: 11, fontWeight: 600, lineHeight: 14 },
+            critical: { color: statusText.critical, fontSize: 11, fontWeight: 600, lineHeight: 14 },
+          },
+        },
       },
       // Cột giá trị thẳng hàng bên phải (trục danh mục thứ 2 chỉ để đặt nhãn, không phải trục giá trị thứ 2):
       // số ở đầu thanh bị đường ngưỡng cắt ngang khi giá trị gần chỉ tiêu, còn cột số thì không.
@@ -260,8 +323,10 @@ function hbar(report: Report, p: ChartPalette): ChartOption {
         name: actual.name,
         type: 'bar',
         barMaxWidth: 18,
-        data: actual.data,
-        itemStyle: { color: p.series[0], borderRadius: [0, 4, 4, 0] },
+        data: actual.data.map((v, i) => {
+          const s = status[i];
+          return { value: v, itemStyle: { color: s ? p.status[s] : neutral(p), borderRadius: [0, 4, 4, 0] } };
+        }),
         markLine: report.thresholds?.length
           ? {
               silent: true,
@@ -269,7 +334,7 @@ function hbar(report: Report, p: ChartPalette): ChartOption {
               // Nhãn ngưỡng hiển thị ở chú thích HTML phía trên biểu đồ → không đè lên trục.
               data: report.thresholds.map(t => ({
                 xAxis: t.value,
-                lineStyle: { color: thresholdColor[t.severity], width: 1.5, type: 'dashed' },
+                lineStyle: { ...thresholdLine[t.severity], width: 1.5 },
                 label: { show: false },
               })),
             }
@@ -357,12 +422,13 @@ function waterfall(report: Report, p: ChartPalette): ChartOption {
   values.forEach((v, i) => {
     if (i === 0 || i === last) {
       bases.push(0);
-      bars.push({ value: Math.abs(v), itemStyle: { color: i === 0 ? p.positive : p.total, borderRadius: [0, 4, 4, 0] } });
+      // Cơ cấu doanh thu → chi phí → lợi nhuận: toàn màu xám, tổng đậm hơn khoản mục (P1-3).
+      bars.push({ value: Math.abs(v), itemStyle: { color: p.inkMuted, borderRadius: [0, 4, 4, 0] } });
       running = v;
     } else {
       running += v; // v âm (chi phí)
       bases.push(running);
-      bars.push({ value: Math.abs(v), itemStyle: { color: p.negative, borderRadius: 2 } });
+      bars.push({ value: Math.abs(v), itemStyle: { color: neutral(p), borderRadius: 2 } });
     }
   });
   return {
