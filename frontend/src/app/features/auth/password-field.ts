@@ -15,7 +15,7 @@ import { Icon } from '../../shared/icon';
     @if (hint()) { <p class="field__hint" [id]="inputId() + '-hint'">{{ hint() }}</p> }
     <div class="input-wrap">
       <input #input class="input" [id]="inputId()" [type]="visible() ? 'text' : 'password'" [formControl]="control()"
-        [attr.autocomplete]="autocomplete()" autocapitalize="none" spellcheck="false"
+        [attr.name]="autocomplete()" [attr.autocomplete]="autocomplete()" autocapitalize="none" spellcheck="false"
         [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="describedBy()"
         (keydown)="checkCaps($event)" (keyup)="checkCaps($event)" (blur)="capsLock.set(false)" />
       <button type="button" class="icon-btn input-wrap__toggle" [attr.aria-controls]="inputId()"

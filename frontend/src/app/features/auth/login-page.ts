@@ -37,7 +37,7 @@ import { PasswordField } from './password-field';
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <div class="field">
             <label class="field__label" for="login-user">Tên đăng nhập</label>
-            <input #user id="login-user" class="input" formControlName="userName" autocomplete="username"
+            <input #user id="login-user" class="input" formControlName="userName" name="username" autocomplete="username"
               autocapitalize="none" spellcheck="false" [attr.aria-invalid]="userError() ? 'true' : null"
               [attr.aria-describedby]="userError() ? 'login-user-error' : null" />
             @if (userError(); as msg) {
