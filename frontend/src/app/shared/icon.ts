@@ -48,6 +48,8 @@ const ICONS = {
   // --- phase 3a --- NEYMAR-A thêm icon ngay dưới dòng này
 
   // --- phase 3b --- NEYMAR-B thêm icon ngay dưới dòng này
+  check: [{ p: 'M20 6 9 17l-5-5' }],
+  chevronLeft: [{ p: 'm15 18-6-6 6-6' }],
 } satisfies Record<string, Shape[]>;
 
 export type IconName = keyof typeof ICONS;

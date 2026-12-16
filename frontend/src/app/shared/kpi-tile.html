@@ -27,7 +27,10 @@
       @if (parts().unit) { <span class="tile__unit">{{ parts().unit }}</span> }
     </span>
     @if (status(); as s) {
-      <span class="badge" [class]="'badge badge--' + s.key"><app-icon [name]="s.icon" [size]="14" />{{ s.label }}</span>
+      <!-- Đạt thì không cần nổi: chữ xám. Chỉ "cần theo dõi" và "chưa đạt" có huy hiệu màu. -->
+      <span [class]="s.key === 'good' ? 'tile__ok' : 'badge badge--' + s.key">
+        <app-icon [name]="s.icon" [size]="14" />{{ s.label }}@if (s.ref) {<span class="st__ref">{{ s.ref.trim() }}</span>}
+      </span>
     }
   </div>
 
