@@ -43,15 +43,26 @@
     @if (isEmpty()) {
       <div class="empty" [style.height.px]="chartHeight()">Chưa có dữ liệu cho kỳ này</div>
     } @else if (view() === 'table') {
-      <div class="table-wrap" [style.max-height.px]="tableHeight()">
-        <table class="data-table">
+      <div class="table-wrap" [style.max-height.px]="table().footer ? null : tableHeight()">
+        <table class="data-table" [class.data-table--wide]="table().sortable">
           <thead>
             <tr>
-              @for (c of table().columns; track $index) { <th scope="col" [class.num]="c.numeric">{{ c.label }}</th> }
+              @for (c of table().columns; track $index; let i = $index) {
+                <th scope="col" [class.num]="c.numeric" [attr.aria-sort]="table().sortable ? ariaSort(i) : null">
+                  @if (table().sortable) {
+                    <button type="button" class="th-sort" (click)="toggleSort(i)">
+                      <span>{{ c.label }}@if (c.unit) {<span class="th-unit">{{ c.unit }}</span>}</span>
+                      @if (ariaSort(i) !== 'none') { <app-icon [name]="ariaSort(i) === 'ascending' ? 'up' : 'down'" [size]="12" /> }
+                    </button>
+                  } @else {
+                    {{ c.label }}
+                  }
+                </th>
+              }
             </tr>
           </thead>
           <tbody>
-            @for (row of table().rows; track $index) {
+            @for (row of rows(); track $index) {
               <tr>
                 @for (cell of row; track $index) {
                   @if ($first) { <th scope="row">{{ cell.text }}</th> } @else { <td class="num">{{ cell.text }}</td> }
@@ -59,6 +70,15 @@
               </tr>
             }
           </tbody>
+          @if (table().footer; as foot) {
+            <tfoot>
+              <tr>
+                @for (cell of foot; track $index) {
+                  @if ($first) { <th scope="row">{{ cell.text }}</th> } @else { <td class="num">{{ cell.text }}</td> }
+                }
+              </tr>
+            </tfoot>
+          }
         </table>
       </div>
     } @else if (report().kind === 'segments') {

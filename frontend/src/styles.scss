@@ -289,3 +289,29 @@ h1, h2, h3 { line-height: 1.25; }
 // ===== Phase 3a ===== NEYMAR-A thêm rule dùng chung ngay dưới dòng này
 
 // ===== Phase 3b ===== NEYMAR-B thêm rule dùng chung ngay dưới dòng này
+
+// Bảng nhiều cột (lương theo phòng): cột đầu đứng yên khi cuộn ngang, đơn vị ở tiêu đề, dòng Tổng cuối bảng.
+.data-table--wide {
+  th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+  thead th { vertical-align: bottom; white-space: normal; }
+  thead th:first-child { z-index: 2; background: var(--surface-2); }
+  tbody tr:hover th:first-child { background: var(--surface-2); }
+  tfoot th, tfoot td { border-top: 1px solid var(--border-strong); border-bottom: 0; font-weight: 600; color: var(--text-1); }
+  tfoot th:first-child { background: var(--surface); }
+}
+.th-sort {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  &:hover { color: var(--text-1); }
+  .num & { flex-direction: row-reverse; text-align: right; }
+}
+.th-unit { display: block; font-weight: 400; color: var(--text-3); }

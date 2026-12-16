@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { formatNumber, formatValue } from '../core/format';
 import { CompareMode, Report } from '../core/models';
 import { ThemeService } from '../core/theme';
 import { buildChartOption } from './chart-options';
 import { Echart } from './echart';
 import { Icon } from './icon';
-import { buildTable, toCsv } from './report-table';
+import { DEPT_REPORT_ID, buildTable, toCsv } from './report-table';
 
 @Component({
   selector: 'app-report-card',
@@ -26,7 +26,13 @@ export class ReportCard {
 
   private readonly theme = inject(ThemeService);
 
-  protected readonly view = signal<'chart' | 'table'>('chart');
+  /** Bảng theo phòng mặc định mở dạng bảng. Chỉ đặt lại khi đổi sang báo cáo khác, không đặt lại khi đổi kỳ. */
+  protected readonly view = linkedSignal<string, 'chart' | 'table'>({
+    source: () => this.report().id,
+    computation: id => (id === DEPT_REPORT_ID ? 'table' : 'chart'),
+  });
+  /** Sắp xếp bảng theo cột (chỉ bảng có sortable). Null = thứ tự của API. */
+  protected readonly sort = signal<{ col: number; dir: 'asc' | 'desc' } | null>(null);
   protected readonly showInfo = signal(false);
 
   protected readonly isEmpty = computed(() => {
@@ -38,6 +44,31 @@ export class ReportCard {
 
   protected readonly option = computed(() => buildChartOption(this.report(), this.theme.palette(), this.compare()));
   protected readonly table = computed(() => buildTable(this.report(), this.compare()));
+
+  protected readonly rows = computed(() => {
+    const { rows } = this.table();
+    const s = this.sort();
+    if (!s) return rows;
+    const factor = s.dir === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const x = a[s.col].raw, y = b[s.col].raw;
+      if (x == null || y == null) return x == null ? 1 : -1;
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'vi')) * factor;
+    });
+  });
+
+  /** Bấm lần đầu: cột số xếp giảm dần, cột chữ xếp A–Z; bấm lại thì đảo chiều. */
+  protected toggleSort(col: number): void {
+    const current = this.sort();
+    const numeric = this.table().columns[col].numeric;
+    const first = numeric ? 'desc' : 'asc';
+    this.sort.set(current?.col === col ? { col, dir: current.dir === 'asc' ? 'desc' : 'asc' } : { col, dir: first });
+  }
+
+  protected ariaSort(col: number): 'ascending' | 'descending' | 'none' {
+    const s = this.sort();
+    return s?.col === col ? (s.dir === 'asc' ? 'ascending' : 'descending') : 'none';
+  }
 
   protected readonly chartHeight = computed(() => {
     const r = this.report();

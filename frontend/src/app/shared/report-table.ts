@@ -1,15 +1,23 @@
-import { formatDate, formatSignedPercent, formatValue } from '../core/format';
+import { formatDate, formatNumber, formatSignedPercent, formatValue } from '../core/format';
 import { CompareMode, Report, Series, ValueFormat } from '../core/models';
 
 export interface TableColumn {
   label: string;
   numeric: boolean;
+  /** Đơn vị chung của cả cột, ghi ở tiêu đề (bảng theo phòng): "tỷ đ". */
+  unit?: string;
+  /** Tiêu đề trong file CSV khi khác tiêu đề hiển thị (CSV giữ số gốc, không quy đổi). */
+  csv?: string;
 }
 
 export interface TableModel {
   columns: TableColumn[];
-  /** text = hiển thị; raw = giá trị gốc cho file CSV. */
+  /** text = hiển thị; raw = giá trị gốc cho file CSV và để sắp xếp. */
   rows: { text: string; raw: string | number | null }[][];
+  /** Dòng Tổng, đứng cuối và không tham gia sắp xếp. */
+  footer?: { text: string; raw: string | number | null }[];
+  /** Bảng nhiều cột: cho sắp xếp theo cột, cột đầu đứng yên khi cuộn ngang. */
+  sortable?: boolean;
 }
 
 type Cell = TableModel['rows'][number][number];
@@ -26,8 +34,47 @@ function seriesCell(report: Report, s: Series, v: number | null): Cell {
   return num(v, s.format ?? report.format, s.decimals ?? report.decimals, s.unit ?? report.unit);
 }
 
+/** Báo cáo lao động và quỹ lương theo phòng: mặc định mở dạng bảng (P0-6). */
+export const DEPT_REPORT_ID = 'wf_dept';
+
+function scaled(value: number | null | undefined, div: number, decimals: number): Cell {
+  return { text: value == null ? '—' : formatNumber(value / div, decimals), raw: value ?? null };
+}
+
+/**
+ * Bảng theo phòng: mỗi cột một đơn vị, ghi ở tiêu đề (quỹ lương tỷ đ, 2 chữ số thập phân; thu nhập triệu đ/người/tháng),
+ * cộng dòng Tổng. Thu nhập bình quân của dòng Tổng tính gia quyền theo số người, không lấy trung bình cộng các phòng,
+ * nên bằng ô KPI "Thu nhập bình quân" (= quỹ lương ÷ tổng người × tháng).
+ */
+function deptTable(report: Report): TableModel {
+  const heads = report.series.find(s => s.role === 'actual')?.data ?? [];
+  const money = report.series.filter(s => s.role === 'table' && s.format === 'currency');
+  const pay = (money.find(s => s.name.startsWith('Quỹ lương')) ?? money[0])?.data ?? [];
+  const income = (money.find(s => s.name.startsWith('Thu nhập')) ?? money[1])?.data ?? [];
+  const sum = (list: (number | null)[]) => list.reduce<number>((t, v) => t + (v ?? 0), 0);
+  const totalHeads = sum(heads);
+  const weighted = heads.reduce<number>((t, h, i) => t + (h ?? 0) * (income[i] ?? 0), 0);
+  return {
+    columns: [
+      { label: 'Phòng/đội', numeric: false },
+      { label: 'Quỹ lương', numeric: true, unit: 'tỷ đ', csv: 'Quỹ lương (VND)' },
+      { label: 'Lao động', numeric: true, unit: report.unit, csv: `Lao động (${report.unit})` },
+      { label: 'Thu nhập bình quân', numeric: true, unit: 'triệu đ/người/tháng', csv: 'Thu nhập bình quân (VND/người/tháng)' },
+    ],
+    rows: report.categories.map((c, i) => [
+      text(c), scaled(pay[i], 1e9, 2), scaled(heads[i], 1, report.decimals), scaled(income[i], 1e6, 1),
+    ]),
+    footer: [
+      text('Tổng'), scaled(sum(pay), 1e9, 2), scaled(totalHeads, 1, report.decimals),
+      scaled(totalHeads ? weighted / totalHeads : null, 1e6, 1),
+    ],
+    sortable: true,
+  };
+}
+
 /** Bảng tương ứng với mọi biểu đồ — để đọc số chính xác và đảm bảo tiếp cận khi không xem được màu. */
 export function buildTable(report: Report, compare: CompareMode): TableModel {
+  if (report.id === DEPT_REPORT_ID && report.kind === 'hbar') return deptTable(report);
   switch (report.kind) {
     case 'segments':
       return {
@@ -116,6 +163,8 @@ export function toCsv(model: TableModel): string {
     if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const lines = [model.columns.map(c => escape(c.label)).join(','), ...model.rows.map(r => r.map(c => escape(c.raw)).join(','))];
+  const header = model.columns.map(c => escape(c.csv ?? c.label)).join(',');
+  const body = [...model.rows, ...(model.footer ? [model.footer] : [])].map(r => r.map(c => escape(c.raw)).join(','));
+  const lines = [header, ...body];
   return '﻿' + lines.join('\r\n');
 }
