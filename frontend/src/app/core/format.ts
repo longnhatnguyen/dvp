@@ -145,7 +145,7 @@ function signChar(v: number): string {
  * % và điểm % luôn tính trên giá trị thô; số tuyệt đối là hiệu thô rồi mới làm tròn để hiện (CR7 chốt sau soát của
  * VAN_DIJK). "Coi như bằng mốc" thì xét như API (KpiRegistry.Status): trên số đã làm tròn theo decimals.
  */
-export function gap(value: number, reference: number, format: ValueFormat, decimals: number): Gap {
+export function gap(value: number, reference: number, format: ValueFormat, decimals: number, unit = ''): Gap {
   const money = format === 'currency';
   const raw = value - reference;
   const shown = money ? Math.round(raw) : round(raw, decimals);
@@ -164,6 +164,8 @@ export function gap(value: number, reference: number, format: ValueFormat, decim
 
   const pctRounded = ratio === null ? 0 : round(ratio, 1);
   const pct = format === 'percent' || ratio === null ? null : `${formatNumber(Math.abs(pctRounded), 1)}%`;
+  // Không có % đi kèm (mốc bằng 0, số âm) thì số đếm phải tự mang đơn vị: "+5 lượt", không phải "+5".
+  if (format === 'number' && pct === null && unit) abs = `${abs} ${unit}`;
   const text = `${signChar(shown)}${abs}${pct === null ? '' : ` (${signChar(pctRounded)}${pct})`}`;
   return { sign: Math.sign(shown) as Gap['sign'], met, abs, pct, text };
 }
@@ -203,8 +205,8 @@ export function kpiComparisons(k: KpiValue): CompareLine[] {
   const lines: CompareLine[] = [];
   if (k.value == null) return lines;
   if (k.target != null)
-    lines.push({ kind: 'plan', label: targetShort(k.targetLabel), reference: formatShort(k.target, k.format, k.decimals), gap: gap(k.value, k.target, k.format, k.decimals) });
+    lines.push({ kind: 'plan', label: targetShort(k.targetLabel), reference: formatShort(k.target, k.format, k.decimals), gap: gap(k.value, k.target, k.format, k.decimals, k.unit) });
   if (k.previous != null)
-    lines.push({ kind: 'yoy', label: 'Cùng kỳ', reference: formatShort(k.previous, k.format, k.decimals), gap: gap(k.value, k.previous, k.format, k.decimals) });
+    lines.push({ kind: 'yoy', label: 'Cùng kỳ', reference: formatShort(k.previous, k.format, k.decimals), gap: gap(k.value, k.previous, k.format, k.decimals, k.unit) });
   return lines;
 }
