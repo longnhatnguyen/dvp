@@ -63,7 +63,8 @@ internal static class RoleAdmin
         return Results.Created((string?)null, ToDto(role, input.Permissions, 0));
     }
 
-    private static async Task<IResult> Update(string id, RoleRequest? body, HttpContext http, RoleManager<AppRole> roles, AuthDbContext db, AuditLog audit)
+    private static async Task<IResult> Update(string id, RoleRequest? body, HttpContext http, RoleManager<AppRole> roles,
+        UserManager<AppUser> users, AuthDbContext db, AuditLog audit)
     {
         var role = await roles.FindByIdAsync(id);
         if (role is null) return RoleNotFound();
@@ -82,6 +83,12 @@ internal static class RoleAdmin
         {
             var claims = await db.RoleClaims.Where(c => c.RoleId == role.Id && c.ClaimType == AppClaims.Permission).ToListAsync();
             oldPermissions = claims.Select(c => c.ClaimValue ?? "").ToList();
+            // Thêm hoặc bỏ quyền admin:* của một vai trò là leo quyền nếu người sửa đang giữ vai trò đó:
+            // chỉ người giữ vai trò hệ thống mới được làm.
+            var adminBefore = oldPermissions.Where(IsAdminPermission).Order(StringComparer.Ordinal);
+            var adminAfter = input.Permissions.Where(IsAdminPermission).Order(StringComparer.Ordinal);
+            if (!adminBefore.SequenceEqual(adminAfter) && !await AdminProblems.HoldsSystemRoleAsync(db, users.GetUserId(http.User) ?? ""))
+                return AdminProblems.AdminRoleNeedsSystem();
 
             role.Name = input.Name;
             role.Description = input.Description;
@@ -162,6 +169,8 @@ internal static class RoleAdmin
         var rows = await db.RoleClaims.Where(c => c.ClaimType == AppClaims.Permission).Select(c => new { c.RoleId, c.ClaimValue }).ToListAsync();
         return rows.GroupBy(r => r.RoleId).ToDictionary(g => g.Key, g => Normalize(g.Select(r => r.ClaimValue).ToList()));
     }
+
+    private static bool IsAdminPermission(string permission) => permission.StartsWith("admin:", StringComparison.Ordinal);
 
     private static IdentityRoleClaim<string> NewClaim(string roleId, string permission) =>
         new() { RoleId = roleId, ClaimType = AppClaims.Permission, ClaimValue = permission };

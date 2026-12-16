@@ -14,6 +14,7 @@ namespace DvpDashboard.Api.Admin;
 public static class AdminEndpoints
 {
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
+    private const int MaxAuditDays = 366;
 
     public static RouteGroupBuilder MapAdminEndpoints(this RouteGroupBuilder api)
     {
@@ -40,8 +41,14 @@ public static class AdminEndpoints
         var pageNumber = ParseInt(page, 1, 1, int.MaxValue, "page", "Trang phải là số nguyên từ 1 trở lên.", errors);
         var size = ParseInt(pageSize, 50, 1, 100, "pageSize", "Số dòng mỗi trang phải từ 1 đến 100.", errors);
         var end = toDate ?? DateOnly.FromDateTime(DateTime.UtcNow + VietnamOffset);
-        var start = fromDate ?? end.AddDays(-6);
-        if (start > end && !errors.ContainsKey("from")) errors["from"] = ["Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."];
+        var start = fromDate ?? DateOnly.FromDayNumber(Math.Max(0, end.DayNumber - 6)); // to=0001-01-01 không được làm tràn
+        if (!errors.ContainsKey("from") && !errors.ContainsKey("to"))
+        {
+            // Giới hạn khoảng ngày: tránh tràn khi đổi múi giờ (0001-01-01, 9999-12-31) và truy vấn quét cả bảng.
+            if (start.Year < 2000 || end.Year > 2100) errors["from"] = ["Ngày phải nằm trong khoảng năm 2000–2100."];
+            else if (start > end) errors["from"] = ["Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."];
+            else if (end.DayNumber - start.DayNumber + 1 > MaxAuditDays) errors["to"] = [$"Khoảng ngày tối đa {MaxAuditDays} ngày."];
+        }
         if (errors.Count > 0) return ApiProblem.Validation(errors);
 
         var fromUtc = start.ToDateTime(TimeOnly.MinValue) - VietnamOffset;
@@ -106,6 +113,19 @@ internal static class AdminProblems
             return ApiProblem.Conflict("role_name_taken", "Đã có vai trò cùng tên.");
         var messages = result.Errors.Select(e => e.Description).ToArray();
         return ApiProblem.Validation(new Dictionary<string, string[]> { ["request"] = messages }, messages.FirstOrDefault() ?? "Dữ liệu chưa hợp lệ.");
+    }
+
+    public static IResult AdminRoleNeedsSystem() => ApiProblem.Forbidden(
+        "Chỉ tài khoản giữ vai trò hệ thống mới được gán, gỡ hoặc đổi quyền quản trị của vai trò.");
+
+    /// <summary>Trong các vai trò (theo tên) có vai trò nào mang quyền admin:* không.</summary>
+    public static Task<bool> AnyRoleHasAdminPermissionAsync(AuthDbContext db, IEnumerable<string> roleNames)
+    {
+        var names = roleNames.ToList();
+        return (from c in db.RoleClaims
+                join r in db.Roles on c.RoleId equals r.Id
+                where names.Contains(r.Name!) && c.ClaimType == AppClaims.Permission && c.ClaimValue!.StartsWith("admin:")
+                select c.Id).AnyAsync();
     }
 
     /// <summary>Tài khoản có giữ vai trò hệ thống không.</summary>
