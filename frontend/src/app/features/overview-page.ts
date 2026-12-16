@@ -2,14 +2,17 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
 import { Report } from '../core/models';
-import { periodSummary } from '../core/period-summary';
+import { alertDetail, periodSummary } from '../core/period-summary';
 import { tabPath } from '../core/tabs';
 import { Icon } from '../shared/icon';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
 import { ReportCard } from '../shared/report-card';
 
-/** Tổng quan cho Ban giám đốc: 8 chỉ số chính, 2 xu hướng và danh sách việc cần chú ý. */
+/** Số mục "Cần chú ý" hiện sẵn: vừa một hàng ở máy tính. Phần còn lại mở bằng nút "+N mục". */
+const ALERTS_SHOWN = 4;
+
+/** Tổng quan cho Ban giám đốc: kết luận kỳ, việc cần chú ý, 8 chỉ số chính, rồi 2 xu hướng. */
 @Component({
   selector: 'app-overview-page',
   imports: [KpiTile, ReportCard, PageState, Icon, RouterLink],
@@ -21,6 +24,7 @@ export class OverviewPage {
   private readonly state = inject(DashboardState);
   protected readonly dash = this.state.dashboard(signal('overview' as const));
   protected readonly tabPath = tabPath;
+  protected readonly alertDetail = alertDetail;
 
   /** Câu kết luận kỳ, đi theo số liệu đang hiện (kể cả kịch bản "So với" của response). */
   protected readonly summary = computed(() => {
@@ -28,9 +32,21 @@ export class OverviewPage {
     return d ? periodSummary(d) : '';
   });
 
-  /** Hiện tối đa 7 mục cần chú ý, phần còn lại mở bằng nút. API trả đủ, không âm thầm cắt bớt. */
-  protected readonly alertLimit = 7;
-  protected readonly showAllAlerts = signal(false);
+  /** API trả đủ mọi cảnh báo, nghiêm trọng trước; giao diện thu gọn nhưng mở lại được toàn bộ. */
+  protected readonly showAll = signal(false);
+
+  protected readonly shownAlerts = computed(() => {
+    const alerts = this.dash.data()?.alerts ?? [];
+    return this.showAll() ? alerts : alerts.slice(0, ALERTS_SHOWN);
+  });
+
+  /** Nhãn nút mở thêm. Phần bị ẩn có mục nghiêm trọng thì nói rõ, để không mục nghiêm trọng nào bị giấu. */
+  protected readonly hidden = computed(() => {
+    const rest = (this.dash.data()?.alerts ?? []).slice(ALERTS_SHOWN);
+    if (rest.length === 0) return null;
+    const critical = rest.filter(a => a.severity === 'critical').length;
+    return { label: `+${rest.length} mục${critical ? ` (${critical} nghiêm trọng)` : ''}` };
+  });
 
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;
