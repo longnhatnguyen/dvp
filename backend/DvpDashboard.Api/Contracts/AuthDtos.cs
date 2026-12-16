@@ -30,19 +30,21 @@ public sealed record UserSummaryDto(
     IReadOnlyList<RoleRefDto> Roles,
     string Status,
     bool MustChangePassword,
-    string? LastLoginAt);
+    string? LastLoginAt,
+    string ConcurrencyStamp);
 
 public sealed record CreateUserRequest(string? UserName, string? FullName, string? DepartmentCode, IReadOnlyList<string?>? RoleIds);
 
-public sealed record UpdateUserRequest(string? FullName, string? DepartmentCode, IReadOnlyList<string?>? RoleIds);
+public sealed record UpdateUserRequest(string? FullName, string? DepartmentCode, IReadOnlyList<string?>? RoleIds, string? ConcurrencyStamp);
 
 public sealed record CreateUserResultDto(UserSummaryDto User, string TemporaryPassword);
 
 public sealed record TemporaryPasswordDto(string TemporaryPassword);
 
-public sealed record RoleDto(string Id, string Name, string Description, IReadOnlyList<string> Permissions, int UserCount, bool System);
+public sealed record RoleDto(string Id, string Name, string Description, IReadOnlyList<string> Permissions, int UserCount, bool System, string ConcurrencyStamp);
 
-public sealed record RoleRequest(string? Name, string? Description, IReadOnlyList<string?>? Permissions);
+/// <summary>ConcurrencyStamp chỉ dùng cho PUT (bắt buộc), POST bỏ qua.</summary>
+public sealed record RoleRequest(string? Name, string? Description, IReadOnlyList<string?>? Permissions, string? ConcurrencyStamp = null);
 
 public sealed record AuditDto(string At, string UserName, string Action, string Detail, string? Ip);
 

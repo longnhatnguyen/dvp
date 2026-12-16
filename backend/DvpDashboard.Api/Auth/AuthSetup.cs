@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using DvpDashboard.Api.Contracts;
@@ -9,6 +11,7 @@ using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace DvpDashboard.Api.Auth;
@@ -49,9 +52,36 @@ public sealed class AppClaimsPrincipalFactory(
     }
 }
 
+/// <summary>
+/// Tài khoản bị khoá (IsDisabled) không bao giờ giữ hay nhận được phiên:
+/// - kiểm security stamp (mỗi Auth:ClaimsRefreshSeconds) từ chối luôn phiên của tài khoản bị khoá;
+/// - mọi đường cấp cookie (SignInAsync, RefreshSignInAsync...) đều đi qua SignInWithClaimsAsync và bị chặn ở đây.
+/// Không chặn ở CanSignInAsync: chỗ đó chạy trước khi kiểm mật khẩu, sẽ làm lộ trạng thái "disabled" khi mật khẩu sai.
+/// </summary>
+public sealed class AppSignInManager(
+    UserManager<AppUser> userManager,
+    IHttpContextAccessor contextAccessor,
+    IUserClaimsPrincipalFactory<AppUser> claimsFactory,
+    IOptions<IdentityOptions> optionsAccessor,
+    ILogger<SignInManager<AppUser>> logger,
+    Microsoft.AspNetCore.Authentication.IAuthenticationSchemeProvider schemes,
+    IUserConfirmation<AppUser> confirmation)
+    : SignInManager<AppUser>(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
+{
+    public override async Task<bool> ValidateSecurityStampAsync(AppUser? user, string? securityStamp) =>
+        user is { IsDisabled: false } && await base.ValidateSecurityStampAsync(user, securityStamp);
+
+    public override Task SignInWithClaimsAsync(AppUser user, Microsoft.AspNetCore.Authentication.AuthenticationProperties? authenticationProperties,
+        IEnumerable<Claim> additionalClaims) =>
+        user.IsDisabled
+            ? throw new InvalidOperationException("Không cấp phiên cho tài khoản đã bị khoá.")
+            : base.SignInWithClaimsAsync(user, authenticationProperties, additionalClaims);
+}
+
 public static class AuthSetup
 {
     public const string LoginRateLimitPolicy = "login";
+    public const string ApiRateLimitPolicy = "api";
     public const string XsrfHeader = "X-XSRF-TOKEN";
     public const string XsrfCookie = "XSRF-TOKEN";
 
@@ -81,7 +111,7 @@ public static class AuthSetup
             })
             .AddRoles<AppRole>()
             .AddEntityFrameworkStores<AuthDbContext>()
-            .AddSignInManager()
+            .AddSignInManager<AppSignInManager>()
             .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>()
             .AddErrorDescriber<VietnameseIdentityErrorDescriber>()
             .AddPasswordValidator<LetterPasswordValidator>();
@@ -132,25 +162,47 @@ public static class AuthSetup
                     ctx.HttpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
                     extensions["retryAfterSeconds"] = seconds;
                 }
-                return new ValueTask(ApiProblem.WriteAsync(ctx.HttpContext, StatusCodes.Status429TooManyRequests, "rate_limited",
-                    "Máy này đăng nhập quá nhiều lần trong 1 phút. Vui lòng thử lại sau.", extensions));
+                var title = ctx.HttpContext.Request.Path.StartsWithSegments("/api/auth/login")
+                    ? "Máy này đăng nhập quá nhiều lần trong 1 phút. Vui lòng thử lại sau."
+                    : "Bạn gửi quá nhiều yêu cầu trong 1 phút. Vui lòng thử lại sau.";
+                return new ValueTask(ApiProblem.WriteAsync(ctx.HttpContext, StatusCodes.Status429TooManyRequests, "rate_limited", title, extensions));
             };
-            // Cửa sổ cố định theo IP. Sau reverse proxy cần ForwardedHeaders, nếu không mọi người dùng chung 1 hạn mức.
+            // Cửa sổ cố định theo địa chỉ máy. Sau reverse proxy cần ForwardedHeaders, nếu không mọi người dùng chung 1 hạn mức.
             o.AddPolicy(LoginRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
-                http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = Math.Max(1, config.GetValue("RateLimit:LoginPerMinute", 10)),
-                    Window = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0,
-                }));
+                ClientKey(http.Connection.RemoteIpAddress),
+                _ => PerMinute(config.GetValue("RateLimit:LoginPerMinute", 10))));
+            // Dashboard và meta: theo người dùng (phiên đã xác thực), để một phiên không làm nghẽn API và nhật ký.
+            // UseRateLimiter đặt sau UseAuthentication nên đã có http.User.
+            o.AddPolicy(ApiRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                http.User.FindFirst(ClaimTypes.NameIdentifier)?.Value is { } userId
+                    ? "user:" + userId
+                    : "ip:" + ClientKey(http.Connection.RemoteIpAddress),
+                _ => PerMinute(config.GetValue("RateLimit:ApiPerMinute", 300))));
         });
 
         // Mọi endpoint cần đăng nhập, trừ endpoint đánh dấu AllowAnonymous (chỉ có login).
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AuditLog>();
+        services.AddSingleton<AccountLocks>();
         return builder;
+    }
+
+    private static FixedWindowRateLimiterOptions PerMinute(int limit) =>
+        new() { PermitLimit = Math.Max(1, limit), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 };
+
+    /// <summary>
+    /// Khoá hạn mức theo máy: IPv4-mapped (::ffff:a.b.c.d) quy về IPv4; IPv6 gom theo tiền tố /64, vì một máy thường
+    /// có cả dải /64 và đổi địa chỉ tuỳ ý trong dải đó để lách hạn mức.
+    /// </summary>
+    public static string ClientKey(IPAddress? address)
+    {
+        if (address is null) return "unknown";
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (address.AddressFamily != AddressFamily.InterNetworkV6) return address.ToString();
+        var bytes = address.GetAddressBytes();
+        return Convert.ToHexString(bytes, 0, 8) + "::/64";
     }
 }

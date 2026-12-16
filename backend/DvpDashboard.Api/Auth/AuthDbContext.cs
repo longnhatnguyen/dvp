@@ -24,6 +24,9 @@ public sealed class AppUser : IdentityUser
 /// <summary>Vai trò là một gói quyền; quyền lưu ở role claim <see cref="AppClaims.Permission"/>.</summary>
 public sealed class AppRole : IdentityRole
 {
+    /// <summary>IdentityRole không tự sinh ConcurrencyStamp khi tạo (IdentityUser thì có); FE cần nó cho PUT.</summary>
+    public AppRole() => ConcurrencyStamp = Guid.NewGuid().ToString();
+
     public string Description { get; set; } = "";
 
     /// <summary>Vai trò hệ thống: không xoá được, không bỏ được admin:users và admin:roles.</summary>

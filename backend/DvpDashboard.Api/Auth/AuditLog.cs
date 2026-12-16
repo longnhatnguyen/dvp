@@ -1,3 +1,7 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text;
+
 namespace DvpDashboard.Api.Auth;
 
 /// <summary>
@@ -5,19 +9,24 @@ namespace DvpDashboard.Api.Auth;
 /// lần đăng nhập sai vẫn được ghi, và không vô tình lưu thay đổi dở dang của request.
 /// Gọi sau khi thao tác chính đã commit, vì SQLite chỉ cho 1 transaction ghi tại một thời điểm.
 /// </summary>
-public sealed class AuditLog(IServiceScopeFactory scopes)
+public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time)
 {
     public const int UserNameMaxLength = 64;
     public const int DetailMaxLength = 500;
+
+    /// <summary>Lần xem cùng nội dung chỉ ghi 1 dòng trong khoảng này (chống một phiên làm ngập nhật ký).</summary>
+    public static readonly TimeSpan ViewDedupWindow = TimeSpan.FromMinutes(10);
+
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastViews = new(StringComparer.Ordinal);
 
     public async Task WriteAsync(HttpContext http, string action, string? userName, string detail)
     {
         var entry = new AuditEntry
         {
-            AtUtc = DateTime.UtcNow,
-            UserName = Truncate(userName ?? "", UserNameMaxLength),
+            AtUtc = time.GetUtcNow().UtcDateTime,
+            UserName = Clean(userName ?? "", UserNameMaxLength),
             Action = action,
-            Detail = Truncate(detail, DetailMaxLength),
+            Detail = Clean(detail, DetailMaxLength),
             Ip = http.Connection.RemoteIpAddress?.ToString(),
         };
 
@@ -28,8 +37,47 @@ public sealed class AuditLog(IServiceScopeFactory scopes)
         await db.SaveChangesAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// Ghi lần xem số liệu (view.workforce, view.finance): cùng người, cùng action, cùng nội dung (kỳ, so sánh, phạm vi)
+    /// thì chỉ ghi 1 dòng mỗi <see cref="ViewDedupWindow"/>. Bộ nhớ trong tiến trình là đủ: khởi động lại thì ghi lại từ đầu.
+    /// </summary>
+    public Task WriteViewAsync(HttpContext http, string action, string userName, string detail)
+    {
+        var now = time.GetUtcNow();
+        var key = $"{userName}\n{action}\n{detail}";
+        var first = false;
+        _lastViews.AddOrUpdate(key,
+            _ => { first = true; return now; },
+            (_, last) => { if (now - last < ViewDedupWindow) return last; first = true; return now; });
+        if (_lastViews.Count > 10_000) Prune(now);
+        return first ? WriteAsync(http, action, userName, detail) : Task.CompletedTask;
+    }
+
     /// <summary>Người đang thao tác (tên đăng nhập trong phiên).</summary>
     public static string Actor(HttpContext http) => http.User.Identity?.Name ?? "";
 
-    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+    /// <summary>
+    /// Bỏ ký tự điều khiển (CR, LF...), ký tự định dạng Unicode (zero-width, đảo chiều) và ký tự xuống dòng Unicode,
+    /// rồi cắt độ dài. Chuỗi người dùng gõ (tên đăng nhập sai) không được giả mạo dòng hay đảo hiển thị trong nhật ký.
+    /// </summary>
+    public static string Clean(string value, int max)
+    {
+        var sb = new StringBuilder(Math.Min(value.Length, max));
+        foreach (var c in value)
+        {
+            if (sb.Length == max) break;
+            var category = char.GetUnicodeCategory(c);
+            if (category is UnicodeCategory.Control or UnicodeCategory.Format
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) continue;
+            sb.Append(c);
+        }
+        if (sb.Length > 0 && char.IsHighSurrogate(sb[^1])) sb.Length--; // không cắt đôi cặp surrogate
+        return sb.ToString();
+    }
+
+    private void Prune(DateTimeOffset now)
+    {
+        foreach (var (key, last) in _lastViews)
+            if (now - last >= ViewDedupWindow) _lastViews.TryRemove(key, out _);
+    }
 }
