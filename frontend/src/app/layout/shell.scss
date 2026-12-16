@@ -57,6 +57,8 @@
   border-bottom: 1px solid var(--border);
 }
 .topbar__right { display: flex; align-items: center; gap: 12px; margin-left: auto; min-width: 0; }
+.topbar__brand { display: none; }
+.scope__code { display: none; }
 
 .chip--scope {
   display: inline-flex;
@@ -108,5 +110,17 @@
   .nav__label { display: none; }
   .nav__short { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .content { padding-bottom: 96px; }
-  .topbar { position: static; }
+  // P1-6: topbar vẫn dính trên điện thoại, tối đa 2 hàng: hàng 1 thương hiệu, chip, tài khoản; hàng 2 bộ lọc.
+  .topbar { gap: 8px 12px; padding-top: 8px; padding-bottom: 8px; }
+  .topbar__brand {
+    display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px;
+    color: var(--text-1); font-size: 15px; font-weight: 650; text-decoration: none;
+    img { border-radius: 7px; background: #eef2fb; flex: none; }
+    span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  .topbar__right { gap: 8px; }
+  .topbar__filters { order: 3; flex: 1 1 100%; min-width: 0; }
+  .scope__name { display: none; }
+  .scope__code { display: inline; }
 }
+@media (max-width: 420px) { .topbar__brand span { display: none; } }
