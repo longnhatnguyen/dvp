@@ -25,7 +25,10 @@ interface LineView {
   reference: string;
   delta: string;
   primary: boolean;
+  /** Màu hiển thị: chỉ dòng theo kịch bản đang chọn mới có màu. */
   tone: Tone;
+  /** Tốt hay xấu của chênh lệch, đọc thành chữ cho trình đọc màn hình ở mọi dòng. */
+  effect: Tone;
 }
 
 /**
@@ -79,9 +82,10 @@ export class KpiTile {
       .sort((a, b) => Number(b.kind === mode) - Number(a.kind === mode))
       .map(c => {
         const primary = c.kind === mode;
+        const effect = gapTone(c.gap, k.direction);
         return {
           kind: c.kind, label: c.label, reference: keepUnit(c.reference), delta: keepUnit(c.gap.text), primary,
-          tone: primary ? gapTone(c.gap, k.direction) : 'neutral',
+          tone: primary ? effect : 'neutral', effect,
         };
       });
   });
@@ -91,7 +95,8 @@ export class KpiTile {
     const s = this.status();
     const scope = this.scopeName();
     const head = `${k.name}${scope ? ' · ' + scope : ''}: ${formatValue(k.value, k.format, k.decimals, k.unit)}`;
-    const lines = this.lines().map(l => `${l.label} ${l.reference}, chênh ${l.delta}`);
+    const effect = { good: ', thuận lợi', bad: ', bất lợi', neutral: '' };
+    const lines = this.lines().map(l => `${l.label} ${l.reference}, chênh ${l.delta}${effect[l.effect]}`);
     return [head, s ? s.label + s.ref : null, ...lines].filter(Boolean).join('. ');
   });
 
