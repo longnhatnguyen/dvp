@@ -52,6 +52,11 @@ test('chênh lệch: % và điểm % tính trên giá trị thô, số tuyệt �
   assert.equal(gap(73.1734, 70, 'percent', 1).text, '+3,2 điểm %');
 });
 
+test('chênh lệch: mốc bằng 0 thì ghi số tuyệt đối kèm đơn vị, không ghi %', () => {
+  assert.equal(gap(5, 0, 'number', 0, 'lượt').text, '+5 lượt');
+  assert.equal(gap(5e9, 0, 'currency', 1, 'VND').text, '+5,00 tỷ');
+});
+
 test('chênh lệch: bằng mốc sau làm tròn (như API) thì không tô màu', () => {
   const g = gap(25.9801, 26, 'number', 1);
   assert.equal(g.text, '0,0 (−0,1%)');

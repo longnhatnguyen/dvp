@@ -114,6 +114,11 @@ test('so cùng kỳ khi chưa có số năm trước', () => {
   assert.ok(periodSummary(dash('yoy', kpis)).startsWith('Chưa có số liệu cùng kỳ năm trước để so sánh. Theo KH và chỉ tiêu, 4 mục'));
 });
 
+test('mốc bằng 0: số tuyệt đối kèm đơn vị', () => {
+  const kpis = KPIS.map(x => (x.code === 'teu' ? { ...x, target: 0 } : x));
+  assert.ok(periodSummary(dash('plan', kpis)).startsWith('Sản lượng vượt KH 67.628 TEU,'));
+});
+
 test('lợi nhuận âm: nói lãi/lỗ, không ghi %', () => {
   const loss = (value: number, previous: number, target: number) =>
     KPIS.map(x => (x.code === 'profit' ? { ...x, value, previous, target } : x));

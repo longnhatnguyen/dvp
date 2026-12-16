@@ -70,7 +70,7 @@ function clause(k: KpiValue, name: string, yoy: boolean): Clause | null {
   const reference = yoy ? k.previous : k.target;
   if (k.value == null || reference == null) return null;
   if (k.value < 0 || reference < 0) return signedClause(k, name, k.value, reference, yoy ? 'cùng kỳ' : 'KH');
-  const g = gap(k.value, reference, k.format, k.decimals);
+  const g = gap(k.value, reference, k.format, k.decimals, k.unit);
   const p = polarity(k, g);
   const m = magnitude(k, g);
   if (yoy) {
@@ -141,5 +141,5 @@ export function alertDetail(a: Alert): string {
   const decimals = a.decimals ?? 0;
   const ref = a.referenceKind === 'threshold' ? 'chỉ tiêu' : 'KH';
   const value = formatValue(a.value, a.format, decimals, a.unit ?? '');
-  return `${value} · ${ref} ${formatShort(a.reference, a.format, decimals)} · ${gap(a.value, a.reference, a.format, decimals).text}`;
+  return `${value} · ${ref} ${formatShort(a.reference, a.format, decimals)} · ${gap(a.value, a.reference, a.format, decimals, a.unit ?? '').text}`;
 }
