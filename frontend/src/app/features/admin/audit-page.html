@@ -1,0 +1,133 @@
+<div class="page-head">
+  <h1>Nhật ký</h1>
+  @if (pageInfo(); as p) { <span class="page-head__period">{{ p.total }} hoạt động · {{ rangeLabel() }}</span> }
+  @if (audit.isLoading() && result()) { <span class="page-head__busy" role="status">Đang cập nhật…</span> }
+</div>
+
+<form class="card filters" role="search" aria-label="Lọc nhật ký" (submit)="$event.preventDefault()">
+  <div class="field">
+    <span class="field__label" id="af-range">Khoảng thời gian</span>
+    <div class="seg" role="group" aria-labelledby="af-range">
+      @for (p of presets; track p.id) {
+        <button type="button" [class.active]="filters().preset === p.id" [attr.aria-pressed]="filters().preset === p.id"
+          (click)="setPreset(p.id)">{{ p.label }}</button>
+      }
+    </div>
+  </div>
+  <div class="field">
+    <label for="af-from">Từ ngày</label>
+    <input id="af-from" class="input" type="date" [value]="filters().from" [max]="filters().to"
+      (change)="setDate('from', $any($event.target).value)" [attr.aria-invalid]="!!rangeError()" aria-describedby="af-range-err" />
+  </div>
+  <div class="field">
+    <label for="af-to">Đến ngày</label>
+    <input id="af-to" class="input" type="date" [value]="filters().to" [min]="filters().from"
+      (change)="setDate('to', $any($event.target).value)" [attr.aria-invalid]="!!rangeError()" aria-describedby="af-range-err" />
+  </div>
+  <div class="field">
+    <label for="af-user">Người dùng</label>
+    <input id="af-user" class="input" type="search" autocomplete="off" autocapitalize="none" spellcheck="false"
+      placeholder="Tên đăng nhập" [value]="filters().user" (input)="onUserInput($any($event.target).value)"
+      (keydown.enter)="endTyping($any($event.target).value)" (blur)="endTyping($any($event.target).value)" />
+  </div>
+  <div class="field">
+    <label for="af-action">Hành động</label>
+    <select id="af-action" class="input" (change)="setAction($any($event.target).value)">
+      <option value="" [selected]="!filters().action">Mọi hành động</option>
+      @for (g of groups; track g.label) {
+        <optgroup [label]="g.label">
+          @for (o of g.options; track o.value) {
+            <option [value]="o.value" [selected]="filters().action === o.value">{{ o.label }}</option>
+          }
+        </optgroup>
+      }
+    </select>
+  </div>
+  @if (rangeError(); as e) {
+    <p class="field__error range-err" id="af-range-err" role="alert"><app-icon name="critical" [size]="16" />{{ e }}</p>
+  }
+</form>
+
+@if (rangeError()) {
+  <!-- Khoảng ngày sai: không gọi API; lỗi đã nêu ngay dưới hai ô ngày. -->
+} @else if (!result() && loadFailure(); as f) {
+  <div class="card error-box" role="alert">
+    <app-icon [name]="f.forbidden ? 'lock' : 'critical'" [size]="22" />
+    <div>
+      <b>{{ f.forbidden ? 'Không có quyền xem nhật ký' : 'Không tải được nhật ký' }}</b>
+      <p>{{ f.message }}</p>
+    </div>
+    @if (f.forbidden) {
+      <a class="btn" routerLink="/">Về trang đầu</a>
+    } @else {
+      <button type="button" class="btn" (click)="audit.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+    }
+  </div>
+} @else if (!result()) {
+  <div class="card" aria-busy="true" aria-label="Đang tải nhật ký">
+    @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) { <div class="skel"></div> }
+  </div>
+} @else if (result()!.total === 0) {
+  <div class="card empty">
+    @if (hasExtraFilters()) {
+      <p><b>Không có hoạt động khớp bộ lọc</b> trong {{ rangeLabel() }}.</p>
+    } @else {
+      <p><b>Không có hoạt động nào</b> trong {{ rangeLabel() }}.</p>
+    }
+    <div class="empty__actions">
+      @if (canWiden()) { <button type="button" class="btn btn--primary" (click)="widen()">Mở rộng 30 ngày</button> }
+      @if (hasExtraFilters()) { <button type="button" class="btn" (click)="clearFilters()">Xoá lọc người dùng và hành động</button> }
+    </div>
+  </div>
+} @else {
+  <section class="card" [class.stale]="audit.isLoading()" aria-labelledby="audit-title">
+    <h2 id="audit-title" class="sr-only" tabindex="-1">Danh sách hoạt động</h2>
+    @if (audit.error()) {
+      <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>Không tải được trang này của nhật ký. Danh sách dưới đây là kết quả trước đó.</p></div>
+    }
+    <table class="data-table log">
+      <thead>
+        <tr>
+          <th scope="col" class="t">Giờ</th>
+          <th scope="col">Người dùng</th>
+          <th scope="col">Hành động</th>
+          <th scope="col">Chi tiết</th>
+          <th scope="col">IP</th>
+        </tr>
+      </thead>
+      @for (g of days(); track g.day) {
+        <tbody>
+          <tr class="day"><th scope="rowgroup" colspan="5">{{ g.heading }}</th></tr>
+          @for (r of g.rows; track $index) {
+            <tr>
+              <td class="t">{{ r.time }}</td>
+              <td class="user">{{ r.userName }}</td>
+              <td>
+                <span class="act" [class]="'act act--' + (r.sec?.tone ?? 'none')">
+                  @if (r.sec; as s) { <app-icon [name]="s.icon" [size]="14" /> }
+                  {{ r.label }}
+                </span>
+              </td>
+              <td class="detail">{{ r.detail }}</td>
+              <td class="ip">{{ r.ip ?? '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      }
+    </table>
+    @if (pageInfo(); as p) {
+      <nav class="pager" aria-label="Phân trang nhật ký">
+        <span class="muted">{{ p.first }}–{{ p.last }} trên {{ p.total }}</span>
+        @if (p.pages > 1) {
+          <button type="button" class="btn" [disabled]="filters().page <= 1" (click)="goPage(filters().page - 1)">
+            <app-icon name="chevronLeft" [size]="16" />Mới hơn
+          </button>
+          <span class="muted">Trang {{ filters().page }}/{{ p.pages }}</span>
+          <button type="button" class="btn" [disabled]="filters().page >= p.pages" (click)="goPage(filters().page + 1)">
+            Cũ hơn<app-icon name="chevron" [size]="16" />
+          </button>
+        }
+      </nav>
+    }
+  </section>
+}
