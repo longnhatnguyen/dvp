@@ -118,6 +118,20 @@ internal static class AdminProblems
     public static IResult AdminRoleNeedsSystem() => ApiProblem.Forbidden(
         "Chỉ tài khoản giữ vai trò hệ thống mới được gán, gỡ hoặc đổi quyền quản trị của vai trò.");
 
+    public static IResult PrivilegedTargetNeedsSystem() => ApiProblem.Forbidden(
+        "Tài khoản này có quyền quản trị. Chỉ tài khoản giữ vai trò hệ thống mới được thao tác.");
+
+    /// <summary>Tài khoản đang giữ vai trò nào có quyền admin:* không.</summary>
+    public static Task<bool> UserHasAdminPermissionAsync(AuthDbContext db, string userId) =>
+        (from ur in db.UserRoles
+         join c in db.RoleClaims on ur.RoleId equals c.RoleId
+         where ur.UserId == userId && c.ClaimType == AppClaims.Permission && c.ClaimValue!.StartsWith("admin:")
+         select c.Id).AnyAsync();
+
+    /// <summary>Vai trò (theo id) có quyền admin:* không.</summary>
+    public static Task<bool> RoleHasAdminPermissionAsync(AuthDbContext db, string roleId) =>
+        db.RoleClaims.AnyAsync(c => c.RoleId == roleId && c.ClaimType == AppClaims.Permission && c.ClaimValue!.StartsWith("admin:"));
+
     /// <summary>Trong các vai trò (theo tên) có vai trò nào mang quyền admin:* không.</summary>
     public static Task<bool> AnyRoleHasAdminPermissionAsync(AuthDbContext db, IEnumerable<string> roleNames)
     {

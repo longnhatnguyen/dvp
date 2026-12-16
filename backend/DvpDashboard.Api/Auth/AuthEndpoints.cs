@@ -143,16 +143,10 @@ public static class AuthEndpoints
         var user = await users.GetUserAsync(http.User);
         if (user is null)
             return ApiProblem.Of(StatusCodes.Status401Unauthorized, "unauthenticated", "Bạn chưa đăng nhập hoặc phiên làm việc đã hết hạn.");
-        // Phiên cũ của tài khoản vừa bị khoá còn sống tới lần kiểm security stamp kế tiếp (≤ 1 phút).
-        // Không cho phiên đó đổi mật khẩu để lấy cookie mới: xoá phiên, trả "disabled".
-        if (user.IsDisabled)
-        {
-            await signIn.SignOutAsync();
-            http.Response.Cookies.Delete(AuthSetup.XsrfCookie, new CookieOptions { Path = "/" });
-            return ApiProblem.Of(StatusCodes.Status401Unauthorized, "disabled", "Tài khoản đã bị khoá. Liên hệ quản trị hệ thống.");
-        }
         using var accountLock = await locks.AcquireAsync(user.Id, http.RequestAborted);
         await db.Entry(user).ReloadAsync(http.RequestAborted);
+        // Tài khoản bị khoá (kể cả vừa bị khoá trong lúc chờ khoá ở trên) không được đổi mật khẩu để lấy cookie mới.
+        if (user.IsDisabled) return await DisabledAsync(http, signIn);
         if (await users.IsLockedOutAsync(user))
             return LockedOut(await users.GetLockoutEndDateAsync(user));
 
@@ -171,13 +165,23 @@ public static class AuthEndpoints
         }
 
         // Gỡ cờ và bộ đếm sai trong cùng lần lưu mật khẩu mới: đổi không thành công thì không có gì được lưu.
-        user.MustChangePassword = false;
-        user.AccessFailedCount = 0;
-        var result = await users.ChangePasswordAsync(user, current, next);
+        // Gặp xung đột ghi (admin vừa khoá, sửa hay đặt lại mật khẩu tài khoản này) thì đọc lại và xử lý theo trạng thái mới:
+        // bị khoá thì "disabled", chưa thì thử lại. Contract chỉ cho change-password trả 204, 400, 401.
+        IdentityResult result;
+        var attempt = 0;
+        while (true)
+        {
+            user.MustChangePassword = false;
+            user.AccessFailedCount = 0;
+            result = await users.ChangePasswordAsync(user, current, next);
+            if (result.Succeeded || !result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure))) break;
+            await db.Entry(user).ReloadAsync(http.RequestAborted);
+            if (user.IsDisabled) return await DisabledAsync(http, signIn);
+            if (++attempt == 3)
+                return ApiProblem.Validation("currentPassword", "Tài khoản vừa được cập nhật. Vui lòng thử lại.");
+        }
         if (!result.Succeeded)
         {
-            if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)))
-                return ApiProblem.Conflict("concurrency_conflict", "Tài khoản vừa được người khác sửa. Tải lại rồi thử lại.");
             var field = result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch)) ? "currentPassword" : "newPassword";
             var messages = result.Errors.Select(e => e.Description).ToArray();
             return ApiProblem.Validation(new Dictionary<string, string[]> { [field] = messages }, messages[0]);
@@ -185,9 +189,25 @@ public static class AuthEndpoints
 
         // Đổi mật khẩu đã đổi security stamp: cấp lại cookie cho phiên này (claim must_change_password = false).
         // Phiên ở máy khác bị huỷ trong ≤ 1 phút.
-        await signIn.RefreshSignInAsync(user);
+        try
+        {
+            await signIn.RefreshSignInAsync(user);
+        }
+        catch (InvalidOperationException)
+        {
+            // Admin khoá tài khoản đúng lúc mật khẩu vừa đổi: AppSignInManager từ chối cấp cookie mới.
+            await audit.WriteAsync(http, "password.change", user.UserName, "Đổi mật khẩu (tài khoản bị khoá ngay sau đó).");
+            return await DisabledAsync(http, signIn);
+        }
         await audit.WriteAsync(http, "password.change", user.UserName, "Đổi mật khẩu.");
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> DisabledAsync(HttpContext http, SignInManager<AppUser> signIn)
+    {
+        await signIn.SignOutAsync();
+        http.Response.Cookies.Delete(AuthSetup.XsrfCookie, new CookieOptions { Path = "/" });
+        return ApiProblem.Of(StatusCodes.Status401Unauthorized, "disabled", "Tài khoản đã bị khoá. Liên hệ quản trị hệ thống.");
     }
 
     /// <summary>

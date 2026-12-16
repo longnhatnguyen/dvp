@@ -22,10 +22,33 @@ internal static partial class UserAdmin
     {
         admin.MapGet("/users", List).RequirePermission(Permissions.AdminUsers);
         admin.MapPost("/users", Create).RequirePermission(Permissions.AdminUsers);
-        admin.MapPut("/users/{id}", Update).RequirePermission(Permissions.AdminUsers);
-        admin.MapPost("/users/{id}/reset-password", ResetPassword).RequirePermission(Permissions.AdminUsers);
-        admin.MapPost("/users/{id}/disable", Disable).RequirePermission(Permissions.AdminUsers);
-        admin.MapPost("/users/{id}/enable", Enable).RequirePermission(Permissions.AdminUsers);
+        // Mọi thao tác lên 1 tài khoản cụ thể đi qua cùng nhóm: kiểm quyền admin:users, rồi kiểm đối tượng.
+        // Endpoint thêm sau vào nhóm này tự có 2 lớp kiểm, không phải nhớ gắn.
+        var account = admin.MapGroup("/users/{id}")
+            .RequirePermission(Permissions.AdminUsers)
+            .AddEndpointFilter(GuardPrivilegedTarget);
+        account.MapPut("", Update);
+        account.MapPost("/reset-password", ResetPassword);
+        account.MapPost("/disable", Disable);
+        account.MapPost("/enable", Enable);
+    }
+
+    /// <summary>
+    /// Tài khoản đang giữ bất kỳ quyền admin:* nào chỉ được người giữ vai trò hệ thống thao tác (sửa, đổi vai trò, khoá,
+    /// mở khoá, đặt lại mật khẩu). Nếu không, người chỉ có admin:users đặt lại mật khẩu admin rồi đăng nhập bằng mật khẩu tạm
+    /// là chiếm được quyền hệ thống. Trạng thái đọc từ DB, không tin claim trong cookie.
+    /// </summary>
+    private static async ValueTask<object?> GuardPrivilegedTarget(EndpointFilterInvocationContext ctx, EndpointFilterDelegate next)
+    {
+        var http = ctx.HttpContext;
+        var targetId = http.GetRouteValue("id") as string ?? "";
+        var services = http.RequestServices;
+        var db = services.GetRequiredService<AuthDbContext>();
+        var users = services.GetRequiredService<UserManager<AppUser>>();
+        if (await AdminProblems.UserHasAdminPermissionAsync(db, targetId)
+            && !await AdminProblems.HoldsSystemRoleAsync(db, users.GetUserId(http.User) ?? ""))
+            return AdminProblems.PrivilegedTargetNeedsSystem();
+        return await next(ctx);
     }
 
     private static async Task<IResult> List(string? search, AuthDbContext db, IPortDataSource data)

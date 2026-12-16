@@ -41,16 +41,16 @@ public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time)
     /// Ghi lần xem số liệu (view.workforce, view.finance): cùng người, cùng action, cùng nội dung (kỳ, so sánh, phạm vi)
     /// thì chỉ ghi 1 dòng mỗi <see cref="ViewDedupWindow"/>. Bộ nhớ trong tiến trình là đủ: khởi động lại thì ghi lại từ đầu.
     /// </summary>
-    public Task WriteViewAsync(HttpContext http, string action, string userName, string detail)
+    public async Task WriteViewAsync(HttpContext http, string action, string userName, string detail)
     {
         var now = time.GetUtcNow();
-        var key = $"{userName}\n{action}\n{detail}";
-        var first = false;
-        _lastViews.AddOrUpdate(key,
-            _ => { first = true; return now; },
-            (_, last) => { if (now - last < ViewDedupWindow) return last; first = true; return now; });
+        // Cùng người nhưng từ máy khác là một dấu vết khác, phải có dòng riêng.
+        var key = $"{userName}\n{action}\n{detail}\n{http.Connection.RemoteIpAddress}";
+        if (_lastViews.TryGetValue(key, out var last) && now - last < ViewDedupWindow) return;
+        await WriteAsync(http, action, userName, detail);
+        // Chỉ đánh dấu sau khi ghi thành công: ghi lỗi thì lần xem sau vẫn được ghi.
+        _lastViews[key] = now;
         if (_lastViews.Count > 10_000) Prune(now);
-        return first ? WriteAsync(http, action, userName, detail) : Task.CompletedTask;
     }
 
     /// <summary>Người đang thao tác (tên đăng nhập trong phiên).</summary>
