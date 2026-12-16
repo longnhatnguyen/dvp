@@ -40,9 +40,11 @@
       </div>
     </section>
 
-    <section class="kpi-grid kpi-grid--4" aria-label="Chỉ số chính">
+    <!-- Số ô đổi theo quyền (2, 3, 5 hay 8): lưới co theo, không để trống quá một cột. -->
+    <section class="kpi-grid ov-kpis" aria-label="Chỉ số chính"
+      [style.--cols-lg]="cols().lg" [style.--cols-md]="cols().md" [style.--cols-sm]="cols().sm">
       @for (k of d.kpis; track k.code) {
-        <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" [compare]="d.compare" />
+        <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" [compare]="d.compare" [scope]="d.scope?.departmentName ?? null" />
       }
     </section>
 

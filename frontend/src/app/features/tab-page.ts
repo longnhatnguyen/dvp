@@ -16,11 +16,12 @@ import { ReportCard } from '../shared/report-card';
       @if (dash.data(); as d) {
         <section class="kpi-grid kpi-grid--fixed" aria-label="Chỉ số chính"
           [style.--kpi-cols-md]="kpiCols(d.kpis.length).md" [style.--kpi-cols-lg]="kpiCols(d.kpis.length).lg">
-          @for (k of d.kpis; track k.code) { <app-kpi-tile [kpi]="k" [compare]="d.compare" /> }
+          @for (k of d.kpis; track k.code) { <app-kpi-tile [kpi]="k" [compare]="d.compare" [scope]="d.scope?.departmentName ?? null" /> }
         </section>
         <section class="report-grid" aria-label="Báo cáo chi tiết">
           @for (r of d.reports; track r.id) {
-            <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" [wide]="isWide(r)" />
+            <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" [wide]="isWide(r)"
+              [scope]="tab() === 'workforce' ? (d.scope?.departmentName ?? null) : null" />
           }
         </section>
       }

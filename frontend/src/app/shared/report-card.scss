@@ -6,6 +6,7 @@
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .card__titles { min-width: 0; }
 .card__title { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-1); }
+.card__scope { font-weight: 400; color: var(--text-3); }
 .card__subtitle { margin: 2px 0 0; font-size: 12px; color: var(--text-3); }
 .card__actions { display: flex; align-items: center; gap: 4px; }
 

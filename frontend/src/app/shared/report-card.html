@@ -1,7 +1,7 @@
 <section class="card" [attr.aria-labelledby]="report().id + '-title'">
   <header class="card__head">
     <div class="card__titles">
-      <h3 class="card__title" [id]="report().id + '-title'">{{ report().title }}</h3>
+      <h3 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}</h3>
       @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
     </div>
     <div class="card__actions">
