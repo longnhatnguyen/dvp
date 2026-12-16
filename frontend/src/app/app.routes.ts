@@ -1,6 +1,12 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth-guards';
+import { adminGuard, authGuard, guestGuard, mustChangeGuard, redirectHome, tabGuard } from './core/auth-guards';
+import { Shell } from './layout/shell';
 
+const tabPage = () => import('./features/tab-page').then(m => m.TabPage);
+// Giữ chỗ tới khi gộp AdminUsersPage, AdminRolesPage, AdminAuditPage của NEYMAR-C.
+const adminPage = () => import('./layout/admin-placeholder').then(m => m.AdminPlaceholder);
+
+/** Contract mục 10. */
 export const routes: Routes = [
   {
     path: 'dang-nhap',
@@ -14,35 +20,31 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./features/auth/change-password-page').then(m => m.ChangePasswordPage),
   },
-  { path: '', pathMatch: 'full', redirectTo: 'tong-quan' },
   {
-    path: 'tong-quan',
-    title: 'Tổng quan · Cảng Đình Vũ',
-    loadComponent: () => import('./features/overview-page').then(m => m.OverviewPage),
+    path: '',
+    component: Shell,
+    canActivate: [authGuard, mustChangeGuard],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: redirectHome },
+      {
+        path: 'tong-quan',
+        title: 'Tổng quan · Cảng Đình Vũ',
+        canActivate: [tabGuard('overview')],
+        loadComponent: () => import('./features/overview-page').then(m => m.OverviewPage),
+      },
+      { path: 'san-luong', title: 'Sản lượng · Cảng Đình Vũ', data: { tab: 'throughput' }, canActivate: [tabGuard('throughput')], loadComponent: tabPage },
+      { path: 'khai-thac', title: 'Hiệu suất khai thác · Cảng Đình Vũ', data: { tab: 'operations' }, canActivate: [tabGuard('operations')], loadComponent: tabPage },
+      { path: 'nhan-su', title: 'Nhân sự & Lương · Cảng Đình Vũ', data: { tab: 'workforce' }, canActivate: [tabGuard('workforce')], loadComponent: tabPage },
+      { path: 'tai-chinh', title: 'Tài chính · Cảng Đình Vũ', data: { tab: 'finance' }, canActivate: [tabGuard('finance')], loadComponent: tabPage },
+      { path: 'quan-tri/tai-khoan', title: 'Tài khoản · Quản trị', canActivate: [adminGuard('users')], loadComponent: adminPage },
+      { path: 'quan-tri/vai-tro', title: 'Vai trò · Quản trị', canActivate: [adminGuard('roles')], loadComponent: adminPage },
+      { path: 'quan-tri/nhat-ky', title: 'Nhật ký · Quản trị', canActivate: [adminGuard('audit')], loadComponent: adminPage },
+      {
+        path: 'khong-co-quyen',
+        title: 'Không có quyền · Cảng Đình Vũ',
+        loadComponent: () => import('./features/forbidden/forbidden-page').then(m => m.ForbiddenPage),
+      },
+    ],
   },
-  {
-    path: 'san-luong',
-    title: 'Sản lượng · Cảng Đình Vũ',
-    data: { tab: 'throughput' },
-    loadComponent: () => import('./features/tab-page').then(m => m.TabPage),
-  },
-  {
-    path: 'khai-thac',
-    title: 'Hiệu suất khai thác · Cảng Đình Vũ',
-    data: { tab: 'operations' },
-    loadComponent: () => import('./features/tab-page').then(m => m.TabPage),
-  },
-  {
-    path: 'nhan-su',
-    title: 'Nhân sự & Lương · Cảng Đình Vũ',
-    data: { tab: 'workforce' },
-    loadComponent: () => import('./features/tab-page').then(m => m.TabPage),
-  },
-  {
-    path: 'tai-chinh',
-    title: 'Tài chính · Cảng Đình Vũ',
-    data: { tab: 'finance' },
-    loadComponent: () => import('./features/tab-page').then(m => m.TabPage),
-  },
-  { path: '**', redirectTo: 'tong-quan' },
+  { path: '**', redirectTo: redirectHome },
 ];

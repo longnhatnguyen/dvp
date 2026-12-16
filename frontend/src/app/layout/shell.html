@@ -1,0 +1,71 @@
+<a class="skip-link" href="#main">Bỏ qua tới nội dung chính</a>
+
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="brand__logo" src="logo.png" alt="Logo Cảng Đình Vũ" width="40" height="40" />
+      <div class="brand__text">
+        <span class="brand__name">Cảng Đình Vũ</span>
+        <span class="brand__sub">Dashboard điều hành</span>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="Điều hướng chính" [style.--nav-count]="mobileCount()">
+      @for (t of tabs(); track t.id) {
+        <a class="nav__item" [routerLink]="'/' + t.path" routerLinkActive="active" ariaCurrentWhenActive="page"
+          queryParamsHandling="preserve">
+          <app-icon [name]="t.icon" [size]="20" />
+          <span class="nav__label">{{ t.label }}</span>
+          <span class="nav__short">{{ t.shortLabel }}</span>
+        </a>
+      }
+      @if (adminPages().length) {
+        <div class="nav__group" role="group" aria-labelledby="nav-admin" [class.nav__group--desktop]="tabs().length > 0">
+          <p class="nav__heading" id="nav-admin">Quản trị</p>
+          @for (p of adminPages(); track p.area) {
+            <a class="nav__item" [routerLink]="'/' + p.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+              <app-icon [name]="p.icon" [size]="20" />
+              <span class="nav__label">{{ p.navLabel }}</span>
+              <span class="nav__short">{{ p.navLabel }}</span>
+            </a>
+          }
+        </div>
+      }
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      @if (dataTab()) { <app-filter-bar /> } @else { <span class="topbar__spacer"></span> }
+      <div class="topbar__right">
+        @if (scope(); as d) {
+          <span class="chip chip--scope" [title]="'Số nhân sự và lương chỉ tính trên phòng ' + d.name">
+            <app-icon name="scope" [size]="14" />Lương: chỉ {{ d.name }}
+          </span>
+        }
+        @if (dataTab()) { <app-shell-status /> }
+        <button type="button" class="icon-btn shell-btn" (click)="theme.toggle()"
+          [attr.aria-label]="theme.mode() === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'">
+          <app-icon [name]="theme.mode() === 'dark' ? 'sun' : 'moon'" />
+        </button>
+        <app-shell-menu [adminLinks]="tabs().length ? adminPages() : []" />
+      </div>
+    </header>
+
+    <div class="notice-region" role="status">
+      @if (auth.notice(); as n) {
+        <div class="form-alert notice" [class]="'form-alert notice form-alert--' + n.tone">
+          <app-icon [name]="n.tone === 'success' ? 'good' : n.tone === 'warning' ? 'warning' : 'info'" [size]="18" />
+          <p>{{ n.text }}</p>
+          <button type="button" class="icon-btn notice__close" aria-label="Đóng thông báo" (click)="auth.dismissNotice()">
+            <app-icon name="close" [size]="16" />
+          </button>
+        </div>
+      }
+    </div>
+
+    <main id="main" class="content" tabindex="-1">
+      <router-outlet />
+    </main>
+  </div>
+</div>
