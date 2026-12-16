@@ -1,7 +1,8 @@
 # Plan: Đăng nhập, tài khoản, phân quyền (dashboard BGĐ Cảng Đình Vũ)
 
 - **Đầu vào:** [brainstorm-261216-auth-rbac.md](../reports/brainstorm-261216-auth-rbac.md).
-- **Contract:** [contract.md](contract.md). CR7 là chủ.
+- **Contract:** [contract.md](contract.md), v1.1 từ 16/12 (bổ sung sau báo cáo UX). CR7 là chủ.
+- **UX:** [báo cáo nghiên cứu](../reports/ux-research-261216-executive-dashboard.md). User yêu cầu thêm ngày 16/12: "tinh hoa, dễ sử dụng, trực quan; không màu mè, thông minh".
 - **Triage:** Lớn. Khoảng 30 file, 2.500–3.000 dòng, thêm DB, đổi API contract.
 - **Duyệt:** user duyệt ngày 2026-12-16 và chọn giữ .NET 9.
 
@@ -10,19 +11,21 @@
 |---|---|---|---|---|
 | Sửa lỗi review commit 006d92b | CR7, làm trên cây chính | Có kết quả cả hai review | CR7 | Build, tái hiện lại lỗi, VAN_DIJK soát diff |
 | Backend auth | MODRIC, worktree | Commit phase 1, contract | CR7 (contract) | `dotnet test` có ma trận quyền, build 0 warning |
-| Frontend auth | NEYMAR, worktree | Commit phase 1, contract | CR7 (contract) | `ng build` 0 warning, ảnh chụp theo fixture |
-| Tích hợp, e2e, review | CR7 | Phase 2 và 3 | CR7 | E2E từng tài khoản, ảnh chụp, VAN_DIJK và review đối kháng |
+| Frontend auth, khung, quản trị (3a) | NEYMAR-A, worktree | Commit tài liệu v1.1, contract | CR7 (contract) | `ng build` 0 warning, ảnh chụp theo fixture |
+| Frontend tinh chỉnh UX màn số liệu (3b) | NEYMAR-B, worktree | Commit tài liệu v1.1, báo cáo UX | CR7 (contract, ưu tiên UX) | `ng build` 0 warning, spec hàm thuần, Playwright theo nghiệm thu từng mục |
+| Tích hợp, e2e, review | CR7 | Phase 2, 3a, 3b | CR7 | E2E từng tài khoản, ảnh chụp, VAN_DIJK và review đối kháng |
 
 Lead làm đúng contract. Thấy contract sai hoặc thiếu thì báo CR7, không tự đổi.
 
-Phase 2 và 3 chạy song song trong worktree riêng. Lý do: app trên localhost:4200 và :5051 vẫn đang chạy cho user xem, không được để code dở dang làm hỏng nó.
+Phase 2, 3a và 3b chạy song song trong worktree riêng. 3a và 3b sửa hai bộ file tách rời (bảng "Sở hữu file" trong phase 3a); `icon.ts` và `styles.scss` chỉ thêm, dưới dòng đánh dấu của từng bên. Lý do: app trên localhost:4200 và :5051 vẫn đang chạy cho user xem, không được để code dở dang làm hỏng nó.
 
 ## Phases
 | # | Phase | Trạng thái |
 |---|---|---|
-| 1 | [Sửa lỗi review commit 006d92b](phase-01-review-fixes.md) | in progress |
-| 2 | [Backend: Identity, đăng nhập, chặn quyền, lọc phòng, nhật ký, test](phase-02-backend.md) | pending |
-| 3 | [Frontend: đăng nhập, khung, guard, quản trị](phase-03-frontend.md) | pending |
+| 1 | [Sửa lỗi review commit 006d92b](phase-01-review-fixes.md) | done (`3fb93c9`, VAN_DIJK không còn Critical) |
+| 2 | [Backend: Identity, đăng nhập, chặn quyền, lọc phòng, nhật ký, test](phase-02-backend.md) | in progress |
+| 3a | [Frontend: đăng nhập, khung, guard, quản trị](phase-03-frontend.md) | in progress |
+| 3b | [Frontend: tinh chỉnh UX các màn số liệu](phase-03b-ux-refine.md) | in progress |
 | 4 | [Tích hợp, e2e, review, tài liệu, push](phase-04-verify.md) | pending |
 
 ## Gates
@@ -36,7 +39,8 @@ Phase 2 và 3 chạy song song trong worktree riêng. Lý do: app trên localhos
    - Chặn bằng một điểm lọc duy nhất.
    - Chứng minh bằng grep.
    - Test serialize response rồi tìm tên các phòng khác.
-2. **Backend và frontend làm song song nên lệch contract**, tới lúc tích hợp thì vỡ.
+2. **Ba nhánh làm song song nên lệch contract hoặc giẫm file của nhau**, tới lúc tích hợp thì vỡ.
    - Chặn bằng contract chi tiết; Lead không được tự đổi contract.
+   - 3a và 3b có bảng sở hữu file và "Giao diện giữa 3a và 3b"; CR7 kiểm `git diff --stat` từng nhánh trước khi gộp.
    - Phase 4 chạy e2e bằng tài khoản thật.
 3. **Ma trận quyền mẫu chưa qua BGĐ.** Ma trận chỉnh được trên giao diện, nên nếu sai thì chỉnh lại, không phải sửa code.

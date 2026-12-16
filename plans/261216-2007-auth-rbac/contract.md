@@ -1,6 +1,13 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.1)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.1 (16/12/2026), sau báo cáo UX.** Chỉ thêm, không đổi hay bỏ trường nào của v1:
+- `retryAfterSeconds` cho `locked_out` và `rate_limited`; 429 có header `Retry-After` (mục 1, 5).
+- `AlertDto` thêm các trường số; `detail` của KPI dạng % ghi chênh lệch bằng "điểm %"; `ReportDto.kpiCode` (mục 8).
+- `/dang-nhap?reason=expired` (mục 10).
+- Mục 11 mới: quy tắc định dạng số tiền, giống nhau ở BE và FE.
+- Làm rõ sau phản biện của MODRIC: 415 `unsupported_media_type` và 409 `concurrency_conflict` (mục 1, 6); login không bị chặn khi phải đổi mật khẩu (mục 2); vai trò mẫu chỉ seed ở lần chạy đầu (mục 4); reset-password gỡ khoá tạm (mục 6); phạm vi cảnh báo KPI (mục 8); seed admin ở Development (mục 9).
 
 ## 1. Quy ước chung
 - **Định dạng:**
@@ -21,14 +28,20 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 | 400 | `xsrf_invalid` | POST/PUT/DELETE thiếu hoặc sai `X-XSRF-TOKEN` |
 | 401 | `unauthenticated` | Chưa đăng nhập, hoặc phiên đã hết hạn |
 | 401 | `invalid_credentials` | Sai tên đăng nhập hoặc mật khẩu |
-| 401 | `locked_out` | Đang bị khoá tạm vì nhập sai nhiều lần |
+| 401 | `locked_out` | Đang bị khoá tạm vì nhập sai nhiều lần. Có `retryAfterSeconds`. |
 | 401 | `disabled` | Tài khoản bị khoá. Chỉ báo khi mật khẩu đúng. |
 | 403 | `must_change_password` | Phải đổi mật khẩu trước |
 | 403 | `forbidden` | Thiếu quyền quản trị |
 | 403 | `forbidden_tab` | Không có quyền xem màn này |
 | 404 | `not_found` | |
-| 409 | `username_taken`, `role_name_taken`, `role_in_use`, `system_role`, `last_admin`, `self_action` | Xem mục 6 |
-| 429 | `rate_limited` | Một IP gửi quá nhiều lần đăng nhập trong 1 phút |
+| 409 | `username_taken`, `role_name_taken`, `role_in_use`, `system_role`, `last_admin`, `self_action`, `concurrency_conflict` | Xem mục 6 |
+| 415 | `unsupported_media_type` | Body không phải `application/json` |
+| 429 | `rate_limited` | Một IP gửi quá nhiều lần đăng nhập trong 1 phút. Có `retryAfterSeconds` và header `Retry-After`. |
+
+**`retryAfterSeconds`** (từ v1.1): extension của ProblemDetails, số nguyên ≥ 1, số giây còn phải chờ, làm tròn lên.
+- `locked_out`: tính bằng `LockoutEnd` trừ thời điểm hiện tại.
+- `rate_limited`: lấy từ metadata `RetryAfter` của lease trong `OnRejected`. Header `Retry-After` mang cùng giá trị.
+- FE ghi "Thử lại sau N phút" (làm tròn lên theo phút) hoặc "sau N giây" khi dưới 1 phút. Thiếu trường này thì chỉ hiện `title`.
 
 ## 2. Phiên và CSRF
 - **Cookie phiên `dvp.auth`**
@@ -42,7 +55,8 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
   - Khi đã đăng nhập, `GET /api/auth/me` luôn đặt cookie `XSRF-TOKEN`: không HttpOnly, SameSite=Strict, Path=/.
   - Mọi POST/PUT/DELETE, trừ login, phải gửi header `X-XSRF-TOKEN` bằng giá trị cookie đó. Angular HttpClient tự làm việc này với URL tương đối.
 - **Login:** `POST /api/auth/login` chỉ nhận `Content-Type: application/json`.
-- **Bắt đổi mật khẩu:** khi `mustChangePassword = true`, chỉ gọi được 3 API sau; mọi API khác trả 403 `must_change_password`:
+- **Bắt đổi mật khẩu:** khi `mustChangePassword = true`, chỉ gọi được 4 API sau; mọi API khác trả 403 `must_change_password`:
+  - `POST /api/auth/login`: đăng nhập luôn được, vì chỉ thay phiên. Ví dụ trình duyệt còn cookie của A (đang bị bắt đổi), B đăng nhập thì B vào bình thường.
   - `GET /api/auth/me`
   - `POST /api/auth/change-password`
   - `POST /api/auth/logout`
@@ -85,7 +99,7 @@ Quyền hiệu lực của một tài khoản là hợp quyền của mọi vai 
   - `workforce` có khi `workforceScope` khác null.
 - `admin`: tập con của `["users","roles","audit"]`, lấy từ các quyền `admin:*`.
 
-Vai trò mẫu được seed nếu chưa có. Admin sửa được quyền của chúng.
+Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò còn rỗng. Sau đó admin sửa quyền, đổi tên hay xoá vai trò thì lần khởi động sau không tạo lại, để vai trò quyền rộng không tự sống lại. Tài khoản admin và demo vẫn seed theo `userName`.
 
 | Vai trò | Quyền | Hệ thống |
 |---|---|---|
@@ -100,7 +114,7 @@ Vai trò mẫu được seed nếu chưa có. Admin sửa được quyền của
 ## 5. Endpoints đăng nhập
 | Method, path | Request | Response | Lỗi |
 |---|---|---|---|
-| `POST /api/auth/login` | `{ "userName", "password" }` | 200 `MeDto`, đặt cookie phiên | 400 validation, 401 invalid_credentials / locked_out / disabled, 429 |
+| `POST /api/auth/login` | `{ "userName", "password" }` | 200 `MeDto`, đặt cookie phiên | 400 validation, 401 invalid_credentials / locked_out / disabled, 429. `locked_out` và 429 có `retryAfterSeconds` (mục 1). |
 | `POST /api/auth/logout` | (rỗng) | 204, xoá cookie | 400 xsrf_invalid |
 | `GET /api/auth/me` | | 200 `MeDto` và đặt `XSRF-TOKEN` | 401 |
 | `POST /api/auth/change-password` | `{ "currentPassword", "newPassword" }` | 204. Cấp lại cookie với `mustChangePassword=false` | 400 validation (`errors.currentPassword` hoặc `errors.newPassword`) |
@@ -132,7 +146,7 @@ Vai trò mẫu được seed nếu chưa có. Admin sửa được quyền của
 | `GET /api/admin/users?search=` | admin:users | | `UserSummaryDto[]` (tìm theo userName/fullName, không phân biệt hoa thường) |
 | `POST /api/admin/users` | admin:users | `{ "userName", "fullName", "departmentCode", "roleIds" }` | 201 `{ "user": UserSummaryDto, "temporaryPassword" }` |
 | `PUT /api/admin/users/{id}` | admin:users | `{ "fullName", "departmentCode", "roleIds" }` | 200 `UserSummaryDto` |
-| `POST /api/admin/users/{id}/reset-password` | admin:users | | 200 `{ "temporaryPassword" }` |
+| `POST /api/admin/users/{id}/reset-password` | admin:users | | 200 `{ "temporaryPassword" }`. Gỡ cả khoá tạm, để mật khẩu tạm dùng được ngay. |
 | `POST /api/admin/users/{id}/disable` | admin:users | | 204 |
 | `POST /api/admin/users/{id}/enable` | admin:users | | 204 (gỡ cả khoá tạm) |
 | `GET /api/admin/permissions` | admin:roles | | `[{ "code", "group", "name" }]` theo bảng mục 4 |
@@ -196,6 +210,7 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 | `system_role` | Xoá vai trò hệ thống, hoặc bỏ `admin:users` hay `admin:roles` khỏi nó |
 | `last_admin` | Thao tác làm hệ thống không còn tài khoản đang hoạt động nào giữ vai trò hệ thống, như khoá tài khoản hoặc gỡ vai trò |
 | `self_action` | Admin tự khoá mình, hoặc tự đặt lại mật khẩu của mình. Đổi mật khẩu của mình thì dùng change-password. |
+| `concurrency_conflict` | Hai người cùng sửa một tài khoản; người lưu sau nhận lỗi này. FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
 
 Đổi vai trò hoặc phòng ban **không** huỷ phiên của người dùng; quyền mới có hiệu lực trong ≤ 1 phút.
 
@@ -253,6 +268,24 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 |---|---|
 | `scope: { departmentCode, departmentName } \| null` | Khác null khi `workforceScope = "own"` và response có số nhân sự hoặc lương. Đó là tab workforce, và tab overview nếu còn KPI payroll. |
 
+**`AlertDto`** (v1.1). Giữ nguyên 4 trường cũ `severity, title, detail, tab`; các trường mới thêm ở cuối record, đều có thể null:
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `kpiCode` | string | Có ở cảnh báo sinh từ KPI |
+| `reportId` | string | Có ở cảnh báo sinh từ báo cáo (khu bãi, cẩu): `id` của thẻ báo cáo tương ứng |
+| `value` | number | Số thực hiện |
+| `reference` | number | Số đem so |
+| `referenceKind` | `"plan"` \| `"threshold"` | `"plan"`: KPI có `TargetKind.Plan` (so với kế hoạch). `"threshold"`: KPI có `TargetKind.Fixed` (chỉ tiêu cố định), cảnh báo khu bãi và cảnh báo cẩu. FE ghi "KH" cho `plan`, "chỉ tiêu" cho `threshold`. |
+| `unit`, `format`, `decimals` | | Lấy theo KPI, hoặc theo báo cáo nếu là cảnh báo báo cáo |
+
+- Áp dụng cho mọi cảnh báo còn lại sau khi lọc theo quyền.
+- **`detail`:** KPI có `format = "percent"` ghi chênh lệch bằng điểm %, ví dụ `"37,6% · kế hoạch 39,9% (−2,3 điểm %)"`. KPI khác giữ % tương đối như v1. Số tiền trong `detail` theo mục 11.
+- **FE:** có `value` và `reference` thì tự định dạng theo mục 11 và tự tính chênh lệch (điểm % với `format = "percent"`). Thiếu thì hiện `detail`.
+- **Liên kết sâu:** FE tìm thẻ trong tab `tab`: theo `reportId` (khớp `report.id`), nếu không có thì theo `kpiCode` (khớp `report.kpiCode`). Không tìm thấy thì chỉ chuyển tab.
+
+**`ReportDto.kpiCode`** (v1.1): đặt cho mọi báo cáo chi tiết đúng một KPI. Hiện có 6 báo cáo; phase 2 thêm các báo cáo khai thác có ánh xạ rõ ràng, như chiếm dụng bãi theo khu và năng suất từng cẩu. MODRIC ghi danh sách ánh xạ trong bàn giao; CR7 chép vào đây khi gộp.
+
 **Lọc theo quyền**
 
 Tất cả đều làm ở server, trước khi tính.
@@ -269,7 +302,7 @@ Tất cả đều làm ở server, trước khi tính.
 
 - Báo cáo `ov_teu` cần quyền throughput; `ov_profit` cần quyền finance.
 - Cảnh báo:
-  - cảnh báo KPI chỉ có khi KPI đó được giữ;
+  - cảnh báo KPI sinh từ mọi KPI trong registry, không chỉ 8 KPI ở ô. Giữ cảnh báo khi màn gốc (`kpi.tab`) của KPI được phép **và** KPI không bị bỏ do phạm vi `own`;
   - cảnh báo ô bãi và cảnh báo cẩu cần quyền operations.
 
 *Phạm vi `own`:*
@@ -287,6 +320,8 @@ Tất cả đều làm ở server, trước khi tính.
 - Sinh ngẫu nhiên ở lần seed đầu.
 - Ghi vào `backend/DvpDashboard.Api/App_Data/demo-accounts.txt`, file này gitignore.
 - Cấu hình `Seed:DemoPassword` (tuỳ chọn) đặt cùng một mật khẩu cho mọi tài khoản demo. Test dùng cách này.
+- Mật khẩu `admin` ở Development lấy theo thứ tự: `Seed:AdminPassword`, rồi `Seed:DemoPassword`, nếu không có thì sinh ngẫu nhiên và ghi vào cùng file trên.
+- `mustChangePassword` của tài khoản seed: `false` ở Development, `true` ở mọi môi trường khác. Muốn thử luồng bắt đổi mật khẩu ở Development thì đặt lại mật khẩu một tài khoản từ trang quản trị.
 
 | userName | Phòng | Vai trò | Thấy |
 |---|---|---|---|
@@ -322,5 +357,21 @@ Tất cả đều làm ở server, trước khi tính.
   - `returnUrl` chỉ hợp lệ khi bắt đầu bằng `/`, không bắt đầu bằng `//` hay `/\`, và không trỏ về `/dang-nhap`.
 - **Đăng xuất:** gọi logout, xong thì `location.assign('/dang-nhap')`.
 - **Gặp 401** (trừ khi gọi login hoặc me): chuyển sang `/dang-nhap?returnUrl=<url hiện tại>`.
+  - Từ v1.1: nếu trong phiên trang này đã tải được `me`, thêm `&reason=expired`. Trang đăng nhập khi đó ghi "Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại." thay vì để trống.
+  - `reason` chỉ là tham số của FE; server không đọc. Giá trị lạ thì bỏ qua.
 - **Gặp 403 `must_change_password`:** chuyển sang `/doi-mat-khau`.
 - **Gặp 403 khác:** tải lại `me` để menu cập nhật đúng quyền.
+
+## 11. Định dạng số tiền (v1.1, BE và FE như nhau)
+Áp dụng cho số có `format = "currency"`: ô KPI và bảng ở FE (`core/format.ts`, `formatParts`), chuỗi `detail` của cảnh báo ở BE (`Kpi/ValueFormat.cs`).
+
+| Trị tuyệt đối | Hiển thị | Ví dụ |
+|---|---|---|
+| ≥ 1.000.000.000 | chia 1e9, đơn vị "tỷ" | 26.512.300.000 → "26,5 tỷ" |
+| ≥ 1.000.000 | chia 1e6, đơn vị "triệu" | 1.041.499 → "1,04 triệu" |
+| nhỏ hơn | số nguyên đủ, đơn vị "đ" | 229.677 → "229.677 đ" |
+
+- Sau khi chia: 2 chữ số thập phân nếu trị tuyệt đối nhỏ hơn 9,995, còn lại 1. Mốc 9,995 để 9,996 hiện "10,0" chứ không phải "10,00".
+- Mục đích: hai số khác nhau không được hiện giống nhau. Trước v1.1, 1.041.499 và 1.046.261 đ/TEU cùng hiện "1,0 triệu".
+- FE ghép đơn vị của KPI sau "tỷ"/"triệu", ví dụ "triệu đ/TEU". `detail` ở BE chỉ ghi "tỷ"/"triệu", vì câu đã nói rõ chỉ tiêu.
+- Số đếm (TEU, lượt tàu, người) và số % không theo mục này; chúng dùng `decimals` của KPI.

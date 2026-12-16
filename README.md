@@ -81,9 +81,10 @@ Mock không có các tình huống dưới đây, nhưng dữ liệu thật sẽ
 | Khởi động không phụ thuộc nguồn | `Program.cs` nạp dữ liệu ngay khi khởi động, nên TOS/HRM/ERP mất kết nối thì API khởi động lại liên tục. Cần nạp lười, có retry, và có trạng thái "dữ liệu chưa sẵn sàng". |
 | Nguồn rỗng (DataStart > DataEnd) | `GetMeta` sẽ ném exception, màn hình đứng ở trạng thái lỗi |
 | Múi giờ | Thời điểm UTC từ TOS phải đổi về ngày theo giờ Việt Nam trước khi tạo `DateOnly` |
+| Mẫu số bằng 0 (cẩu có ca nhưng 0 giờ, khu bãi sức chứa 0, phòng 0 người) | Hiện chỉ chặn lỗi chia cho 0. Đối tượng đó biến mất khỏi biểu đồ xếp hạng, khỏi bảng và cả khỏi danh sách cảnh báo, màn hình không báo gì. Nên giữ dòng, hiện "—", và phát cảnh báo chất lượng dữ liệu (vd "Cẩu QC06 có ca nhưng không có giờ làm việc"). |
 
 Đã xử lý sẵn:
-- Mẫu số bằng 0 (ca cẩu 0 giờ, khu bãi sức chứa 0, phòng 0 người) không tính và bị bỏ khỏi xếp hạng.
+- Mẫu số bằng 0 không còn làm lỗi cả màn.
 - Khoá rỗng (hãng tàu, cẩu, khu, phòng) gom vào nhóm "Không xác định".
 
 ## Lưu ý trước khi dùng thật

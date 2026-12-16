@@ -11,7 +11,7 @@
 | V2 | So cùng kỳ tháng 2 làm mất ngày 29/02/2024 (`Period.ShiftYears`) | **Sửa** | Nếu End là ngày cuối tháng thì chuyển sang ngày cuối của tháng đích |
 | V3 = A7 | `/api/meta` lỗi thì màn kẹt ở skeleton, không có nút thử lại | **Sửa** | PageState hiện lỗi của meta, kèm nút thử lại gọi `meta.reload()` |
 | V4 | Cảnh báo bị cắt còn 7 mà không báo. Ô bãi luôn đứng đầu vì trọng số theo % chiếm dụng (~88). | **Sửa** | API trả đủ mọi cảnh báo, giao diện hiện 7 mục đầu kèm nút "Xem thêm N mục". Cách này không cần thêm trường vào DTO. Trọng số ô bãi đổi thành % vượt ngưỡng 85%, cùng thang với % lệch của KPI. |
-| V5 | Trạng thái KPI và mũi tên chênh lệch không khớp khi chênh dưới 0,05% | **Sửa** | Dùng chung một quy tắc: \|chênh\| ≤ 0,05% kế hoạch thì coi là đạt |
+| V5 | Trạng thái KPI và mũi tên chênh lệch không khớp khi chênh dưới 0,05% | **Sửa** | Dùng chung một quy tắc: \|chênh\| < 0,05% kế hoạch thì coi là đạt (`KpiRegistry.MetThresholdPct`, FE `MET_THRESHOLD_PCT`) |
 | V6 | Tooltip ECharts nhận HTML do tên danh mục chèn vào | **Sửa** | Escape mọi chuỗi đưa vào formatter |
 | V7 | CSV dính formula injection | **Sửa** | Ô chữ bắt đầu bằng `= + - @`, tab hoặc CR thì thêm tiền tố `'` |
 | V8 | DataEnd rơi giữa tháng nhưng vẫn so với kế hoạch cả tháng | Hoãn | Ghi vào README, mục "Trước khi nối dữ liệu thật" |
@@ -44,4 +44,15 @@ Các ghi chú khác của A, như hợp đồng snapshot của nguồn dữ li�
    - dữ liệu cũ hiện mờ;
    - meta lỗi thì có nút thử lại.
 7. Chụp ảnh 1440 và 375. Gửi VAN_DIJK soát lại diff.
-8. Commit và push.
+8. Commit `3fb93c9`. Push cùng commit tài liệu v1.1 ngay sau đó.
+
+## Soát lại (VAN_DIJK)
+- **Kết quả:** không có Critical. V1–V7, V10, A1, A2, A3, A5, A7, A9, A10, A11 đều đã sửa. Commit `3fb93c9` giống hệt cây đã soát. Không cần soát lại commit này; cổng tiếp theo là diff của phase 2.
+- **Ghi chú (Informational) và cách xử lý:**
+
+| Mã | Vấn đề | Xử lý |
+|---|---|---|
+| R1 | 401/403 bị coi như lỗi mạng: số lương kỳ trước vẫn đọc được dưới lớp mờ, bấm "Thử lại" lỗi mãi | Chuyển sang phase 3a, mục "Lỗi khi tải số liệu, xử lý theo status" |
+| R2 | `Finite()` âm thầm bỏ đối tượng có mẫu số bằng 0, kèm cảnh báo của nó | Hoãn. README, mục "Trước khi nối dữ liệu thật" |
+| R3 | Hai số khác nhau cùng hiện "1,0 triệu" trong cảnh báo Doanh thu/TEU | Đã sửa: quy tắc tiền chung BE/FE, contract mục 11 |
+| — | Tài liệu ghi "≤ 0,05%" trong khi code dùng "<" | Đã sửa ở bảng trên |
