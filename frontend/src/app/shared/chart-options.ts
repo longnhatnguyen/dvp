@@ -1,5 +1,5 @@
-import { axisScale, formatScaled, formatSignedPercent, formatValue } from '../core/format';
-import { CompareMode, Direction, Report, Threshold } from '../core/models';
+import { axisScale, formatScaled, formatShort, formatSignedPercent, formatValue } from '../core/format';
+import { CompareMode, Dashboard, Direction, Report, Threshold } from '../core/models';
 import { ChartPalette } from '../core/theme';
 import { ChartOption } from './echart';
 
@@ -60,6 +60,46 @@ function barStatus(v: number | null, thresholds: Threshold[], bad: 'up' | 'down'
   return null;
 }
 
+/** Id của thẻ cầu lợi nhuận do FE dựng (không có ở API). */
+export const BRIDGE_ID = 'fe_profit_bridge';
+
+/** Chênh lệch "Khác" (lợi nhuận không khớp doanh thu − chi phí) chỉ hiện khi quá 0,1 tỷ. */
+const BRIDGE_OTHER_MIN = 1e8;
+
+/**
+ * Cầu lợi nhuận (P1-1): từ lợi nhuận KH (hoặc cùng kỳ, theo "So với") qua chênh lệch doanh thu và chênh lệch chi phí
+ * tới lợi nhuận thực hiện. Mỗi cột giữa là tác động lên lợi nhuận: chi phí vượt KH ghi số âm. Thiếu số thì trả null.
+ */
+export function buildProfitBridge(d: Dashboard): Report | null {
+  const yoy = d.compare === 'yoy';
+  const pick = (code: string) => {
+    const k = d.kpis.find(x => x.code === code);
+    const ref = k ? (yoy ? k.previous : k.target) : null;
+    return k && k.value != null && ref != null ? { value: k.value, ref } : null;
+  };
+  const revenue = pick('revenue'), cost = pick('cost'), profit = pick('profit');
+  if (!revenue || !cost || !profit) return null;
+  const dRevenue = revenue.value - revenue.ref;
+  const dCost = -(cost.value - cost.ref);
+  const other = profit.value - profit.ref - dRevenue - dCost;
+  const withOther = Math.abs(other) > BRIDGE_OTHER_MIN;
+  const start = yoy ? `LN cùng kỳ ${d.period.year - 1}` : 'LN kế hoạch';
+  return {
+    id: BRIDGE_ID,
+    title: yoy ? 'Cầu lợi nhuận: cùng kỳ → thực hiện' : 'Cầu lợi nhuận: kế hoạch → thực hiện',
+    subtitle: `${d.period.label} · tác động lên lợi nhuận`,
+    kind: 'waterfall',
+    unit: 'VND',
+    format: 'currency',
+    decimals: 1,
+    categories: [start, 'Doanh thu', 'Chi phí', ...(withOther ? ['Khác'] : []), 'LN thực hiện'],
+    series: [{ name: 'Giá trị', role: 'actual', data: [profit.ref, dRevenue, dCost, ...(withOther ? [other] : []), profit.value] }],
+    note:
+      `Tính từ ba chỉ tiêu Doanh thu, Chi phí, Lợi nhuận trước thuế. Doanh thu cao hơn ${yoy ? 'cùng kỳ' : 'KH'} làm tăng lợi nhuận, ` +
+      `chi phí cao hơn làm giảm lợi nhuận. Cột "Khác" chỉ hiện khi phần chênh không giải thích được bằng doanh thu và chi phí quá 0,1 tỷ.`,
+  };
+}
+
 /** Dựng option ECharts theo loại báo cáo. Mọi biểu đồ dùng 1 trục giá trị duy nhất. */
 export function buildChartOption(report: Report, p: ChartPalette, compare: CompareMode, direction: Direction | null = null): ChartOption | null {
   switch (report.kind) {
@@ -68,7 +108,7 @@ export function buildChartOption(report: Report, p: ChartPalette, compare: Compa
     case 'stacked-bar': return stacked(report, p);
     case 'hbar': return hbar(report, p, direction);
     case 'calendar': return calendar(report, p);
-    case 'waterfall': return waterfall(report, p);
+    case 'waterfall': return waterfall(report, p, compare);
     default: return null;
   }
 }
@@ -412,23 +452,29 @@ function calendar(report: Report, p: ChartPalette): ChartOption {
 }
 
 /** Cầu lợi nhuận dạng thanh ngang: đọc từ trên xuống như báo cáo kết quả kinh doanh, nhãn dài không bị dính. */
-function waterfall(report: Report, p: ChartPalette): ChartOption {
+function waterfall(report: Report, p: ChartPalette, compare: CompareMode): ChartOption {
   const values = report.series[0].data.map(v => v ?? 0);
   const scale = axisScale(maxAbs(values), report.format);
   const last = values.length - 1;
+  // Cầu lợi nhuận: cột giữa tô theo tác động lên lợi nhuận (tốt xanh, xấu đỏ). Cơ cấu thì toàn xám (P1-3).
+  const bridge = report.id === BRIDGE_ID;
   let running = 0;
   const bases: number[] = [];
   const bars: { value: number; itemStyle: object }[] = [];
   values.forEach((v, i) => {
     if (i === 0 || i === last) {
       bases.push(0);
-      // Cơ cấu doanh thu → chi phí → lợi nhuận: toàn màu xám, tổng đậm hơn khoản mục (P1-3).
-      bars.push({ value: Math.abs(v), itemStyle: { color: p.inkMuted, borderRadius: [0, 4, 4, 0] } });
+      // Mốc so của cầu (KH tô viền theo IBCS, cùng kỳ xám nhạt); thực hiện và tổng của cơ cấu xám đậm.
+      const plan = bridge && i === 0 && compare === 'plan';
+      const color = bridge && i === 0 ? (plan ? p.surface : neutral(p)) : p.inkMuted;
+      bars.push({ value: Math.abs(v), itemStyle: { color, borderColor: plan ? p.inkMuted : undefined, borderWidth: plan ? 1.5 : 0, borderRadius: [0, 4, 4, 0] } });
       running = v;
     } else {
-      running += v; // v âm (chi phí)
-      bases.push(running);
-      bars.push({ value: Math.abs(v), itemStyle: { color: neutral(p), borderRadius: 2 } });
+      const from = running;
+      running += v;
+      bases.push(Math.min(from, running));
+      const color = bridge ? (v >= 0 ? p.status.good : p.status.critical) : neutral(p);
+      bars.push({ value: Math.abs(v), itemStyle: { color, borderRadius: 2 } });
     }
   });
   return {
@@ -440,6 +486,11 @@ function waterfall(report: Report, p: ChartPalette): ChartOption {
       formatter: (raw: unknown) => {
         const x = raw as TooltipParam & { dataIndex: number };
         const v = values[x.dataIndex];
+        if (bridge) {
+          const delta = x.dataIndex !== 0 && x.dataIndex !== last;
+          const effect = delta ? (v >= 0 ? ' · tăng lợi nhuận' : ' · giảm lợi nhuận') : '';
+          return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${delta && v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(report, Math.abs(v))}${effect}`;
+        }
         const share = values[0] ? ` · ${formatValue((Math.abs(v) / values[0]) * 100, 'percent', 1, '%')} doanh thu` : '';
         return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${v < 0 ? '−' : ''}${fmt(report, Math.abs(v))}${share}`;
       },
@@ -466,7 +517,13 @@ function waterfall(report: Report, p: ChartPalette): ChartOption {
           color: p.ink,
           fontSize: 12,
           // Cùng đơn vị với trục, 1 chữ số thập phân: "70,4 tỷ", "−0,9 tỷ" — không lẫn "900 tr".
-          formatter: (x: { dataIndex: number }) => formatScaled(values[x.dataIndex], scale, 1),
+          formatter: (x: { dataIndex: number }) => {
+            const v = values[x.dataIndex];
+            if (!bridge) return formatScaled(v, scale, 1);
+            // Cầu: số theo contract mục 11 để khớp ô KPI ("+1,50 tỷ", "27,5 tỷ").
+            const sign = x.dataIndex === 0 || x.dataIndex === last ? '' : v > 0 ? '+' : v < 0 ? '−' : '';
+            return sign + formatShort(Math.abs(v), 'currency', 1);
+          },
         },
       },
     ],
