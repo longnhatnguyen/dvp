@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Tone, formatParts, formatValue, gapTone, kpiComparisons, targetShort } from '../core/format';
-import { KpiValue } from '../core/models';
+import { CompareMode, KpiValue } from '../core/models';
 import { Icon, IconName } from './icon';
 
 interface StatusView {
@@ -39,6 +39,8 @@ export class KpiTile {
   readonly kpi = input.required<KpiValue>();
   /** Có link → cả ô là liên kết sang tab chi tiết (Tổng quan). */
   readonly link = input<string | null>(null);
+  /** Kịch bản "So với" của số liệu đang hiện (lấy từ response). */
+  readonly compare = input<CompareMode>('plan');
   /** Tên phòng khi số nhân sự, lương chỉ tính trên một phòng (contract mục 8, `scope`). */
   readonly scope = input<string | null>(null);
 
@@ -67,9 +69,13 @@ export class KpiTile {
 
   protected readonly lines = computed<LineView[]>(() => {
     const k = this.kpi();
-    return kpiComparisons(k).map(c => ({
-      kind: c.kind, label: c.label, reference: c.reference, delta: c.gap.text, primary: false, tone: gapTone(c.gap, k.direction),
-    }));
+    const mode = this.compare();
+    return kpiComparisons(k)
+      .sort((a, b) => Number(b.kind === mode) - Number(a.kind === mode))
+      .map(c => {
+        const primary = c.kind === mode;
+        return { kind: c.kind, label: c.label, reference: c.reference, delta: c.gap.text, primary, tone: primary ? gapTone(c.gap, k.direction) : 'neutral' };
+      });
   });
 
   protected readonly ariaLabel = computed(() => {
