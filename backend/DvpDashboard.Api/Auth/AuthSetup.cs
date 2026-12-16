@@ -49,6 +49,32 @@ public sealed class AppClaimsPrincipalFactory(
     }
 }
 
+/// <summary>
+/// Tài khoản bị khoá (IsDisabled) không bao giờ giữ hay nhận được phiên:
+/// - kiểm security stamp (mỗi Auth:ClaimsRefreshSeconds) từ chối luôn phiên của tài khoản bị khoá;
+/// - mọi đường cấp cookie (SignInAsync, RefreshSignInAsync...) đều đi qua SignInWithClaimsAsync và bị chặn ở đây.
+/// Không chặn ở CanSignInAsync: chỗ đó chạy trước khi kiểm mật khẩu, sẽ làm lộ trạng thái "disabled" khi mật khẩu sai.
+/// </summary>
+public sealed class AppSignInManager(
+    UserManager<AppUser> userManager,
+    IHttpContextAccessor contextAccessor,
+    IUserClaimsPrincipalFactory<AppUser> claimsFactory,
+    IOptions<IdentityOptions> optionsAccessor,
+    ILogger<SignInManager<AppUser>> logger,
+    Microsoft.AspNetCore.Authentication.IAuthenticationSchemeProvider schemes,
+    IUserConfirmation<AppUser> confirmation)
+    : SignInManager<AppUser>(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
+{
+    public override async Task<bool> ValidateSecurityStampAsync(AppUser? user, string? securityStamp) =>
+        user is { IsDisabled: false } && await base.ValidateSecurityStampAsync(user, securityStamp);
+
+    public override Task SignInWithClaimsAsync(AppUser user, Microsoft.AspNetCore.Authentication.AuthenticationProperties? authenticationProperties,
+        IEnumerable<Claim> additionalClaims) =>
+        user.IsDisabled
+            ? throw new InvalidOperationException("Không cấp phiên cho tài khoản đã bị khoá.")
+            : base.SignInWithClaimsAsync(user, authenticationProperties, additionalClaims);
+}
+
 public static class AuthSetup
 {
     public const string LoginRateLimitPolicy = "login";
@@ -81,7 +107,7 @@ public static class AuthSetup
             })
             .AddRoles<AppRole>()
             .AddEntityFrameworkStores<AuthDbContext>()
-            .AddSignInManager()
+            .AddSignInManager<AppSignInManager>()
             .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>()
             .AddErrorDescriber<VietnameseIdentityErrorDescriber>()
             .AddPasswordValidator<LetterPasswordValidator>();

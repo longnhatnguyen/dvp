@@ -60,9 +60,12 @@ public static class AdminEndpoints
         }
 
         var total = await query.CountAsync();
+        // Tính bằng long: page lớn (vd 2147483647) nhân pageSize tràn int, ra số âm và trả nhầm trang 1.
+        var skip = (long)(pageNumber - 1) * size;
+        if (skip >= total) return Results.Ok(new AuditPageDto([], total));
         var rows = await query
             .OrderByDescending(e => e.AtUtc).ThenByDescending(e => e.Id)
-            .Skip((pageNumber - 1) * size).Take(size)
+            .Skip((int)skip).Take(size)
             .Select(e => new { e.AtUtc, e.UserName, e.Action, e.Detail, e.Ip })
             .ToListAsync();
         return Results.Ok(new AuditPageDto(rows.Select(e => new AuditDto(IsoTime.Utc(e.AtUtc), e.UserName, e.Action, e.Detail, e.Ip)).ToList(), total));

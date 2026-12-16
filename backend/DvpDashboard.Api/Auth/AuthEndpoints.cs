@@ -96,9 +96,12 @@ public static class AuthEndpoints
         return Results.Ok(BuildMe(http.User, data));
     }
 
-    private static async Task<IResult> Logout(HttpContext http, SignInManager<AppUser> signIn, AuditLog audit)
+    private static async Task<IResult> Logout(HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditLog audit)
     {
         var userName = AuditLog.Actor(http);
+        // Thu hồi ở server: bản sao cookie (kể cả phiên ở máy khác của cùng người) hết hiệu lực ở lần kiểm security stamp kế tiếp (≤ 1 phút).
+        if (await users.GetUserAsync(http.User) is { } user)
+            await users.UpdateSecurityStampAsync(user);
         await signIn.SignOutAsync();
         http.Response.Cookies.Delete(AuthSetup.XsrfCookie, new CookieOptions { Path = "/" });
         await audit.WriteAsync(http, "logout", userName, "Đăng xuất.");
@@ -137,9 +140,33 @@ public static class AuthEndpoints
         var user = await users.GetUserAsync(http.User);
         if (user is null)
             return ApiProblem.Of(StatusCodes.Status401Unauthorized, "unauthenticated", "Bạn chưa đăng nhập hoặc phiên làm việc đã hết hạn.");
+        // Phiên cũ của tài khoản vừa bị khoá còn sống tới lần kiểm security stamp kế tiếp (≤ 1 phút).
+        // Không cho phiên đó đổi mật khẩu để lấy cookie mới: xoá phiên, trả "disabled".
+        if (user.IsDisabled)
+        {
+            await signIn.SignOutAsync();
+            http.Response.Cookies.Delete(AuthSetup.XsrfCookie, new CookieOptions { Path = "/" });
+            return ApiProblem.Of(StatusCodes.Status401Unauthorized, "disabled", "Tài khoản đã bị khoá. Liên hệ quản trị hệ thống.");
+        }
+        if (await users.IsLockedOutAsync(user))
+            return LockedOut(await users.GetLockoutEndDateAsync(user));
 
-        // Gỡ cờ trong cùng lần lưu mật khẩu mới: đổi không thành công thì không có gì được lưu.
+        // Kiểm mật khẩu hiện tại riêng, trước khi sửa entity: lần sai được tính vào bộ đếm khoá tạm như khi đăng nhập,
+        // và lần lưu bộ đếm đó không được mang theo thay đổi nào khác.
+        if (!await users.CheckPasswordAsync(user, current))
+        {
+            await users.AccessFailedAsync(user);
+            if (await users.IsLockedOutAsync(user))
+            {
+                await audit.WriteAsync(http, "login.locked", user.UserName, "Nhập sai mật khẩu hiện tại 5 lần khi đổi mật khẩu, tài khoản bị tạm khoá 15 phút.");
+                return LockedOut(await users.GetLockoutEndDateAsync(user));
+            }
+            return ApiProblem.Validation("currentPassword", "Mật khẩu hiện tại không đúng.");
+        }
+
+        // Gỡ cờ và bộ đếm sai trong cùng lần lưu mật khẩu mới: đổi không thành công thì không có gì được lưu.
         user.MustChangePassword = false;
+        user.AccessFailedCount = 0;
         var result = await users.ChangePasswordAsync(user, current, next);
         if (!result.Succeeded)
         {

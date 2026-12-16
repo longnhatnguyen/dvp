@@ -91,6 +91,11 @@ public static class AuthSeeder
             await db.SaveChangesAsync();
         }
 
+        // DB tạo trước khi có concurrencyStamp cho vai trò: điền stamp cho các vai trò còn trống.
+        foreach (var role in await db.Roles.Where(r => r.ConcurrencyStamp == null).ToListAsync())
+            role.ConcurrencyStamp = Guid.NewGuid().ToString();
+        await db.SaveChangesAsync();
+
         // Ngoài Development, mọi tài khoản seed phải đổi mật khẩu ngay lần đăng nhập đầu (contract mục 9).
         var mustChangePassword = !isDevelopment;
 
