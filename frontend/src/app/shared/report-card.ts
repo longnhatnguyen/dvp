@@ -21,6 +21,8 @@ export class ReportCard {
   /** Công thức của KPI gắn với báo cáo (nếu có) — hiện khi bấm ⓘ. */
   readonly formula = input<string | null>(null);
   readonly wide = input(false);
+  /** Tên phòng khi số liệu của thẻ chỉ tính trên một phòng (contract mục 8, `scope`). */
+  readonly scope = input<string | null>(null);
 
   private readonly theme = inject(ThemeService);
 

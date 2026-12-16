@@ -48,6 +48,16 @@ export class OverviewPage {
     return { label: `+${rest.length} mục${critical ? ` (${critical} nghiêm trọng)` : ''}` };
   });
 
+  /** Số cột theo số ô: 8 → 4×2, 6 → 3×2, 5 → 5 (máy tính) hoặc 3+2, 3 → 3, 2 → 2. */
+  protected readonly cols = computed(() => {
+    const n = this.dash.data()?.kpis.length ?? 8;
+    return {
+      lg: n <= 5 ? n : n === 6 ? 3 : 4,
+      md: n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : 4,
+      sm: Math.min(n, 2),
+    };
+  });
+
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;
   }
