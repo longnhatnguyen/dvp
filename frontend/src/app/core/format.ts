@@ -145,9 +145,11 @@ function signChar(v: number): string {
  * Làm tròn hai số như khi hiển thị trước khi trừ, để "26,0 so với chỉ tiêu 26,0" không ra −0,1%.
  */
 export function gap(value: number, reference: number, format: ValueFormat, decimals: number): Gap {
-  const digits = format === 'currency' ? 0 : decimals;
-  const v = round(value, digits);
-  const r = round(reference, digits);
+  // Số tiền hiện theo tỷ/triệu nên trừ trên số gốc rồi làm tròn tới đồng; số khác làm tròn như khi hiển thị trước.
+  const money = format === 'currency';
+  const digits = money ? 0 : decimals;
+  const v = money ? value : round(value, digits);
+  const r = money ? reference : round(reference, digits);
   const diff = round(v - r, digits);
   const ratio = r === 0 ? null : (diff / Math.abs(r)) * 100;
   const met = diff === 0 || (ratio !== null && Math.abs(ratio) < MET_THRESHOLD_PCT);
