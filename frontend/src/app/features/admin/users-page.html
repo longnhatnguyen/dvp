@@ -35,7 +35,7 @@
       <label class="search">
         <app-icon name="adminSearch" [size]="16" />
         <span class="sr-only">Tìm tài khoản</span>
-        <input class="input" type="search" placeholder="Tìm theo tên đăng nhập hoặc họ tên" autocomplete="off"
+        <input class="input" type="search" name="q" placeholder="Tên đăng nhập hoặc họ tên, vd. nguyen van…" autocomplete="off"
           [value]="query()" (input)="query.set($any($event.target).value)" />
       </label>
       @if (query() && rows().length) { <span class="muted count">{{ rows().length }} kết quả</span> }
@@ -69,7 +69,7 @@
               <th scope="row" class="who">
                 <button type="button" class="name" (click)="onMenu(u, 'edit')" [attr.aria-label]="'Sửa tài khoản ' + u.fullName">{{ u.fullName }}</button>
                 @if (isSelf(u)) { <span class="you">Bạn</span> }
-                <span class="uname">{{ u.userName }}</span>
+                <span class="uname" translate="no">{{ u.userName }}</span>
               </th>
               <td data-label="Phòng ban">{{ u.department?.name ?? '—' }}</td>
               <td data-label="Vai trò" class="wrap">

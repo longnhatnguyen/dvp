@@ -15,7 +15,7 @@ let nextId = 0;
     <div class="pw">
       <label class="pw__label" [for]="id">Mật khẩu tạm của {{ userName() }}</label>
       <div class="pw__row">
-        <input #box [id]="id" class="pw__value" readonly [value]="password()" autocomplete="off" spellcheck="false"
+        <input #box [id]="id" class="pw__value" translate="no" readonly [value]="password()" autocomplete="off" spellcheck="false"
           (focus)="box.select()" />
         <button #copyBtn type="button" class="btn" (click)="copy()">
           <app-icon [name]="copied() ? 'check' : 'adminCopy'" [size]="16" />{{ copied() ? 'Đã sao chép' : 'Sao chép' }}
