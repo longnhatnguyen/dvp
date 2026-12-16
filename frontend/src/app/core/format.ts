@@ -29,10 +29,16 @@ function formatMoneyScaled(v: number): string {
   return formatNumber(v, Math.abs(v) < 9.995 ? 2 : 1);
 }
 
+/**
+ * Từ mốc này trở lên ghi "tỷ" (contract mục 11, CR7 bổ sung sau soát của VAN_DIJK): 999,95 triệu làm tròn 1 chữ số
+ * thập phân sẽ ra "1.000,0 triệu", nên chuyển sang "1,00 tỷ".
+ */
+const BILLION_FROM = 999_950_000;
+
 /** Số tiền theo contract mục 11, chưa ghép đơn vị của KPI: { "26,5", "tỷ" }, { "229.677", "" }. */
 function moneyParts(value: number): { value: string; scale: 'tỷ' | 'triệu' | '' } {
   const abs = Math.abs(value);
-  if (abs >= 1e9) return { value: formatMoneyScaled(value / 1e9), scale: 'tỷ' };
+  if (abs >= BILLION_FROM) return { value: formatMoneyScaled(value / 1e9), scale: 'tỷ' };
   if (abs >= 1e6) return { value: formatMoneyScaled(value / 1e6), scale: 'triệu' };
   return { value: formatNumber(value, 0), scale: '' };
 }

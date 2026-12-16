@@ -27,6 +27,13 @@ test('contract mục 11: ngưỡng đổi đơn vị', () => {
   assert.deepEqual(formatParts(1_000_000_000, 'currency', 0, 'VND'), { value: '1,00', unit: 'tỷ đ' });
 });
 
+test('contract mục 11: từ 999.950.000 trở lên ghi "tỷ"', () => {
+  assert.equal(formatValue(999_949_999, 'currency', 1, 'VND'), '999,9 triệu đ');
+  assert.equal(formatValue(999_950_000, 'currency', 1, 'VND'), '1,00 tỷ đ');
+  assert.equal(formatValue(999_990_000, 'currency', 1, 'VND'), '1,00 tỷ đ');
+  assert.equal(formatValue(-999_960_000, 'currency', 1, 'VND'), '−1,00 tỷ đ');
+});
+
 test('số đếm và số % không theo mục 11, dùng decimals của KPI', () => {
   assert.equal(formatValue(67_628, 'number', 0, 'TEU'), '67.628 TEU');
   assert.equal(formatValue(37.5772, 'percent', 1, '%'), '37,6%');
