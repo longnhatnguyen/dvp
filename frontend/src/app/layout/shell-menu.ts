@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth';
+import { ThemeService } from '../core/theme';
 import { AdminArea, Message, requestError, toProblem } from '../core/auth-rules';
 import { Icon, IconName } from '../shared/icon';
 
@@ -27,9 +28,8 @@ export interface MenuLink {
   template: `
     <button #trigger type="button" class="trigger" aria-controls="user-menu" [attr.aria-expanded]="open()" (click)="toggle()">
       <span class="avatar" aria-hidden="true">{{ initials() }}</span>
-      <span class="trigger__name">{{ me()?.fullName }}</span>
       <app-icon name="chevron" [size]="14" class="trigger__chev" />
-      <span class="sr-only">: menu tài khoản</span>
+      <span class="sr-only">Tài khoản {{ me()?.fullName }}</span>
     </button>
     @if (open()) {
       <div class="panel" id="user-menu">
@@ -41,6 +41,10 @@ export interface MenuLink {
         <a class="item" routerLink="/doi-mat-khau" [queryParams]="{ returnUrl: router.url }" (click)="close()">
           <app-icon name="key" [size]="18" />Đổi mật khẩu
         </a>
+        <button type="button" class="item" (click)="theme.toggle()">
+          <app-icon [name]="theme.mode() === 'dark' ? 'sun' : 'moon'" [size]="18" />
+          {{ theme.mode() === 'dark' ? 'Giao diện sáng' : 'Giao diện tối' }}
+        </button>
         @for (l of adminLinks(); track l.area) {
           <a class="item item--mobile" [routerLink]="'/' + l.path" (click)="close()"><app-icon [name]="l.icon" [size]="18" />{{ l.navLabel }}</a>
         }
@@ -56,7 +60,7 @@ export interface MenuLink {
   styles: `
     :host { position: relative; display: block; }
     .trigger {
-      display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 2px 8px 2px 2px;
+      display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 2px 6px 2px 2px;
       border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--text-1); cursor: pointer;
       &:hover, &[aria-expanded='true'] { background: var(--surface-2); border-color: var(--border); }
     }
@@ -64,7 +68,6 @@ export interface MenuLink {
       display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
       background: var(--brand); color: #fff; font-size: 13px; font-weight: 650; letter-spacing: 0.02em;
     }
-    .trigger__name { max-width: 180px; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .trigger__chev { transform: rotate(90deg); color: var(--text-3); }
     .panel {
       position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: min(300px, calc(100vw - 24px));
@@ -81,7 +84,7 @@ export interface MenuLink {
     }
     .item--mobile { display: none; }
     .error { margin: 6px 10px; font-size: 13px; color: var(--critical-text); }
-    @media (max-width: 1100px) { .trigger__name { display: none; } .trigger { padding-right: 2px; } .trigger__chev { display: none; } }
+    @media (pointer: coarse) { .trigger { min-height: 44px; } .avatar { width: 40px; height: 40px; } }
     @media (max-width: 900px) { .item--mobile { display: flex; } }
   `,
 })
@@ -91,6 +94,7 @@ export class ShellMenu {
 
   private readonly auth = inject(AuthService);
   protected readonly router = inject(Router);
+  protected readonly theme = inject(ThemeService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
 

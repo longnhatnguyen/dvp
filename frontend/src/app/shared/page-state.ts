@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, Signal, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Signal, computed, inject, input } from '@angular/core';
 import { errorKind, toProblem } from '../core/auth-rules';
+import { DashboardState } from '../core/dashboard-state';
+import { formatDate } from '../core/format';
 import { Icon } from './icon';
 
 /** Phần tối thiểu của 1 resource mà khung trang cần. */
@@ -27,6 +29,16 @@ export interface LoadState {
       <h1>{{ title() }}</h1>
       @if (hasData() && periodLabel()) { <span class="page-head__period">{{ periodLabel() }}</span> }
       @if (refreshing()) { <span class="page-head__busy" role="status">Đang cập nhật…</span> }
+      @if (meta(); as m) {
+        <span class="page-head__meta">
+          @if (m.simulated) {
+            <span class="chip-sim" title="Số liệu sinh tự động để minh hoạ giao diện, không phải số liệu thật của cảng">
+              <app-icon name="info" [size]="14" />Dữ liệu mô phỏng
+            </span>
+          }
+          <span>Số liệu đến {{ asOf(m.dataEnd) }}</span>
+        </span>
+      }
     </div>
 
     @if (blocked(); as b) {
@@ -89,6 +101,10 @@ export class PageState {
   readonly periodLabel = input<string | null>(null);
 
   protected readonly placeholders = [1, 2, 3, 4, 5, 6];
+  private readonly state = inject(DashboardState);
+  /** "Số liệu đến" và "Dữ liệu mô phỏng" ở hàng tiêu đề trang, để topbar gọn một hàng (góp ý CR7, mẫu bố cục ở báo cáo UX mục 3). */
+  protected readonly meta = computed(() => (this.state.meta.hasValue() ? this.state.meta.value() : undefined));
+  protected readonly asOf = formatDate;
   protected readonly refreshing = computed(() => this.hasData() && this.resource().isLoading());
   protected readonly error = computed(() => this.resource().error());
   private readonly problem = computed(() => (this.error() ? toProblem(this.error()) : null));

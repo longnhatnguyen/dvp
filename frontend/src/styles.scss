@@ -65,7 +65,12 @@
 // ===== Base =====
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  // P1-13: khung đặt chiều cao thanh dính trên cùng và thanh đáy vào hai biến này.
+  scroll-padding-top: calc(var(--sticky-top, 0px) + 8px);
+  scroll-padding-bottom: calc(var(--sticky-bottom, 0px) + 8px);
+}
 
 body {
   margin: 0;
@@ -316,6 +321,33 @@ h1, h2, h3 { line-height: 1.25; }
 
 // Hết phiên hoặc thiếu quyền khi tải số liệu: không phải lỗi hệ thống, không dùng màu đỏ.
 .error-box--blocked { color: var(--text-2); }
+
+// Hàng tiêu đề màn số liệu: "Dữ liệu mô phỏng" và "Số liệu đến" nằm bên phải (page-state.ts)
+.page-head__meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+  @media (max-width: 600px) { margin-left: 0; width: 100%; font-size: 14px; }
+}
+.chip-sim {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-weight: 600;
+}
+// Vùng chạm ≥ 44px trên màn cảm ứng cho nút của khung (P1-6).
+@media (pointer: coarse) {
+  .notice__close, .input-wrap__toggle { min-width: 44px; min-height: 44px; }
+}
 
 // Ô nhập
 .field { display: grid; gap: 6px; margin-bottom: 18px; }
