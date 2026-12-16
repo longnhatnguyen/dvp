@@ -36,7 +36,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 | 404 | `not_found` | |
 | 409 | `username_taken`, `role_name_taken`, `role_in_use`, `system_role`, `last_admin`, `self_action`, `concurrency_conflict` | Xem mục 6 |
 | 415 | `unsupported_media_type` | Body không phải `application/json` |
-| 429 | `rate_limited` | Một IP gửi quá nhiều lần đăng nhập trong 1 phút. Có `retryAfterSeconds` và header `Retry-After`. |
+| 429 | `rate_limited` | Một IP gửi quá nhiều lần đăng nhập trong 1 phút, hoặc một người dùng gọi `/api/dashboard/*` và `/api/meta` quá `RateLimit:ApiPerMinute` (mặc định 300) trong 1 phút. Có `retryAfterSeconds` và header `Retry-After`. |
 
 **`retryAfterSeconds`** (từ v1.1): extension của ProblemDetails, số nguyên ≥ 1, số giây còn phải chờ, làm tròn lên.
 - `locked_out`: tính bằng `LockoutEnd` trừ thời điểm hiện tại.
@@ -50,7 +50,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
   - Hết hạn trượt 60 phút. Không có "ghi nhớ đăng nhập".
 - **Làm mới quyền**
   - Claims được làm mới ít nhất mỗi phút (security stamp), nên đổi quyền có hiệu lực trong ≤ 1 phút.
-  - Khoá tài khoản hoặc đặt lại mật khẩu sẽ huỷ phiên của người đó trong ≤ 1 phút.
+  - Khoá tài khoản có hiệu lực ngay ở request kế tiếp: mọi request đã đăng nhập đều kiểm trạng thái khoá. Đặt lại mật khẩu huỷ phiên của người đó trong ≤ 1 phút.
   - Tài khoản đã bị khoá không bao giờ nhận được cookie mới: change-password trả 401 `disabled` và xoá cookie (VAN_DIJK C1: trước đây người bị khoá tự đổi mật khẩu trong 60 giây đầu là giữ được phiên).
   - Đăng xuất thu hồi phiên ở server: mọi phiên của người đó hết hiệu lực trong ≤ 1 phút, kể cả cookie đã bị sao lại.
 - **XSRF**
@@ -212,10 +212,12 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 | `role_in_use` | Xoá vai trò vẫn còn người dùng |
 | `system_role` | Xoá vai trò hệ thống, hoặc bỏ `admin:users` hay `admin:roles` khỏi nó |
 | `last_admin` | Thao tác làm hệ thống không còn tài khoản đang hoạt động nào giữ vai trò hệ thống, như khoá tài khoản hoặc gỡ vai trò |
-| `self_action` | Admin tự khoá mình, hoặc tự đặt lại mật khẩu của mình. Đổi mật khẩu của mình thì dùng change-password. |
+| `self_action` | Admin tự khoá mình, tự mở khoá mình, hoặc tự đặt lại mật khẩu của mình. Đổi mật khẩu của mình thì dùng change-password. |
 | `concurrency_conflict` | `concurrencyStamp` gửi lên khác bản đang lưu, tức tài khoản hoặc vai trò đã bị người khác sửa sau khi form được mở; hoặc hai lần lưu chồng nhau. PUT thiếu `concurrencyStamp` trả 400 `validation`. Lý do: không có trường này, admin A lưu form cũ sẽ âm thầm cấp lại quyền mà admin B vừa gỡ. FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
 
 Đổi vai trò hoặc phòng ban **không** huỷ phiên của người dùng; quyền mới có hiệu lực trong ≤ 1 phút.
+
+**Gán vai trò quản trị:** gán hoặc gỡ một vai trò có chứa bất kỳ quyền `admin:*` nào thì người thao tác phải đang giữ vai trò hệ thống; không thì 403 `forbidden`. Lý do: tài khoản chỉ có `admin:users` không được tự nâng mình lên quản trị hệ thống. FE ẩn các vai trò đó khỏi form khi người đang đăng nhập không giữ vai trò hệ thống.
 
 ## 7. Nhật ký
 `GET /api/admin/audit?from=2026-12-01&to=2026-12-16&user=kythuat&action=login&page=1&pageSize=50`
@@ -231,7 +233,9 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 
 **Kết quả:** `AuditDto = { "at", "userName", "action", "detail", "ip" }`.
 - `detail` viết bằng tiếng Việt và không bao giờ chứa mật khẩu.
-- Đăng nhập sai với userName không tồn tại vẫn được ghi, với `userName` là chuỗi người dùng đã gõ.
+- Đăng nhập sai với userName không tồn tại vẫn được ghi, với `userName` là chuỗi người dùng đã gõ, sau khi bỏ ký tự điều khiển và ký tự định dạng Unicode, cắt còn 64 ký tự.
+- `view.workforce` và `view.finance`: cùng người, cùng kỳ, cùng phạm vi thì chỉ ghi 1 dòng mỗi 10 phút.
+- `from`–`to` không hợp lệ hoặc dài hơn 366 ngày: 400 `validation`.
 
 | action | Nhãn tiếng Việt (cho FE) |
 |---|---|
@@ -240,6 +244,7 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 | login.locked | Tạm khoá do nhập sai |
 | logout | Đăng xuất |
 | password.change | Đổi mật khẩu |
+| password.change_failed | Đổi mật khẩu thất bại |
 | user.create | Tạo tài khoản |
 | user.update | Sửa tài khoản |
 | user.reset_password | Đặt lại mật khẩu |
