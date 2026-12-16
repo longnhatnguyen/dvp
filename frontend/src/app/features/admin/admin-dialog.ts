@@ -41,7 +41,7 @@ let nextId = 0;
     dialog::backdrop { background: rgba(10, 12, 25, 0.5); }
     .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 14px 20px; border-bottom: 1px solid var(--border); }
     h2 { margin: 0; font-size: 17px; font-weight: 650; }
-    .body { padding: 20px; overflow: auto; }
+    .body { padding: 20px; overflow: auto; overscroll-behavior: contain; }
     .foot { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
     .foot:empty { display: none; }
     @media (pointer: coarse) { .icon-btn { width: 44px; height: 44px; } }

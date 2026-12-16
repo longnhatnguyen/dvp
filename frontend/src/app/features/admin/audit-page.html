@@ -16,23 +16,23 @@
   </div>
   <div class="field">
     <label for="af-from">Từ ngày</label>
-    <input id="af-from" class="input" type="date" [value]="filters().from" [max]="filters().to"
+    <input id="af-from" name="from" class="input" type="date" [value]="filters().from" [max]="filters().to"
       (change)="setDate('from', $any($event.target).value)" [attr.aria-invalid]="!!rangeError()" aria-describedby="af-range-err" />
   </div>
   <div class="field">
     <label for="af-to">Đến ngày</label>
-    <input id="af-to" class="input" type="date" [value]="filters().to" [min]="filters().from"
+    <input id="af-to" name="to" class="input" type="date" [value]="filters().to" [min]="filters().from"
       (change)="setDate('to', $any($event.target).value)" [attr.aria-invalid]="!!rangeError()" aria-describedby="af-range-err" />
   </div>
   <div class="field">
     <label for="af-user">Người dùng</label>
     <input id="af-user" class="input" type="search" autocomplete="off" autocapitalize="none" spellcheck="false"
-      placeholder="Tên đăng nhập" [value]="filters().user" (input)="onUserInput($any($event.target).value)"
+      name="user" placeholder="vd. tp.kythuat…" [value]="filters().user" (input)="onUserInput($any($event.target).value)"
       (keydown.enter)="endTyping($any($event.target).value)" (blur)="endTyping($any($event.target).value)" />
   </div>
   <div class="field">
     <label for="af-action">Hành động</label>
-    <select id="af-action" class="input" (change)="setAction($any($event.target).value)">
+    <select id="af-action" name="action" class="input" (change)="setAction($any($event.target).value)">
       <option value="" [selected]="!filters().action">Mọi hành động</option>
       @for (g of groups; track g.label) {
         <optgroup [label]="g.label">
@@ -101,7 +101,7 @@
           @for (r of g.rows; track $index) {
             <tr>
               <td class="t">{{ r.time }}</td>
-              <td class="user">{{ r.userName }}</td>
+              <td class="user" translate="no">{{ r.userName }}</td>
               <td>
                 <span class="act" [class]="'act act--' + (r.sec?.tone ?? 'none')">
                   @if (r.sec; as s) { <app-icon [name]="s.icon" [size]="14" /> }
@@ -109,7 +109,7 @@
                 </span>
               </td>
               <td class="detail">{{ r.detail }}</td>
-              <td class="ip">{{ r.ip ?? '—' }}</td>
+              <td class="ip" translate="no">{{ r.ip ?? '—' }}</td>
             </tr>
           }
         </tbody>

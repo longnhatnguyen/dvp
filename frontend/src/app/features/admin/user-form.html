@@ -15,13 +15,13 @@
           @if (user(); as u) {
             <div class="field">
               <span class="field__label">Tên đăng nhập</span>
-              <p class="readonly">{{ u.userName }}</p>
+              <p class="readonly" translate="no">{{ u.userName }}</p>
               <p class="field__hint">Không đổi được sau khi tạo.</p>
             </div>
           } @else {
             <div class="field">
               <label for="uf-userName">Tên đăng nhập</label>
-              <input id="uf-userName" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32"
+              <input id="uf-userName" name="userName" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32"
                 [value]="userName()" (input)="setUserName($any($event.target).value)" autofocus
                 [attr.aria-invalid]="!!shownErrors().userName" aria-describedby="uf-userName-hint uf-userName-err" />
               <p class="field__hint" id="uf-userName-hint">3–32 ký tự: chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang. Không đổi được sau khi tạo.</p>
@@ -33,7 +33,7 @@
 
           <div class="field">
             <label for="uf-fullName">Họ và tên</label>
-            <input id="uf-fullName" class="input" autocomplete="off" maxlength="100" [value]="fullName()"
+            <input id="uf-fullName" name="fullName" class="input" autocomplete="off" maxlength="100" [value]="fullName()"
               (input)="setFullName($any($event.target).value)" [attr.autofocus]="user() ? '' : null"
               [attr.aria-invalid]="!!shownErrors().fullName" aria-describedby="uf-fullName-err" />
             @if (shownErrors().fullName; as e) {
@@ -43,7 +43,7 @@
 
           <div class="field">
             <label for="uf-departmentCode">Phòng ban</label>
-            <select id="uf-departmentCode" class="input" (change)="setDepartment($any($event.target).value)"
+            <select id="uf-departmentCode" name="departmentCode" class="input" (change)="setDepartment($any($event.target).value)"
               [attr.aria-invalid]="!!shownErrors().departmentCode" aria-describedby="uf-departmentCode-err">
               <option value="" [selected]="!departmentCode()">Không thuộc phòng nào</option>
               @for (d of departments(); track d.code) {
@@ -60,7 +60,7 @@
           <legend class="field__label">Vai trò</legend>
           @for (r of roleOptions(); track r.id; let first = $first) {
             <label class="role">
-              <input type="checkbox" [id]="first ? 'uf-roleIds' : null" [checked]="roleIds().includes(r.id)"
+              <input type="checkbox" name="roleIds" [value]="r.id" [id]="first ? 'uf-roleIds' : null" [checked]="roleIds().includes(r.id)"
                 (change)="toggleRole(r.id, $any($event.target).checked)" />
               <span class="role__text">
                 <span class="role__name">
