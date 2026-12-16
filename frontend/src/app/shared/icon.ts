@@ -45,6 +45,9 @@ const ICONS = {
     { p: 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16' }, { p: 'M8 16H3v5' },
   ],
   anchor: [{ p: 'M12 22V8' }, { p: 'M5 12H2a10 10 0 0 0 20 0h-3' }, { c: [12, 5, 3] }],
+  // --- phase 3a --- NEYMAR-A thêm icon ngay dưới dòng này
+
+  // --- phase 3b --- NEYMAR-B thêm icon ngay dưới dòng này
 } satisfies Record<string, Shape[]>;
 
 export type IconName = keyof typeof ICONS;

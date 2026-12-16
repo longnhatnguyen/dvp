@@ -80,8 +80,26 @@ export interface Report {
 export interface Alert {
   severity: 'warning' | 'critical';
   title: string;
+  /** Câu đã định dạng sẵn ở API; chỉ dùng làm dự phòng khi thiếu các trường số bên dưới. */
   detail: string;
   tab: TabId;
+  // Contract mục 8, bổ sung 16/12. Tuỳ chọn để FE vẫn chạy với API chưa có các trường này.
+  /** Có ở cảnh báo sinh từ KPI. */
+  kpiCode?: string | null;
+  /** Có ở cảnh báo sinh từ một báo cáo (khu bãi, cẩu): id của thẻ báo cáo. */
+  reportId?: string | null;
+  value?: number | null;
+  reference?: number | null;
+  referenceKind?: 'plan' | 'threshold' | null;
+  unit?: string | null;
+  format?: ValueFormat | null;
+  decimals?: number | null;
+}
+
+/** Contract mục 8: khác null khi số liệu chỉ tính trên phòng của người xem. */
+export interface DashboardScope {
+  departmentCode: string;
+  departmentName: string;
 }
 
 export interface Dashboard {
@@ -94,6 +112,7 @@ export interface Dashboard {
   kpis: KpiValue[];
   reports: Report[];
   alerts: Alert[];
+  scope?: DashboardScope | null;
 }
 
 export interface Meta {
