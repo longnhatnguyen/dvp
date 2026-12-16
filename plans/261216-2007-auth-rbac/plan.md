@@ -1,5 +1,7 @@
 # Plan: Đăng nhập, tài khoản, phân quyền (dashboard BGĐ Cảng Đình Vũ)
 
+> **Tạm dừng tối 16/12/2026.** Trạng thái và việc tiếp theo: [HANDOFF.md](HANDOFF.md).
+
 - **Đầu vào:** [brainstorm-261216-auth-rbac.md](../reports/brainstorm-261216-auth-rbac.md).
 - **Contract:** [contract.md](contract.md), v1.1 từ 16/12 (bổ sung sau báo cáo UX). CR7 là chủ.
 - **UX:** [báo cáo nghiên cứu](../reports/ux-research-261216-executive-dashboard.md). User yêu cầu thêm ngày 16/12: "tinh hoa, dễ sử dụng, trực quan; không màu mè, thông minh".
@@ -25,11 +27,11 @@ Phase 2, 3a và 3b chạy song song trong worktree riêng. 3a và 3b sửa hai b
 | # | Phase | Trạng thái |
 |---|---|---|
 | 1 | [Sửa lỗi review commit 006d92b](phase-01-review-fixes.md) | done (`3fb93c9`, VAN_DIJK không còn Critical) |
-| 2 | [Backend: Identity, đăng nhập, chặn quyền, lọc phòng, nhật ký, test](phase-02-backend.md) | in progress |
-| 3a | [Frontend: đăng nhập, khung, guard, quản trị](phase-03-frontend.md) | in progress |
-| 3b | [Frontend: tinh chỉnh UX các màn số liệu](phase-03b-ux-refine.md) | in progress |
-| 3c | Frontend: 3 trang quản trị, gồm P0-9, P1-8, P1-9, P1-10 của [phase 3a](phase-03-frontend.md). CR7 nối route khi gộp. | in progress |
-| 4 | [Tích hợp, e2e, review, tài liệu, push](phase-04-verify.md) | pending |
+| 2 | [Backend: Identity, đăng nhập, chặn quyền, lọc phòng, nhật ký, test](phase-02-backend.md) | code xong (`3dd65ec`), 112 test xanh; chờ soát lại vòng cuối |
+| 3a | [Frontend: đăng nhập, khung, guard, quản trị](phase-03-frontend.md) | code xong (`ca426e9`); chờ soát lại |
+| 3b | [Frontend: tinh chỉnh UX các màn số liệu](phase-03b-ux-refine.md) | code xong (`4dcb2de`); chờ soát lại |
+| 3c | Frontend: 3 trang quản trị, gồm P0-9, P1-8, P1-9, P1-10 của [phase 3a](phase-03-frontend.md). CR7 nối route khi gộp. | code xong (`7dd4177`); chưa soát |
+| 4 | [Tích hợp, e2e, review, tài liệu, push](phase-04-verify.md) | in progress: đã gộp ở nhánh `feature/auth-rbac-ux`; còn review, e2e 6 tài khoản, README |
 
 **Điểm dừng để user xem (16/12).** User muốn xem giao diện trước khi quyết tiếp:
 - Ban đầu 3a và 3b dừng sau nhóm P0 để user xem. Cùng ngày user bỏ điểm dừng: làm liên tục cả P0 lẫn P1, không cần user quyết; chưa push cho tới khi user bảo.
