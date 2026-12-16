@@ -1,5 +1,10 @@
+using System.Collections.Concurrent;
+using System.Security.Claims;
 using DvpDashboard.Api.Contracts;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace DvpDashboard.Api.Auth;
 
@@ -13,6 +18,69 @@ public sealed class AllowDuringPasswordChange
 public sealed class SkipXsrfCheck
 {
     public static readonly SkipXsrfCheck Instance = new();
+}
+
+/// <summary>
+/// Kiểm phiên với DB ở mọi request đã đăng nhập (1 truy vấn theo khoá chính): tài khoản không còn, đã bị khoá,
+/// hoặc security stamp đã đổi (đăng xuất, đặt lại mật khẩu) thì phiên chết ngay ở request này, không chờ tới lần
+/// làm mới claims (≤ 1 phút). Xoá cookie rồi đi tiếp như người chưa đăng nhập: endpoint cần đăng nhập trả 401,
+/// còn login vẫn dùng được (người khác đăng nhập trên cùng trình duyệt).
+/// Đặt sau UseAuthentication, trước UseAuthorization.
+/// </summary>
+public sealed class SessionGuardMiddleware(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext http, AuthDbContext db, SignInManager<AppUser> signIn)
+    {
+        if (http.User.Identity?.IsAuthenticated == true)
+        {
+            var userId = http.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var stamp = http.User.FindFirst(signIn.Options.ClaimsIdentity.SecurityStampClaimType)?.Value;
+            var current = userId is null ? null : await db.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => new { u.IsDisabled, u.SecurityStamp })
+                .FirstOrDefaultAsync(http.RequestAborted);
+            if (current is null || current.IsDisabled || current.SecurityStamp != stamp)
+            {
+                await signIn.SignOutAsync();
+                http.Response.Cookies.Delete(AuthSetup.XsrfCookie, new CookieOptions { Path = "/" });
+                http.User = new ClaimsPrincipal(new ClaimsIdentity());
+                // Bị khoá thì báo rõ "disabled" (trừ login: người khác vẫn đăng nhập được trên trình duyệt này).
+                if (current is { IsDisabled: true } && http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null)
+                {
+                    await ApiProblem.WriteAsync(http, StatusCodes.Status401Unauthorized, "disabled",
+                        "Tài khoản đã bị khoá. Liên hệ quản trị hệ thống.");
+                    return;
+                }
+            }
+        }
+        await next(http);
+    }
+}
+
+/// <summary>
+/// Tuần tự hoá các lần kiểm mật khẩu của cùng 1 tài khoản. Không có khoá này, nhiều lần đăng nhập sai gửi cùng lúc
+/// cùng đọc AccessFailedCount cũ, ghi đè nhau (lỗi concurrency bị Identity nuốt) và bộ đếm khoá tạm tăng ít hơn số lần sai.
+/// Trong 1 tiến trình là đủ: API chạy 1 instance. Số khoá tối đa bằng số tài khoản.
+/// </summary>
+public sealed class AccountLocks
+{
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
+
+    public async Task<IDisposable> AcquireAsync(string userId, CancellationToken ct = default)
+    {
+        var gate = _locks.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        return new Releaser(gate);
+    }
+
+    private sealed class Releaser(SemaphoreSlim gate) : IDisposable
+    {
+        private int _released;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0) gate.Release();
+        }
+    }
 }
 
 /// <summary>

@@ -54,6 +54,11 @@ internal static partial class UserAdmin
         var temporaryPassword = PasswordGenerator.Generate();
         await using (var tx = await db.Database.BeginTransactionAsync())
         {
+            // Đọc lại vai trò trong transaction: vai trò có thể vừa bị xoá hoặc đổi tên sau bước validate.
+            if (await FreshRolesAsync(db, profile.Roles) is not { } roleNames) return RoleGone();
+            if (await AdminProblems.AnyRoleHasAdminPermissionAsync(db, roleNames)
+                && !await AdminProblems.HoldsSystemRoleAsync(db, users.GetUserId(http.User) ?? ""))
+                return AdminProblems.AdminRoleNeedsSystem();
             IdentityResult result;
             try
             {
@@ -66,8 +71,6 @@ internal static partial class UserAdmin
             }
             if (result.Succeeded)
             {
-                // Đọc lại vai trò trong transaction: vai trò có thể vừa bị xoá hoặc đổi tên sau bước validate.
-                if (await FreshRolesAsync(db, profile.Roles) is not { } roleNames) return RoleGone();
                 try
                 {
                     result = await users.AddToRolesAsync(user, roleNames);
@@ -117,13 +120,18 @@ internal static partial class UserAdmin
                 && await AdminProblems.HoldsSystemRoleAsync(db, user.Id)
                 && !await AdminProblems.OtherActiveSystemAdminExistsAsync(db, user.Id))
                 return AdminProblems.LastAdmin();
+            var toRemove = currentRoles.Except(newRoles, StringComparer.Ordinal).ToList();
+            var toAdd = newRoles.Except(currentRoles, StringComparer.Ordinal).ToList();
+            // Gán hoặc gỡ vai trò có quyền admin:* chỉ dành cho người giữ vai trò hệ thống, kể cả với chính mình:
+            // người chỉ có admin:users không được tự nâng mình lên quản lý vai trò hay xem nhật ký.
+            if (await AdminProblems.AnyRoleHasAdminPermissionAsync(db, toRemove.Concat(toAdd))
+                && !await AdminProblems.HoldsSystemRoleAsync(db, users.GetUserId(http.User) ?? ""))
+                return AdminProblems.AdminRoleNeedsSystem();
 
             user.FullName = profile.FullName;
             user.DepartmentCode = profile.DepartmentCode;
             // Mỗi lần lưu Identity sinh ConcurrencyStamp mới và so với bản đã đọc: 2 lần lưu chồng nhau thì người sau nhận 409.
             var result = await users.UpdateAsync(user);
-            var toRemove = currentRoles.Except(newRoles, StringComparer.Ordinal).ToList();
-            var toAdd = newRoles.Except(currentRoles, StringComparer.Ordinal).ToList();
             try
             {
                 if (result.Succeeded && toRemove.Count > 0) result = await users.RemoveFromRolesAsync(user, toRemove);
@@ -194,6 +202,9 @@ internal static partial class UserAdmin
     /// <summary>Mở khoá, gỡ luôn khoá tạm do nhập sai mật khẩu.</summary>
     private static async Task<IResult> Enable(string id, HttpContext http, UserManager<AppUser> users, AuditLog audit)
     {
+        // Phiên của người đã bị khoá không tới được đây (SessionGuardMiddleware), nhưng vẫn chặn: tự mở khoá mình là tự thao tác.
+        if (id == users.GetUserId(http.User))
+            return ApiProblem.Conflict("self_action", "Không thể tự mở khoá tài khoản của mình.");
         var user = await users.FindByIdAsync(id);
         if (user is null) return UserNotFound();
 

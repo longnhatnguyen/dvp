@@ -40,8 +40,11 @@ app.Use((context, next) =>
     context.Response.Headers.CacheControl = "no-store";
     return next(context);
 });
-app.UseRateLimiter();
+// Xác thực trước giới hạn tần suất: hạn mức dashboard tính theo người dùng nên cần http.User.
 app.UseAuthentication();
+app.UseRateLimiter();
+// Kiểm phiên với DB: tài khoản bị khoá hoặc đã đăng xuất mất phiên ngay ở request kế tiếp.
+app.UseMiddleware<SessionGuardMiddleware>();
 app.UseAuthorization();
 // Hai middleware dưới đặt sau UseAuthorization: phiên hết hạn phải trả 401, không phải 403 hay 400.
 app.UseMiddleware<MustChangePasswordMiddleware>();
@@ -51,7 +54,7 @@ var api = app.MapGroup("/api");
 api.MapAuthEndpoints();
 api.MapAdminEndpoints();
 
-api.MapGet("/meta", (DashboardService service) => service.GetMeta());
+api.MapGet("/meta", (DashboardService service) => service.GetMeta()).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
 
 // Thứ tự kiểm tra theo contract mục 8: 401 → 403 must_change_password → 404 → 403 forbidden_tab → 400.
 // year/index nhận dạng chuỗi rồi tự parse, để "year=abc" trả 400 sau bước kiểm quyền chứ không chặn trước nó.
@@ -86,11 +89,12 @@ api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? ye
     {
         var range = tab == "finance" ? "toàn cảng"
             : scope.Workforce == WorkforceScope.Own ? $"phòng {scope.DepartmentCode}" : "tất cả phòng ban";
-        await audit.WriteAsync(http, $"view.{tab}", AuditLog.Actor(http),
+        // Cùng người, cùng kỳ, cùng phạm vi chỉ ghi 1 dòng mỗi 10 phút: tải lại trang không làm ngập nhật ký.
+        await audit.WriteViewAsync(http, $"view.{tab}", AuditLog.Actor(http),
             $"{period.Label}, {(compare == "yoy" ? "so cùng kỳ" : "so kế hoạch")}, phạm vi {range}.");
     }
     return Results.Ok(dashboard);
-});
+}).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
 
 // Sinh dữ liệu mock ngay khi khởi động, không để request đầu tiên phải chờ.
 app.Services.GetRequiredService<IPortDataSource>();

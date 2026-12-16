@@ -44,7 +44,7 @@ public static class AuthEndpoints
         code is null ? null : new DepartmentDto(code, data.Departments.FirstOrDefault(d => d.Code == code)?.Name ?? code);
 
     private static async Task<IResult> Login(HttpContext http, UserManager<AppUser> users,
-        SignInManager<AppUser> signIn, AuditLog audit, IPortDataSource data)
+        SignInManager<AppUser> signIn, AuditLog audit, IPortDataSource data, AccountLocks locks, AuthDbContext db)
     {
         // Chỉ nhận JSON: form của trang khác không gửi được vào đây (login không kiểm XSRF).
         var (body, bodyError) = await ReadJsonAsync<LoginRequest>(http);
@@ -67,6 +67,9 @@ public static class AuthEndpoints
             return InvalidCredentials();
         }
 
+        // Mỗi lần sai phải được đếm: tuần tự hoá theo tài khoản và đọc lại bộ đếm mới nhất trước khi kiểm.
+        using var accountLock = await locks.AcquireAsync(user.Id, http.RequestAborted);
+        await db.Entry(user).ReloadAsync(http.RequestAborted);
         var wasLockedOut = await users.IsLockedOutAsync(user);
         var result = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (result.IsLockedOut)
@@ -124,7 +127,7 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> ChangePassword(HttpContext http, UserManager<AppUser> users,
-        SignInManager<AppUser> signIn, AuditLog audit)
+        SignInManager<AppUser> signIn, AuditLog audit, AccountLocks locks, AuthDbContext db)
     {
         var (body, bodyError) = await ReadJsonAsync<ChangePasswordRequest>(http);
         if (bodyError is not null) return bodyError;
@@ -148,6 +151,8 @@ public static class AuthEndpoints
             http.Response.Cookies.Delete(AuthSetup.XsrfCookie, new CookieOptions { Path = "/" });
             return ApiProblem.Of(StatusCodes.Status401Unauthorized, "disabled", "Tài khoản đã bị khoá. Liên hệ quản trị hệ thống.");
         }
+        using var accountLock = await locks.AcquireAsync(user.Id, http.RequestAborted);
+        await db.Entry(user).ReloadAsync(http.RequestAborted);
         if (await users.IsLockedOutAsync(user))
             return LockedOut(await users.GetLockoutEndDateAsync(user));
 
@@ -156,6 +161,7 @@ public static class AuthEndpoints
         if (!await users.CheckPasswordAsync(user, current))
         {
             await users.AccessFailedAsync(user);
+            await audit.WriteAsync(http, "password.change_failed", user.UserName, "Đổi mật khẩu thất bại: sai mật khẩu hiện tại.");
             if (await users.IsLockedOutAsync(user))
             {
                 await audit.WriteAsync(http, "login.locked", user.UserName, "Nhập sai mật khẩu hiện tại 5 lần khi đổi mật khẩu, tài khoản bị tạm khoá 15 phút.");
@@ -200,6 +206,11 @@ public static class AuthEndpoints
         catch (JsonException)
         {
             return (null, ApiProblem.Validation("body", "Dữ liệu gửi lên không đúng dạng JSON."));
+        }
+        catch (InvalidOperationException)
+        {
+            // Content-Type là JSON nhưng charset lạ (vd "application/json; charset=bogus"): không đọc được, không phải lỗi server.
+            return (null, ApiProblem.Of(StatusCodes.Status415UnsupportedMediaType, "unsupported_media_type", "Chỉ nhận dữ liệu dạng JSON (UTF-8)."));
         }
     }
 
