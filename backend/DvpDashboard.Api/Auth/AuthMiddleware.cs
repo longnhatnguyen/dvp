@@ -29,8 +29,17 @@ public sealed class SkipXsrfCheck
 /// </summary>
 public sealed class SessionGuardMiddleware(RequestDelegate next)
 {
+    /// <summary>Đánh dấu do AppSecurityStampValidator đặt: cookie bị bỏ vì tài khoản đang bị khoá.</summary>
+    public const string DisabledAccountKey = "dvp.disabled-account";
+
     public async Task InvokeAsync(HttpContext http, AuthDbContext db, SignInManager<AppUser> signIn)
     {
+        if (http.Items.ContainsKey(DisabledAccountKey) && http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null)
+        {
+            http.Response.Cookies.Delete(AuthSetup.XsrfCookie, new CookieOptions { Path = "/" });
+            await WriteDisabledAsync(http);
+            return;
+        }
         if (http.User.Identity?.IsAuthenticated == true)
         {
             var userId = http.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -39,22 +48,31 @@ public sealed class SessionGuardMiddleware(RequestDelegate next)
                 .Where(u => u.Id == userId)
                 .Select(u => new { u.IsDisabled, u.SecurityStamp })
                 .FirstOrDefaultAsync(http.RequestAborted);
-            if (current is null || current.IsDisabled || current.SecurityStamp != stamp)
+            if (current is null || current.IsDisabled)
             {
+                // Tài khoản bị khoá hoặc không còn: xoá hẳn cookie.
                 await signIn.SignOutAsync();
                 http.Response.Cookies.Delete(AuthSetup.XsrfCookie, new CookieOptions { Path = "/" });
                 http.User = new ClaimsPrincipal(new ClaimsIdentity());
                 // Bị khoá thì báo rõ "disabled" (trừ login: người khác vẫn đăng nhập được trên trình duyệt này).
-                if (current is { IsDisabled: true } && http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null)
+                if (current is not null && http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null)
                 {
-                    await ApiProblem.WriteAsync(http, StatusCodes.Status401Unauthorized, "disabled",
-                        "Tài khoản đã bị khoá. Liên hệ quản trị hệ thống.");
+                    await WriteDisabledAsync(http);
                     return;
                 }
+            }
+            else if (current.SecurityStamp != stamp)
+            {
+                // Stamp cũ (đã đăng xuất, đặt lại hoặc đổi mật khẩu): coi như chưa đăng nhập nhưng KHÔNG gửi Set-Cookie xoá.
+                // Một request cũ còn đang bay sau khi người đó vừa đổi mật khẩu không được xoá mất cookie mới của họ.
+                http.User = new ClaimsPrincipal(new ClaimsIdentity());
             }
         }
         await next(http);
     }
+
+    private static Task WriteDisabledAsync(HttpContext http) =>
+        ApiProblem.WriteAsync(http, StatusCodes.Status401Unauthorized, "disabled", "Tài khoản đã bị khoá. Liên hệ quản trị hệ thống.");
 }
 
 /// <summary>
@@ -128,7 +146,8 @@ public sealed class XsrfMiddleware(RequestDelegate next, IAntiforgery antiforger
 public static class PermissionFilter
 {
     /// <summary>Chặn endpoint quản trị khi người gọi không có ít nhất 1 trong các quyền: 403 forbidden.</summary>
-    public static RouteHandlerBuilder RequirePermission(this RouteHandlerBuilder builder, params string[] anyOf) =>
+    public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, params string[] anyOf)
+        where TBuilder : IEndpointConventionBuilder =>
         builder.AddEndpointFilter(async (ctx, next) =>
             anyOf.Any(p => ctx.HttpContext.User.HasClaim(AppClaims.Permission, p))
                 ? await next(ctx)

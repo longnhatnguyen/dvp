@@ -78,6 +78,37 @@ public sealed class AppSignInManager(
             : base.SignInWithClaimsAsync(user, authenticationProperties, additionalClaims);
 }
 
+/// <summary>
+/// Như SecurityStampValidator của Identity, chỉ khác khi stamp đã cũ: từ chối phiên nhưng KHÔNG gửi Set-Cookie xoá.
+/// Bản gốc gọi SignOut, nên một request cũ còn đang bay ngay sau khi người dùng đổi mật khẩu sẽ xoá mất cookie mới.
+/// Tài khoản bị khoá hoặc không còn thì vẫn xoá cookie.
+/// </summary>
+public sealed class AppSecurityStampValidator(
+    IOptions<SecurityStampValidatorOptions> options, SignInManager<AppUser> signInManager, ILoggerFactory logger)
+    : SecurityStampValidator<AppUser>(options, signInManager, logger)
+{
+    public override async Task ValidateAsync(Microsoft.AspNetCore.Authentication.Cookies.CookieValidatePrincipalContext context)
+    {
+        var issuedUtc = context.Properties.IssuedUtc;
+        if (issuedUtc is not null && TimeProvider.GetUtcNow() - issuedUtc.Value <= Options.ValidationInterval) return;
+
+        var principal = context.Principal;
+        var user = await VerifySecurityStamp(principal);
+        if (user is not null)
+        {
+            await SecurityStampVerified(user, context);
+            return;
+        }
+        context.RejectPrincipal(); // đặt context.Principal = null, nên tra tài khoản theo principal đã giữ lại ở trên
+        var current = principal is null ? null : await SignInManager.UserManager.GetUserAsync(principal);
+        if (current is null || current.IsDisabled)
+            await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(SignInManager.Context, IdentityConstants.ApplicationScheme);
+        // Cookie hợp lệ về chữ ký của tài khoản đang bị khoá luôn nhận "disabled", kể cả khi stamp đã cũ (contract mục 1).
+        if (current is { IsDisabled: true })
+            context.HttpContext.Items[SessionGuardMiddleware.DisabledAccountKey] = true;
+    }
+}
+
 public static class AuthSetup
 {
     public const string LoginRateLimitPolicy = "login";
@@ -116,6 +147,7 @@ public static class AuthSetup
             .AddErrorDescriber<VietnameseIdentityErrorDescriber>()
             .AddPasswordValidator<LetterPasswordValidator>();
 
+        services.AddScoped<ISecurityStampValidator, AppSecurityStampValidator>();
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.ConfigureApplicationCookie(o =>
         {
