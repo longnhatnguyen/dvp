@@ -69,6 +69,23 @@ public sealed class LockoutTests(DvpApiFactory factory) : IClassFixture<DvpApiFa
     }
 
     [Fact]
+    public async Task Concurrent_wrong_passwords_still_lock_account()
+    {
+        // Host riêng: bộ đếm khoá tạm của bgd không dính tới test khác trong lớp.
+        await using var isolated = new DvpApiFactory();
+        using var session = new ApiSession(isolated);
+
+        // 10 lần sai gửi cùng lúc: nếu bộ đếm đọc-rồi-ghi không an toàn, các lần ghi đè nhau và không bao giờ đủ 5.
+        var attempts = await Task.WhenAll(Enumerable.Range(1, 10).Select(i => session.PostLoginAsync(Demo.Bgd, $"sai-song-song-{i}")));
+        Assert.All(attempts, r => Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode));
+        foreach (var r in attempts) r.Dispose();
+
+        using var correct = await session.PostLoginAsync(Demo.Bgd, isolated.DemoPassword);
+        var problem = await Expect.Problem(correct, HttpStatusCode.Unauthorized, "locked_out");
+        Expect.RetryAfterSeconds(problem);
+    }
+
+    [Fact]
     public async Task Reset_password_lifts_temporary_lockout()
     {
         using var session = new ApiSession(factory);
@@ -93,7 +110,7 @@ public sealed class LockoutTests(DvpApiFactory factory) : IClassFixture<DvpApiFa
     public async Task Unknown_user_never_locks_and_looks_like_wrong_password()
     {
         using var session = new ApiSession(factory);
-        using var wrongPassword = await session.PostLoginAsync(Demo.Bgd, "sai-mat-khau-x");
+        using var wrongPassword = await session.PostLoginAsync(Demo.TaiChinh, "sai-mat-khau-x");
         var reference = await Expect.Problem(wrongPassword, HttpStatusCode.Unauthorized, "invalid_credentials");
 
         for (var attempt = 1; attempt <= 6; attempt++)

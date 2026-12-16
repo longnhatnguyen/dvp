@@ -38,6 +38,9 @@ public class DvpApiFactory : WebApplicationFactory<Program>
     /// <summary>TestServer dồn mọi request vào một IP, nên mặc định nâng cao; chỉ test 429 hạ xuống.</summary>
     public int LoginPerMinute { get; init; } = 10_000;
 
+    /// <summary>Hạn mức gọi dashboard và meta theo người dùng (contract mục 1). Nâng cao, trừ test 429 theo người dùng.</summary>
+    public int ApiPerMinute { get; init; } = 10_000;
+
     public string DatabasePath => Path.Combine(RootDirectory, "auth.db");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -53,6 +56,7 @@ public class DvpApiFactory : WebApplicationFactory<Program>
         if (SeedDemoUsers) builder.UseSetting("Seed:DemoUsers", "true");
         builder.UseSetting("Auth:ClaimsRefreshSeconds", ClaimsRefreshSeconds.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("RateLimit:LoginPerMinute", LoginPerMinute.ToString(CultureInfo.InvariantCulture));
+        builder.UseSetting("RateLimit:ApiPerMinute", ApiPerMinute.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
         builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, ClientIpStartupFilter>());
     }
@@ -76,6 +80,13 @@ public sealed class StrictRateLimitFactory : DvpApiFactory
 {
     public const int Limit = 3;
     public StrictRateLimitFactory() => LoginPerMinute = Limit;
+}
+
+/// <summary>Hạn mức dashboard theo người dùng thấp cho test 429 (contract mục 1).</summary>
+public sealed class StrictApiRateLimitFactory : DvpApiFactory
+{
+    public const int Limit = 5;
+    public StrictApiRateLimitFactory() => ApiPerMinute = Limit;
 }
 
 /// <summary>

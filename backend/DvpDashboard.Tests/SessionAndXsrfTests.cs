@@ -172,6 +172,20 @@ public sealed class SessionAndXsrfTests(DvpApiFactory factory) : IClassFixture<D
     }
 
     [Fact]
+    public async Task Login_with_unknown_charset_is_a_client_error_not_500()
+    {
+        using var session = new ApiSession(factory);
+        var content = new StringContent($$"""{"userName":"bgd","password":"{{factory.DemoPassword}}"}""");
+        content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("application/json; charset=bogus");
+
+        using var response = await session.Http.PostAsync("/api/auth/login", content);
+
+        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.UnsupportedMediaType, HttpStatusCode.BadRequest });
+        await Expect.Problem(response, response.StatusCode,
+            response.StatusCode == HttpStatusCode.BadRequest ? "validation" : "unsupported_media_type");
+    }
+
+    [Fact]
     public async Task Change_password_with_non_json_body_returns_415()
     {
         using var session = new ApiSession(factory);

@@ -41,11 +41,54 @@ public sealed class AdminGuardrailTests
 
         using (var disable = await assistantSession.PostAsync($"/api/admin/users/{adminId}/disable"))
             await Expect.Problem(disable, HttpStatusCode.Conflict, "last_admin");
-        using (var demote = await assistant.UpdateUserAsync(Demo.Admin, roleNames: ["Trợ lý tài khoản"]))
+        // Gỡ vai trò hệ thống của chính mình khi là admin cuối cùng. (Trợ lý thì không được gỡ vai trò quản trị: 403, xem test dưới.)
+        using (var demote = await admin.UpdateUserAsync(Demo.Admin, roleNames: ["Ban Giám đốc"]))
             await Expect.Problem(demote, HttpStatusCode.Conflict, "last_admin");
 
         Assert.Equal("active", (string?)(await assistant.UserAsync(Demo.Admin))["status"]);
         Assert.Equal(["users", "roles", "audit"], Json.Strings((await admin.Session.MeAsync())["admin"]));
+    }
+
+    [Fact]
+    public async Task User_admin_without_system_role_cannot_grant_or_remove_admin_roles()
+    {
+        await using var factory = new DvpApiFactory();
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+        await admin.CreateRoleAsync("Trợ lý tài khoản", "admin:users");
+        var (_, temporary, _) = await admin.CreateUserAsync("tro.ly2", null, "Trợ lý tài khoản");
+        await admin.CreateUserAsync("nguoi.thuong", null, "Khai thác");
+        var (assistantSession, _) = await AdminApi.ActivateAsync(factory, "tro.ly2", temporary);
+        using var __ = assistantSession;
+        var assistant = new AdminApi(assistantSession);
+
+        // Tự nâng mình, nâng người khác, tạo tài khoản mới mang vai trò hệ thống, gỡ vai trò quản trị của admin: đều 403.
+        using (var self = await assistant.UpdateUserAsync("tro.ly2", roleNames: ["Trợ lý tài khoản", Demo.SystemRole]))
+            await Expect.Problem(self, HttpStatusCode.Forbidden, "forbidden");
+        using (var other = await assistant.UpdateUserAsync("nguoi.thuong", roleNames: ["Khai thác", Demo.SystemRole]))
+            await Expect.Problem(other, HttpStatusCode.Forbidden, "forbidden");
+        using (var create = await assistantSession.PostAsync("/api/admin/users", new
+               {
+                   userName = "qt.lau", fullName = "Quản trị lậu", departmentCode = (string?)null,
+                   roleIds = new[] { await assistant.RoleIdAsync(Demo.SystemRole) },
+               }))
+            await Expect.Problem(create, HttpStatusCode.Forbidden, "forbidden");
+        using (var demote = await assistant.UpdateUserAsync(Demo.Admin, roleNames: ["Ban Giám đốc"]))
+            await Expect.Problem(demote, HttpStatusCode.Forbidden, "forbidden");
+
+        // Vai trò không có quyền admin:* thì trợ lý gán được.
+        using (var grant = await assistant.UpdateUserAsync("nguoi.thuong", roleNames: ["Khai thác", "Ban Giám đốc"]))
+            await Expect.Status(grant, HttpStatusCode.OK);
+
+        Assert.Equal(["users"], Json.Strings((await assistantSession.MeAsync())["admin"]));
+        Assert.Equal(["Trợ lý tài khoản"], Json.Objects((await admin.UserAsync("tro.ly2"))["roles"]).Select(r => (string)r["name"]!));
+        Assert.DoesNotContain(Demo.SystemRole, Json.Objects((await admin.UserAsync("nguoi.thuong"))["roles"]).Select(r => (string)r["name"]!));
+
+        // Người giữ vai trò hệ thống gán được cả hai loại.
+        using (var bySystem = await admin.UpdateUserAsync("nguoi.thuong", roleNames: ["Khai thác", Demo.SystemRole]))
+            await Expect.Status(bySystem, HttpStatusCode.OK);
+        using (var assistantRole = await admin.UpdateUserAsync(Demo.Bgd, roleNames: ["Ban Giám đốc", "Trợ lý tài khoản"]))
+            await Expect.Status(assistantRole, HttpStatusCode.OK);
     }
 
     [Fact]

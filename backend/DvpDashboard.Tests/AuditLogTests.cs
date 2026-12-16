@@ -74,6 +74,80 @@ public sealed class AuditLogTests(DvpApiFactory factory) : IClassFixture<DvpApiF
     }
 
     [Fact]
+    public async Task Failed_password_change_is_recorded()
+    {
+        using (var session = new ApiSession(factory))
+        {
+            await session.LoginAsync(Demo.KhaiThac, factory.DemoPassword);
+            using var wrong = await session.PostAsync("/api/auth/change-password",
+                new { currentPassword = "sai-mat-khau-doi", newPassword = Secrets.NewPassword() });
+            await Expect.ValidationError(wrong, "currentPassword");
+        }
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+
+        var items = await ItemsAsync(admin.Session, $"user={Demo.KhaiThac}&action=password.change_failed");
+
+        Assert.Contains(items, i => (string?)i["userName"] == Demo.KhaiThac);
+        Assert.All(items, i => Assert.DoesNotContain("sai-mat-khau-doi", (string?)i["detail"] ?? ""));
+    }
+
+    [Fact]
+    public async Task Repeated_views_of_same_period_are_recorded_once()
+    {
+        using (var session = new ApiSession(factory))
+        {
+            await session.LoginAsync(Demo.KyThuat, factory.DemoPassword);
+            for (var i = 0; i < 20; i++)
+                await session.GetObjectAsync($"/api/dashboard/workforce?{Demo.Nov2026}");
+            await session.GetObjectAsync("/api/dashboard/workforce?periodType=month&year=2026&index=10");
+        }
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+
+        var views = await ItemsAsync(admin.Session, $"user={Demo.KyThuat}&action=view.workforce");
+
+        // 20 lần cùng kỳ = 1 dòng; đổi kỳ = thêm 1 dòng.
+        Assert.Equal(2, views.Count);
+        Assert.Single(views, v => ((string?)v["detail"])?.Contains("11/2026") == true);
+        Assert.Single(views, v => ((string?)v["detail"])?.Contains("10/2026") == true);
+    }
+
+    [Fact]
+    public async Task Typed_user_name_is_cleaned_before_logging()
+    {
+        var typed = "gia\r\nmao\u200Bten\u202E" + new string('x', 100);
+        using (var session = new ApiSession(factory))
+        {
+            using var response = await session.PostLoginAsync(typed, "sai-mat-khau");
+            await Expect.Problem(response, HttpStatusCode.Unauthorized, "invalid_credentials");
+        }
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+
+        var items = await ItemsAsync(admin.Session, "user=giamaoten&action=login.failure");
+
+        var entry = Assert.Single(items);
+        var logged = (string)entry["userName"]!;
+        Assert.StartsWith("giamaoten", logged);
+        Assert.InRange(logged.Length, 1, 64);
+        Assert.DoesNotContain(logged, c => c is '\r' or '\n' or '\u200B' or '\u202E' || char.IsControl(c));
+    }
+
+    [Fact]
+    public async Task Absurd_date_range_is_rejected()
+    {
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+
+        foreach (var query in new[] { "from=0001-01-01&to=9999-12-31", "from=2025-01-01&to=2026-12-16", "from=abc&to=2026-12-16" })
+        {
+            using var response = await admin.Session.GetAsync($"/api/admin/audit?{query}");
+            await Expect.Problem(response, HttpStatusCode.BadRequest, "validation");
+        }
+    }
+
+    [Fact]
     public async Task Filters_paging_and_order_follow_contract()
     {
         using (var session = new ApiSession(factory))

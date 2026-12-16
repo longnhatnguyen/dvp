@@ -26,6 +26,17 @@ public static class Expect
         return problem;
     }
 
+    /// <summary>
+    /// Phiên của tài khoản đã bị khoá bị từ chối. Contract mục 2 chỉ nói 401, không nói mã;
+    /// chấp nhận "unauthenticated" (phiên hết hiệu lực) hoặc "disabled".
+    /// </summary>
+    public static async Task SessionRejected(HttpResponseMessage response)
+    {
+        await Status(response, HttpStatusCode.Unauthorized);
+        var code = (string?)(await Json.ReadObjectAsync(response))["code"];
+        Assert.Contains(code, new[] { "unauthenticated", "disabled" });
+    }
+
     /// <summary>400 validation có errors.&lt;field&gt; (contract mục 1).</summary>
     public static async Task<JsonObject> ValidationError(HttpResponseMessage response, string field)
     {

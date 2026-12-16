@@ -39,4 +39,55 @@ public sealed class DisabledSessionTests(DvpApiFactory factory) : IClassFixture<
         using var me = await session.GetAsync("/api/auth/me");
         await Expect.Problem(me, HttpStatusCode.Unauthorized, "unauthenticated");
     }
+
+    [Fact]
+    public async Task Disabling_takes_effect_on_the_very_next_request()
+    {
+        using var session = new ApiSession(factory);
+        await session.LoginAsync(Demo.TaiChinh, factory.DemoPassword);
+        await session.GetObjectAsync($"/api/dashboard/finance?{Demo.Nov2026}");
+
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+        using (var disable = await admin.Session.PostAsync($"/api/admin/users/{await admin.UserIdAsync(Demo.TaiChinh)}/disable"))
+            await Expect.Status(disable, HttpStatusCode.NoContent);
+
+        // Không chờ: contract mục 2, mọi request đã đăng nhập đều kiểm trạng thái khoá.
+        using var next = await session.GetAsync($"/api/dashboard/finance?{Demo.Nov2026}");
+        await Expect.SessionRejected(next);
+    }
+
+    [Fact]
+    public async Task Freshly_disabled_admin_cannot_use_admin_actions()
+    {
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+        var (admin2Id, temporary, _) = await admin.CreateUserAsync("quan.tri2", null, Demo.SystemRole);
+        var (admin2, _) = await AdminApi.ActivateAsync(factory, "quan.tri2", temporary);
+        using var __ = admin2;
+        var bgdId = await admin.UserIdAsync(Demo.Bgd);
+
+        using (var disable = await admin.Session.PostAsync($"/api/admin/users/{admin2Id}/disable"))
+            await Expect.Status(disable, HttpStatusCode.NoContent);
+
+        foreach (var url in new[] { $"/api/admin/users/{admin2Id}/enable", $"/api/admin/users/{bgdId}/disable", $"/api/admin/users/{bgdId}/reset-password" })
+        {
+            using var response = await admin2.PostAsync(url);
+            await Expect.SessionRejected(response);
+        }
+        Assert.Equal("disabled", (string?)(await admin.UserAsync("quan.tri2"))["status"]);
+        Assert.Equal("active", (string?)(await admin.UserAsync(Demo.Bgd))["status"]);
+        Assert.False((bool)(await admin.UserAsync(Demo.Bgd))["mustChangePassword"]!);
+    }
+
+    [Fact]
+    public async Task Admin_enabling_own_active_account_is_self_action()
+    {
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+
+        using var enable = await admin.Session.PostAsync($"/api/admin/users/{await admin.UserIdAsync(Demo.Admin)}/enable");
+
+        await Expect.Problem(enable, HttpStatusCode.Conflict, "self_action");
+    }
 }
