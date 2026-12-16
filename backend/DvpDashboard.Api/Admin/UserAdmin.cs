@@ -64,7 +64,19 @@ internal static partial class UserAdmin
                 // Hai admin tạo cùng tên cùng lúc: chỉ mục unique của tên đăng nhập chặn người đến sau.
                 return UserNameTaken(userName);
             }
-            if (result.Succeeded) result = await users.AddToRolesAsync(user, profile.Roles.Select(r => r.Name!));
+            if (result.Succeeded)
+            {
+                // Đọc lại vai trò trong transaction: vai trò có thể vừa bị xoá hoặc đổi tên sau bước validate.
+                if (await FreshRolesAsync(db, profile.Roles) is not { } roleNames) return RoleGone();
+                try
+                {
+                    result = await users.AddToRolesAsync(user, roleNames);
+                }
+                catch (InvalidOperationException)
+                {
+                    return RoleGone();
+                }
+            }
             if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject);
             await tx.CommitAsync();
         }
@@ -75,7 +87,10 @@ internal static partial class UserAdmin
         return Results.Created((string?)null, new CreateUserResultDto(summary, temporaryPassword));
     }
 
-    /// <summary>Sửa họ tên, phòng, vai trò. Không huỷ phiên: quyền mới có hiệu lực trong ≤ 1 phút (security stamp giữ nguyên).</summary>
+    /// <summary>
+    /// Sửa họ tên, phòng, vai trò. Không huỷ phiên: quyền mới có hiệu lực trong ≤ 1 phút (security stamp giữ nguyên).
+    /// concurrencyStamp bắt buộc: form mở trước khi người khác sửa thì không được lưu đè (409).
+    /// </summary>
     private static async Task<IResult> Update(string id, UpdateUserRequest? body, HttpContext http, UserManager<AppUser> users,
         AuthDbContext db, IPortDataSource data, AuditLog audit)
     {
@@ -83,27 +98,41 @@ internal static partial class UserAdmin
         if (user is null) return UserNotFound();
         var errors = new Dictionary<string, string[]>();
         var profile = await ValidateProfileAsync(body?.FullName, body?.DepartmentCode, body?.RoleIds, db, data, errors);
+        if (string.IsNullOrWhiteSpace(body?.ConcurrencyStamp)) errors["concurrencyStamp"] = ["Thiếu concurrencyStamp. Tải lại tài khoản rồi thử lại."];
         if (errors.Count > 0) return ApiProblem.Validation(errors);
+        if (body!.ConcurrencyStamp != user.ConcurrencyStamp) return Stale();
 
         var before = (user.FullName, user.DepartmentCode);
         IList<string> currentRoles;
-        var newRoles = profile.Roles.Select(r => r.Name!).ToList();
+        List<string> newRoles;
         // Serializable (SQLite: BEGIN IMMEDIATE) để 2 thao tác đồng thời không cùng vượt qua kiểm tra admin cuối cùng.
         await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
         {
+            // Đọc lại vai trò trong transaction: vai trò có thể vừa bị xoá hoặc đổi tên sau bước validate.
+            if (await FreshRolesAsync(db, profile.Roles) is not { } fresh) return RoleGone();
+            newRoles = fresh;
+            var addsSystemRole = await db.Roles.AsNoTracking().AnyAsync(r => newRoles.Contains(r.Name!) && r.IsSystem);
             currentRoles = await users.GetRolesAsync(user);
-            if (!user.IsDisabled && !profile.Roles.Any(r => r.IsSystem)
+            if (!user.IsDisabled && !addsSystemRole
                 && await AdminProblems.HoldsSystemRoleAsync(db, user.Id)
                 && !await AdminProblems.OtherActiveSystemAdminExistsAsync(db, user.Id))
                 return AdminProblems.LastAdmin();
 
             user.FullName = profile.FullName;
             user.DepartmentCode = profile.DepartmentCode;
+            // Mỗi lần lưu Identity sinh ConcurrencyStamp mới và so với bản đã đọc: 2 lần lưu chồng nhau thì người sau nhận 409.
             var result = await users.UpdateAsync(user);
             var toRemove = currentRoles.Except(newRoles, StringComparer.Ordinal).ToList();
             var toAdd = newRoles.Except(currentRoles, StringComparer.Ordinal).ToList();
-            if (result.Succeeded && toRemove.Count > 0) result = await users.RemoveFromRolesAsync(user, toRemove);
-            if (result.Succeeded && toAdd.Count > 0) result = await users.AddToRolesAsync(user, toAdd);
+            try
+            {
+                if (result.Succeeded && toRemove.Count > 0) result = await users.RemoveFromRolesAsync(user, toRemove);
+                if (result.Succeeded && toAdd.Count > 0) result = await users.AddToRolesAsync(user, toAdd);
+            }
+            catch (InvalidOperationException)
+            {
+                return RoleGone(); // Identity ném khi vai trò không còn tồn tại.
+            }
             if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject);
             await tx.CommitAsync();
         }
@@ -226,7 +255,22 @@ internal static partial class UserAdmin
             roles.GetValueOrDefault(u.Id) ?? [],
             u.IsDisabled ? "disabled" : u.LockoutEnd > DateTimeOffset.UtcNow ? "locked" : "active",
             u.MustChangePassword,
-            IsoTime.Utc(u.LastLoginAt));
+            IsoTime.Utc(u.LastLoginAt),
+            u.ConcurrencyStamp ?? "");
+
+    /// <summary>Tên hiện tại của các vai trò đã chọn, đọc lại trong transaction; null nếu có vai trò vừa bị xoá.</summary>
+    private static async Task<List<string>?> FreshRolesAsync(AuthDbContext db, List<AppRole> chosen)
+    {
+        var ids = chosen.Select(r => r.Id).ToList();
+        var names = await db.Roles.AsNoTracking().Where(r => ids.Contains(r.Id)).Select(r => r.Name!).ToListAsync();
+        return names.Count == ids.Count ? names : null;
+    }
+
+    private static IResult RoleGone() =>
+        ApiProblem.Validation("roleIds", "Có vai trò vừa bị xoá hoặc đổi tên. Tải lại danh sách vai trò rồi thử lại.");
+
+    private static IResult Stale() =>
+        ApiProblem.Conflict("concurrency_conflict", "Tài khoản vừa được người khác sửa. Tải lại rồi thử lại.");
 
     private static string RoleList(IEnumerable<string?> names) => "[" + string.Join(", ", names.Order(StringComparer.Ordinal)) + "]";
 

@@ -144,7 +144,7 @@ public static class TabReports
             MonthlyCompare(ctx, "wf_payroll_per_teu", "Chi phí lương trên mỗi TEU", "payroll_per_teu",
                 $"Theo tháng năm {ctx.Period.Year} · VND/TEU — thấp hơn là tốt"),
             structure,
-            Ranked("wf_dept", "Lao động theo phòng/đội", $"{ctx.Period.Label} · người (bình quân)", "người", KpiRegistry.Number, 0,
+            Ranked("wf_dept", "Lao động và quỹ lương theo phòng/đội", $"{ctx.Period.Label} · người (bình quân)", "người", KpiRegistry.Number, 0,
                 avgHeadcount.Select(kv => (kv.Key, kv.Value)).ToList(),
                 tableColumns:
                 [

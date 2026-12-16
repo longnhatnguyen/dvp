@@ -67,7 +67,10 @@ internal static class RoleAdmin
     {
         var role = await roles.FindByIdAsync(id);
         if (role is null) return RoleNotFound();
-        if (Validate(body) is not { } input) return ValidationOf(body);
+        if (Validate(body) is not { } input || string.IsNullOrWhiteSpace(body!.ConcurrencyStamp))
+            return ApiProblem.Validation(Errors(body, requireStamp: true));
+        // Form mở trước khi người khác sửa vai trò này thì không được lưu đè, kẻo cấp lại quyền người kia vừa gỡ.
+        if (body.ConcurrencyStamp != role.ConcurrencyStamp) return Stale();
         if (await roles.FindByNameAsync(input.Name) is { } other && other.Id != role.Id) return NameTaken(input.Name);
         // Vai trò hệ thống phải giữ quyền quản lý tài khoản và vai trò, nếu không có thể không còn ai sửa được quyền.
         if (role.IsSystem && !(input.Permissions.Contains(Permissions.AdminUsers) && input.Permissions.Contains(Permissions.AdminRoles)))
@@ -128,9 +131,11 @@ internal static class RoleAdmin
 
     private static IResult ValidationOf(RoleRequest? body) => ApiProblem.Validation(Errors(body));
 
-    private static Dictionary<string, string[]> Errors(RoleRequest? body)
+    private static Dictionary<string, string[]> Errors(RoleRequest? body, bool requireStamp = false)
     {
         var errors = new Dictionary<string, string[]>();
+        if (requireStamp && string.IsNullOrWhiteSpace(body?.ConcurrencyStamp))
+            errors["concurrencyStamp"] = ["Thiếu concurrencyStamp. Tải lại vai trò rồi thử lại."];
         var name = (body?.Name ?? "").Trim();
         if (name.Length is < 2 or > 64) errors["name"] = ["Tên vai trò dài 2–64 ký tự."];
         if ((body?.Description ?? "").Trim().Length > 200) errors["description"] = ["Mô tả tối đa 200 ký tự."];
@@ -162,7 +167,9 @@ internal static class RoleAdmin
         new() { RoleId = roleId, ClaimType = AppClaims.Permission, ClaimValue = permission };
 
     private static RoleDto ToDto(AppRole role, IReadOnlyList<string> permissions, int userCount) =>
-        new(role.Id, role.Name ?? "", role.Description, permissions, userCount, role.IsSystem);
+        new(role.Id, role.Name ?? "", role.Description, permissions, userCount, role.IsSystem, role.ConcurrencyStamp ?? "");
+
+    private static IResult Stale() => ApiProblem.Conflict("concurrency_conflict", "Vai trò vừa được người khác sửa. Tải lại rồi thử lại.");
 
     private static string PermissionList(IEnumerable<string> permissions) => "[" + string.Join(", ", permissions) + "]";
 
