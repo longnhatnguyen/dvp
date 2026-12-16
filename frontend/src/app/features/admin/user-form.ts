@@ -1,0 +1,193 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Icon } from '../../shared/icon';
+import { AdminApi, CONFLICT_MESSAGES, problemMessage, toProblem } from './admin-api';
+import { AdminDialog } from './admin-dialog';
+import { Department, PERM, Role, UserSummary, describePermissions } from './admin.models';
+import { TempPassword } from './temp-password';
+
+const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
+
+type Field = 'userName' | 'fullName' | 'departmentCode' | 'roleIds';
+
+/**
+ * Tạo hoặc sửa một tài khoản. Lỗi hiện ngay dưới ô sai; lỗi chung nằm trên nút lưu (role="alert").
+ * Tạo xong thì dialog chuyển sang bước hiện mật khẩu tạm, chỉ một lần.
+ */
+@Component({
+  selector: 'app-user-form',
+  imports: [AdminDialog, Icon, TempPassword],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './user-form.html',
+  styleUrls: ['./admin-shared.scss', './user-form.scss'],
+})
+export class UserForm {
+  /** null khi tạo mới. */
+  readonly user = input<UserSummary | null>(null);
+  readonly users = input.required<UserSummary[]>();
+  readonly roles = input.required<Role[]>();
+  readonly departments = input.required<Department[]>();
+  readonly selfUserName = input<string | null>(null);
+  readonly closed = output<void>();
+  /** Đã lưu: cha tải lại danh sách và báo kết quả. */
+  readonly saved = output<{ user: UserSummary; created: boolean }>();
+  /** Gặp concurrency_conflict: cha tải lại danh sách, form tự nạp lại khi có bản mới. */
+  readonly stale = output<void>();
+
+  private readonly api = inject(AdminApi);
+
+  protected readonly userName = signal('');
+  protected readonly fullName = signal('');
+  protected readonly departmentCode = signal<string | null>(null);
+  protected readonly roleIds = signal<string[]>([]);
+
+  protected readonly busy = signal(false);
+  protected readonly submitted = signal(false);
+  protected readonly formError = signal<string | null>(null);
+  protected readonly serverErrors = signal<Partial<Record<Field, string>>>({});
+  protected readonly created = signal<{ user: UserSummary; password: string } | null>(null);
+
+  protected readonly isEdit = computed(() => this.user() !== null);
+  protected readonly isSelf = computed(() => !!this.user() && this.user()!.userName.toLowerCase() === this.selfUserName()?.toLowerCase());
+  protected readonly heading = computed(() => {
+    if (this.created()) return 'Đã tạo tài khoản';
+    const u = this.user();
+    return u ? `Sửa tài khoản ${u.userName}` : 'Thêm tài khoản';
+  });
+
+  protected readonly roleOptions = computed(() =>
+    this.roles().map(r => ({ ...r, summary: describePermissions(r.permissions) })),
+  );
+
+  private readonly selectedPerms = computed(() => {
+    const ids = new Set(this.roleIds());
+    return new Set(this.roles().filter(r => ids.has(r.id)).flatMap(r => r.permissions));
+  });
+
+  /** Contract mục 6: có vai trò chứa tab:workforce:own thì phải có phòng ban. */
+  protected readonly needsDepartment = computed(() => this.selectedPerms().has(PERM.workforceOwn) && !this.departmentCode());
+
+  /** Tài khoản đang sửa là người cuối cùng còn hoạt động có vai trò hệ thống, nên không được bỏ vai trò đó. */
+  protected readonly lastAdminBlocked = computed(() => {
+    const u = this.user();
+    if (!u) return false;
+    const systemIds = new Set(this.roles().filter(r => r.system).map(r => r.id));
+    const holders = this.users().filter(x => x.status !== 'disabled' && x.roles.some(r => systemIds.has(r.id)));
+    const keepsSystem = this.roleIds().some(id => systemIds.has(id));
+    return holders.length === 1 && holders[0].id === u.id && !keepsSystem;
+  });
+
+  protected readonly selfLosesUsersPage = computed(() => this.isSelf() && !this.selectedPerms().has(PERM.adminUsers));
+
+  protected readonly errors = computed<Partial<Record<Field, string>>>(() => {
+    const server = this.serverErrors();
+    const e: Partial<Record<Field, string>> = {};
+    if (!this.isEdit()) {
+      const n = this.userName();
+      if (!n) e.userName = 'Nhập tên đăng nhập.';
+      else if (!USERNAME_RE.test(n)) e.userName = 'Dài 3–32 ký tự, chỉ gồm chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang.';
+    }
+    const name = this.fullName().trim();
+    if (!name) e.fullName = 'Nhập họ và tên.';
+    else if (name.length > 100) e.fullName = 'Họ và tên tối đa 100 ký tự.';
+    if (this.roleIds().length === 0) e.roleIds = 'Chọn ít nhất một vai trò.';
+    else if (this.lastAdminBlocked())
+      e.roleIds = 'Không bỏ được vai trò hệ thống: đây là tài khoản quản trị cuối cùng còn hoạt động. Gán vai trò hệ thống cho người khác trước.';
+    if (this.needsDepartment()) e.departmentCode = 'Vai trò đã chọn có quyền xem lương "chỉ phòng mình", nên cần chọn phòng ban.';
+    for (const [k, v] of Object.entries(server)) if (v) e[k as Field] = v;
+    return e;
+  });
+
+  protected readonly shownErrors = computed(() => {
+    const e = this.errors();
+    if (this.submitted()) return e;
+    // Trước khi bấm lưu: chỉ báo những gì là hậu quả của lựa chọn vừa làm, không báo ô còn trống.
+    const early: Partial<Record<Field, string>> = { ...this.serverErrors() };
+    if (e.departmentCode) early.departmentCode = e.departmentCode;
+    if (this.lastAdminBlocked()) early.roleIds = e.roleIds;
+    return early;
+  });
+
+  private pendingReload = false;
+
+  constructor() {
+    // Nạp dữ liệu lúc mở; sau concurrency_conflict thì nạp lại khi danh sách mới về.
+    let loadedFrom: UserSummary | null | undefined;
+    effect(() => {
+      const u = this.user();
+      if (loadedFrom !== undefined && !(this.pendingReload && u !== loadedFrom)) return;
+      loadedFrom = u;
+      this.pendingReload = false;
+      this.userName.set(u?.userName ?? '');
+      this.fullName.set(u?.fullName ?? '');
+      this.departmentCode.set(u?.department?.code ?? null);
+      this.roleIds.set(u?.roles.map(r => r.id) ?? []);
+    });
+  }
+
+  protected setUserName(v: string): void {
+    this.userName.set(v.trim().toLowerCase());
+    this.clearServer('userName');
+  }
+  protected setFullName(v: string): void {
+    this.fullName.set(v);
+    this.clearServer('fullName');
+  }
+  protected setDepartment(v: string): void {
+    this.departmentCode.set(v || null);
+    this.clearServer('departmentCode');
+  }
+  protected toggleRole(id: string, on: boolean): void {
+    this.roleIds.update(ids => (on ? [...ids, id] : ids.filter(x => x !== id)));
+    this.clearServer('roleIds');
+  }
+
+  protected async submit(): Promise<void> {
+    if (this.busy()) return;
+    this.submitted.set(true);
+    this.formError.set(null);
+    const errs = this.errors();
+    if (Object.keys(errs).length) {
+      const first = (['userName', 'fullName', 'departmentCode', 'roleIds'] as Field[]).find(f => errs[f]);
+      document.getElementById(`uf-${first}`)?.focus();
+      return;
+    }
+    this.busy.set(true);
+    const body = { fullName: this.fullName().trim(), departmentCode: this.departmentCode(), roleIds: this.roleIds() };
+    try {
+      const u = this.user();
+      if (u) {
+        const user = await this.api.updateUser(u.id, body);
+        this.saved.emit({ user, created: false });
+      } else {
+        const res = await this.api.createUser({ userName: this.userName(), ...body });
+        this.created.set({ user: res.user, password: res.temporaryPassword });
+        this.saved.emit({ user: res.user, created: true });
+      }
+    } catch (err) {
+      const p = toProblem(err);
+      const fieldErrors: Partial<Record<Field, string>> = {};
+      for (const f of ['userName', 'fullName', 'departmentCode', 'roleIds'] as Field[]) {
+        const msgs = p.errors[f];
+        if (msgs?.length) fieldErrors[f] = msgs.join(' ');
+      }
+      if (p.code === 'username_taken') fieldErrors.userName = CONFLICT_MESSAGES['username_taken'];
+      this.serverErrors.set(fieldErrors);
+      if (p.code === 'concurrency_conflict') {
+        this.pendingReload = true;
+        this.stale.emit();
+      }
+      if (!Object.keys(fieldErrors).length || p.status !== 400) {
+        if (p.code !== 'username_taken') this.formError.set(problemMessage(p, 'Tài khoản này không còn tồn tại.'));
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private clearServer(f: Field): void {
+    if (!this.serverErrors()[f]) return;
+    const next = { ...this.serverErrors() };
+    delete next[f];
+    this.serverErrors.set(next);
+  }
+}

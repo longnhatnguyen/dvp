@@ -1,0 +1,191 @@
+<div class="page-head">
+  <h1>Tài khoản</h1>
+  @if (users.hasValue()) { <span class="page-head__period">{{ summary() }}</span> }
+  <button type="button" class="btn btn--primary head-action" (click)="openCreate()" [disabled]="!users.hasValue()">
+    <app-icon name="adminPlus" [size]="16" />Thêm tài khoản
+  </button>
+</div>
+
+<p class="notice" role="status">
+  @if (notice()) { <app-icon name="good" [size]="16" />{{ notice() }} }
+</p>
+
+@if (!users.hasValue() && loadFailure(); as f) {
+  <div class="card error-box" role="alert">
+    <app-icon [name]="f.forbidden ? 'lock' : 'critical'" [size]="22" />
+    <div>
+      <b>{{ f.forbidden ? 'Không có quyền quản lý tài khoản' : 'Không tải được danh sách tài khoản' }}</b>
+      <p>{{ f.message }}</p>
+    </div>
+    @if (f.forbidden) {
+      <a class="btn" routerLink="/">Về trang đầu</a>
+    } @else {
+      <button type="button" class="btn" (click)="users.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+    }
+  </div>
+} @else if (!users.hasValue()) {
+  <div class="card" aria-busy="true" aria-label="Đang tải danh sách tài khoản">
+    <div class="skel skel--bar"></div>
+    @for (i of [1, 2, 3, 4, 5, 6]; track i) { <div class="skel"></div> }
+  </div>
+} @else {
+  <section class="card" aria-labelledby="users-title">
+    <h2 id="users-title" class="sr-only">Danh sách tài khoản</h2>
+    <div class="toolbar">
+      <label class="search">
+        <app-icon name="adminSearch" [size]="16" />
+        <span class="sr-only">Tìm tài khoản</span>
+        <input class="input" type="search" placeholder="Tìm theo tên đăng nhập hoặc họ tên" autocomplete="off"
+          [value]="query()" (input)="query.set($any($event.target).value)" />
+      </label>
+      @if (query() && rows().length) { <span class="muted count">{{ rows().length }} kết quả</span> }
+    </div>
+
+    @if (rows().length === 0) {
+      <div class="empty">
+        @if (query()) {
+          <p>Không có tài khoản nào khớp “{{ query() }}”.</p>
+          <button type="button" class="btn" (click)="query.set('')">Xoá tìm kiếm</button>
+        } @else {
+          <p>Chưa có tài khoản nào.</p>
+          <button type="button" class="btn btn--primary" (click)="openCreate()"><app-icon name="adminPlus" [size]="16" />Thêm tài khoản</button>
+        }
+      </div>
+    } @else {
+      <table class="data-table users">
+        <thead>
+          <tr>
+            <th scope="col">Tài khoản</th>
+            <th scope="col">Phòng ban</th>
+            <th scope="col">Vai trò</th>
+            <th scope="col">Trạng thái</th>
+            <th scope="col">Đăng nhập gần nhất</th>
+            <th scope="col"><span class="sr-only">Thao tác</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of rows(); track u.id) {
+            <tr [class.off]="u.status === 'disabled'">
+              <th scope="row" class="who">
+                <button type="button" class="name" (click)="onMenu(u, 'edit')" [attr.aria-label]="'Sửa tài khoản ' + u.fullName">{{ u.fullName }}</button>
+                @if (isSelf(u)) { <span class="you">Bạn</span> }
+                <span class="uname">{{ u.userName }}</span>
+              </th>
+              <td data-label="Phòng ban">{{ u.department?.name ?? '—' }}</td>
+              <td data-label="Vai trò" class="wrap">
+                @if (u.roles.length) { {{ roleNames(u) }} } @else { <span class="muted">Chưa có</span> }
+              </td>
+              <td data-label="Trạng thái">
+                @switch (u.status) {
+                  @case ('disabled') { <span class="badge badge--off"><app-icon name="lock" [size]="13" />{{ statusLabel.disabled }}</span> }
+                  @case ('locked') { <span class="badge badge--warning"><app-icon name="warning" [size]="13" />{{ statusLabel.locked }}</span> }
+                  @default { <span class="plain">{{ statusLabel.active }}</span> }
+                }
+                @if (u.mustChangePassword) { <span class="sub">Chờ đổi mật khẩu</span> }
+              </td>
+              <td data-label="Đăng nhập gần nhất">
+                @if (u.lastLoginAt) { {{ formatTime(u.lastLoginAt) }} } @else { <span class="muted">Chưa đăng nhập</span> }
+              </td>
+              <td class="actions">
+                <div class="actions__in">
+                  @if (isSelf(u)) { <a class="link" routerLink="/doi-mat-khau">Đổi mật khẩu</a> }
+                  <app-row-menu [label]="'Thao tác với ' + u.userName" [items]="menus().get(u.id) ?? []" (select)="onMenu(u, $event)" />
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+}
+
+@if (dialog(); as d) {
+  @if (d.kind === 'form') {
+    @if (formReady()) {
+      <app-user-form [user]="formUser()" [users]="list()" [roles]="roles.value()!" [departments]="departments.value()!"
+        [selfUserName]="self()" (saved)="onSaved($event)" (stale)="users.reload()" (closed)="dialog.set(null)" />
+    } @else {
+      <app-admin-dialog heading="Tài khoản" (closed)="dialog.set(null)">
+        @if (roles.error() || departments.error()) {
+          <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>Không tải được danh sách vai trò hoặc phòng ban.</p></div>
+        } @else {
+          <p role="status">Đang tải danh sách vai trò và phòng ban…</p>
+        }
+        <div actions>
+          @if (roles.error() || departments.error()) {
+            <button type="button" class="btn" (click)="roles.reload(); departments.reload()" autofocus>
+              <app-icon name="refresh" [size]="16" />Thử lại
+            </button>
+          }
+        </div>
+      </app-admin-dialog>
+    }
+  } @else {
+    <app-admin-dialog #cd [busy]="busy()" (closed)="dialog.set(null)"
+      [heading]="d.password ? 'Mật khẩu tạm của ' + d.user.userName
+        : d.kind === 'reset' ? 'Đặt lại mật khẩu cho ' + d.user.fullName + '?'
+        : d.kind === 'disable' ? 'Khoá tài khoản ' + d.user.fullName + '?'
+        : d.kind === 'unlock' ? 'Gỡ khoá tạm cho ' + d.user.fullName + '?'
+        : 'Mở khoá tài khoản ' + d.user.fullName + '?'">
+      @if (d.password) {
+        <div class="stack">
+          <app-temp-password [password]="d.password" [userName]="d.user.userName" />
+          <ul class="consequences">
+            <li>Mật khẩu này chỉ hiện một lần. Hãy gửi cho {{ d.user.fullName }} qua kênh an toàn.</li>
+            <li>Ở lần đăng nhập tới, {{ d.user.fullName }} phải đổi sang mật khẩu riêng.</li>
+          </ul>
+        </div>
+      } @else if (d.kind === 'disable' && isLastAdmin(d.user)) {
+        <div class="alert alert--warning" role="alert">
+          <app-icon name="warning" [size]="18" />
+          <p>Không khoá được: {{ d.user.fullName }} là tài khoản cuối cùng còn hoạt động có vai trò hệ thống. Hãy gán vai trò hệ thống cho một tài khoản khác trước.</p>
+        </div>
+      } @else {
+        <ul class="consequences">
+          @switch (d.kind) {
+            @case ('reset') {
+              <li>Mật khẩu hiện tại của {{ d.user.fullName }} hết hiệu lực ngay.</li>
+              <li>Phiên đăng nhập của {{ d.user.fullName }} bị huỷ trong ≤ 1 phút.</li>
+              <li>Bạn nhận một mật khẩu tạm, chỉ hiện một lần; lần đăng nhập tới phải đổi mật khẩu.</li>
+              @if (d.user.status === 'locked') { <li>Khoá tạm do nhập sai cũng được gỡ.</li> }
+            }
+            @case ('disable') {
+              <li>{{ d.user.fullName }} không đăng nhập được nữa.</li>
+              <li>Phiên đang mở của {{ d.user.fullName }} bị huỷ trong ≤ 1 phút.</li>
+              <li>Vai trò, phòng ban và mật khẩu giữ nguyên; mở khoá lại được bất cứ lúc nào.</li>
+            }
+            @case ('unlock') {
+              <li>{{ d.user.fullName }} đăng nhập lại được ngay, không phải chờ hết thời gian tạm khoá.</li>
+              <li>Nếu người nhập sai không phải {{ d.user.fullName }}, nên đặt lại mật khẩu thay vì gỡ khoá.</li>
+            }
+            @default {
+              <li>{{ d.user.fullName }} đăng nhập lại được bằng mật khẩu hiện tại.</li>
+              <li>Vai trò và phòng ban giữ nguyên như trước khi khoá.</li>
+            }
+          }
+        </ul>
+      }
+      <div aria-live="assertive">
+        @if (d.error) { <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ d.error }}</p></div> }
+      </div>
+
+      <div actions>
+        @if (d.password) {
+          <button type="button" class="btn btn--primary" (click)="cd.close()">Xong</button>
+        } @else if (d.kind === 'disable' && isLastAdmin(d.user)) {
+          <button type="button" class="btn" (click)="cd.close()" autofocus>Đóng</button>
+        } @else {
+          <button type="button" class="btn" (click)="cd.close()" [disabled]="busy()" autofocus>Huỷ</button>
+          <button type="button" class="btn" [class.btn--danger]="d.kind === 'reset' || d.kind === 'disable'"
+            [class.btn--primary]="d.kind === 'enable' || d.kind === 'unlock'" (click)="confirm()" [disabled]="busy()">
+            {{ busy() ? 'Đang thực hiện…'
+              : d.kind === 'reset' ? 'Đặt lại mật khẩu'
+              : d.kind === 'disable' ? 'Khoá tài khoản'
+              : d.kind === 'unlock' ? 'Gỡ khoá tạm' : 'Mở khoá' }}
+          </button>
+        }
+      </div>
+    </app-admin-dialog>
+  }
+}

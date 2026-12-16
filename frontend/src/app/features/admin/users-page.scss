@@ -1,0 +1,52 @@
+:host { display: block; container-type: inline-size; }
+.head-action { margin-left: auto; }
+.notice { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: -8px 0 8px; font-size: 13px; color: var(--good-text); }
+
+.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+.search { position: relative; flex: 0 1 380px; min-width: 0; color: var(--text-3); }
+.search app-icon { position: absolute; left: 12px; top: 12px; }
+.search .input { padding-left: 36px; }
+.count { font-size: 13px; }
+
+.users { th, td { vertical-align: top; } }
+.users tbody tr:hover { background: transparent; }
+.who { white-space: normal; }
+.name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  &:hover { text-decoration: underline; }
+}
+.uname { display: block; color: var(--text-3); font-weight: 400; }
+.you { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 12px; font-weight: 500; }
+.wrap { white-space: normal; min-width: 160px; }
+.plain { color: var(--text-2); }
+.sub { display: block; font-size: 12px; color: var(--text-3); }
+.badge--off { background: var(--surface-2); color: var(--text-1); }
+.off .name, .off .uname { color: var(--text-3); }
+.actions { width: 1%; padding-top: 2px; padding-bottom: 2px; }
+.actions__in { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.link { color: #006aa0; font-size: 13px; font-weight: 500; white-space: nowrap; padding: 10px 4px; }
+:host-context([data-theme='dark']) .link { color: var(--brand-accent); }
+
+.empty { display: grid; justify-items: center; gap: 12px; padding: 32px 16px; text-align: center; color: var(--text-2); p { margin: 0; } }
+.stack { display: grid; gap: 16px; }
+
+.skel { height: 52px; margin-top: 8px; border-radius: 8px; background: var(--surface-2); }
+.skel--bar { width: min(380px, 100%); height: 40px; margin: 0 0 12px; }
+
+// Hẹp: mỗi tài khoản thành một khối, nhãn cột đứng trước giá trị.
+@container (max-width: 760px) {
+  .users thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .users, .users tbody, .users tr, .users th, .users td { display: block; }
+  .users tr { position: relative; padding: 12px 52px 12px 0; border-bottom: 1px solid var(--border); }
+  .users tbody tr:last-child { border-bottom: 0; }
+  .users th, .users td { padding: 2px 0; border: 0; white-space: normal; }
+  .users td[data-label]::before { content: attr(data-label) ': '; color: var(--text-3); }
+  .users .actions { position: absolute; top: 8px; right: 0; width: auto; padding: 0; }
+  .actions__in { flex-direction: column-reverse; align-items: flex-end; }
+}

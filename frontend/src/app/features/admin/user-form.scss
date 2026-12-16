@@ -1,0 +1,39 @@
+.form { display: grid; gap: 16px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px 24px; align-items: start; }
+@media (max-width: 720px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.col { display: grid; gap: 16px; align-content: start; }
+
+.readonly { margin: 0; padding: 9px 12px; border-radius: 8px; background: var(--surface-2); font-weight: 600; }
+
+.roles { margin: 0; padding: 0; border: 0; display: grid; gap: 4px; min-width: 0; }
+.roles legend { padding: 0; margin-bottom: 4px; }
+.role {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  &:hover { background: var(--surface-2); }
+  &:has(input:checked) { border-color: var(--brand-accent); }
+  input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--brand-accent); }
+}
+.role__text { display: grid; gap: 2px; min-width: 0; }
+.role__name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: 600; }
+.role__perms { font-size: 13px; color: var(--text-2); }
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.note { margin: 0; font-size: 13px; color: var(--text-2); }
+.done { display: grid; gap: 16px; p { margin: 0; } }
