@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input } from '@angular/core';
+import { Router } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
 import { Direction, Report, TabId } from '../core/models';
 import { TABS } from '../core/tabs';
@@ -35,6 +36,45 @@ export class TabPage {
   private readonly state = inject(DashboardState);
   protected readonly dash = this.state.dashboard(this.tab);
   protected readonly title = computed(() => TABS.find(t => t.id === this.tab())?.label ?? '');
+
+  private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Lượt điều hướng đã xử lý liên kết sâu, để đổi bộ lọc sau đó không cuộn lại. */
+  private handledNavigation = -1;
+
+  constructor() {
+    // Liên kết sâu (P1-2): ô KPI hoặc mục "Cần chú ý" gửi đích qua navigation state. Sau khi số liệu của tab này
+    // tải xong thì tìm thẻ theo reportId, rồi theo kpiCode (contract mục 8), cuộn tới, viền nhấn 2 giây và đặt focus.
+    // Không có thẻ khớp thì chỉ chuyển tab.
+    effect(() => {
+      const nav = this.router.lastSuccessfulNavigation();
+      const d = this.dash.data();
+      if (!nav || nav.id === this.handledNavigation || !d || d.tab !== this.tab() || this.dash.resource.isLoading()) return;
+      this.handledNavigation = nav.id;
+      const focus = nav.extras.state?.['dvpFocus'] as { reportId?: string | null; kpiCode?: string | null } | undefined;
+      if (!focus) return;
+      const reports = this.reports();
+      const target =
+        (focus.reportId && reports.find(r => r.id === focus.reportId)) || (focus.kpiCode && reports.find(r => r.kpiCode === focus.kpiCode));
+      if (!target) return;
+      // Effect chạy trước khi view cập nhật, và app zoneless có thể không render thêm lượt nào (afterNextRender sẽ chờ
+      // mãi), nên đợi theo khung hình tới khi thẻ có trong DOM.
+      this.reveal(`card-${target.id}`, 20);
+    });
+  }
+
+  private reveal(id: string, triesLeft: number): void {
+    const el = this.host.nativeElement.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+    if (!el) {
+      if (triesLeft > 0) requestAnimationFrame(() => this.reveal(id, triesLeft - 1));
+      return;
+    }
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    el.focus({ preventScroll: true });
+    el.classList.add('is-target');
+    setTimeout(() => el.classList.remove('is-target'), 2000);
+  }
 
   /** Màn Tài chính mở đầu bằng cầu lợi nhuận (P1-1), dựng ở FE từ KPI doanh thu, chi phí, lợi nhuận. */
   protected readonly reports = computed<Report[]>(() => {
