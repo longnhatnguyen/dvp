@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, Signal, computed, inject, input } from '@angular/core';
-import { errorKind, toProblem } from '../core/auth-rules';
+import { errorKind, retryAfterText, toProblem } from '../core/auth-rules';
 import { DashboardState } from '../core/dashboard-state';
 import { formatDate } from '../core/format';
 import { Icon } from './icon';
@@ -52,7 +52,9 @@ export interface LoadState {
         <app-icon name="critical" [size]="22" />
         <div>
           <b>Không tải được số liệu của kỳ vừa chọn</b>
-          @if (retryable()) {
+          @if (tooFast(); as t) {
+            <p>{{ t }} Số liệu bên dưới (làm mờ) vẫn là của {{ periodLabel() || 'kỳ trước' }}.</p>
+          } @else if (retryable()) {
             <p>Số liệu bên dưới (làm mờ) vẫn là của {{ periodLabel() || 'kỳ trước' }}. Thử lại, hoặc chọn kỳ khác.</p>
           } @else {
             <p>{{ serverTitle() }} Số liệu bên dưới (làm mờ) vẫn là của {{ periodLabel() || 'kỳ trước' }}. Chọn kỳ khác trên thanh lọc.</p>
@@ -71,7 +73,9 @@ export interface LoadState {
         <app-icon name="critical" [size]="22" />
         <div>
           <b>Không tải được dữ liệu</b>
-          @if (retryable()) {
+          @if (tooFast(); as t) {
+            <p>{{ t }}</p>
+          } @else if (retryable()) {
             <p>Kiểm tra kết nối tới máy chủ báo cáo rồi thử lại.</p>
           } @else {
             <p>{{ serverTitle() }} Chọn kỳ khác trên thanh lọc, hoặc mở màn khác.</p>
@@ -114,6 +118,13 @@ export class PageState {
   });
   /** Chỉ lỗi mạng, 5xx (và 408, 429) mới có nút Thử lại; 4xx khác thử lại cũng ra cùng kết quả. */
   protected readonly retryable = computed(() => this.kind() === 'unavailable');
+  /** 429 `rate_limited`: không phải lỗi mạng (thông tin backend gửi CR7). */
+  protected readonly tooFast = computed(() => {
+    const p = this.problem();
+    if (p?.status !== 429) return null;
+    const wait = retryAfterText(p.retryAfterSeconds);
+    return wait ? `Bạn thao tác quá nhanh, ${wait.charAt(0).toLowerCase()}${wait.slice(1)}` : 'Bạn thao tác quá nhanh, thử lại sau ít giây.';
+  });
   protected readonly serverTitle = computed(() => {
     const t = this.problem()?.title;
     return t ? (/[.!?…]$/.test(t) ? t : t + '.') : 'Máy chủ từ chối yêu cầu.';

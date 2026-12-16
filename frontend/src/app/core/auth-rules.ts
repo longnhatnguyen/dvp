@@ -112,7 +112,8 @@ const URL_BASE = 'http://dvp.invalid';
 
 /**
  * `returnUrl` hợp lệ khi bắt đầu bằng `/`, không bắt đầu bằng `//` hay `/\` và không trỏ về trang đăng nhập
- * (contract mục 10). Trả về đường dẫn đã chuẩn hoá, hoặc null.
+ * (contract mục 10). Kiểm cả trên chuỗi thô lẫn SAU khi chuẩn hoá (`/.//a.com` chuẩn hoá thành `//a.com`),
+ * rồi chỉ nhận đường dẫn của một màn đã biết. Trả về đường dẫn đã chuẩn hoá, hoặc null.
  */
 export function safeReturnUrl(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return null;
@@ -124,9 +125,14 @@ export function safeReturnUrl(raw: unknown): string | null {
   } catch {
     return null;
   }
-  if (url.origin !== URL_BASE) return null;
-  if (url.pathname === LOGIN_PATH || url.pathname.startsWith(LOGIN_PATH + '/')) return null;
-  return url.pathname + url.search + url.hash;
+  const path = url.pathname;
+  if (url.origin !== URL_BASE || path.startsWith('//') || path.startsWith('/\\') || !isKnownPath(path)) return null;
+  return path + url.search + url.hash;
+}
+
+/** Màn có trong app (trừ trang đăng nhập): trang đầu, 5 màn số liệu, 3 trang quản trị, đổi mật khẩu. */
+function isKnownPath(path: string): boolean {
+  return path === '/' || path === CHANGE_PASSWORD_PATH || requirementOf(path) !== null;
 }
 
 /** Contract mục 1: "Thử lại sau N phút" (làm tròn lên), dưới 1 phút ghi theo giây. Thiếu số thì không ghi gì. */

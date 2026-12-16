@@ -23,10 +23,11 @@ export interface MenuLink {
   host: {
     '(keydown.escape)': 'close(true)',
     '(focusout)': 'onFocusOut($event)',
-    '(document:click)': 'onDocumentClick($event)',
+    // pointerdown thay cho click: Safari trên iOS không phát click khi chạm vào vùng không bấm được.
+    '(document:pointerdown)': 'onDocumentPointer($event)',
   },
   template: `
-    <button #trigger type="button" class="trigger" aria-controls="user-menu" [attr.aria-expanded]="open()" (click)="toggle()">
+    <button #trigger type="button" class="trigger" [attr.aria-controls]="open() ? 'user-menu' : null" [attr.aria-expanded]="open()" (click)="toggle()">
       <span class="avatar" aria-hidden="true">{{ initials() }}</span>
       <app-icon name="chevron" [size]="14" class="trigger__chev" />
       <span class="sr-only">Tài khoản {{ me()?.fullName }}</span>
@@ -126,7 +127,7 @@ export class ShellMenu {
     if (next && !this.host.nativeElement.contains(next)) this.close();
   }
 
-  protected onDocumentClick(event: MouseEvent): void {
+  protected onDocumentPointer(event: PointerEvent): void {
     if (!this.host.nativeElement.contains(event.target as Node)) this.close();
   }
 
