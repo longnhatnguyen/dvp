@@ -8,7 +8,18 @@ public readonly record struct DateRange(DateOnly Start, DateOnly End)
 
     public int Days => End.DayNumber - Start.DayNumber + 1;
 
-    public DateRange ShiftYears(int years) => new(Start.AddYears(years), End.AddYears(years));
+    /// <summary>
+    /// Dời khoảng ngày sang năm khác. Ngày cuối tháng vẫn giữ là ngày cuối tháng:
+    /// T2/2025 (01–28/02) lùi 1 năm phải ra 01–29/02/2024, không phải 01–28/02/2024.
+    /// </summary>
+    public DateRange ShiftYears(int years) => new(Start.AddYears(years), ShiftKeepingMonthEnd(End, years));
+
+    private static DateOnly ShiftKeepingMonthEnd(DateOnly date, int years)
+    {
+        var shifted = date.AddYears(years);
+        if (date.Day != DateTime.DaysInMonth(date.Year, date.Month)) return shifted;
+        return new DateOnly(shifted.Year, shifted.Month, DateTime.DaysInMonth(shifted.Year, shifted.Month));
+    }
 
     public static DateRange OfMonth(int year, int month)
     {
@@ -42,7 +53,8 @@ public sealed record Period(PeriodType Type, int Year, int Index, DateRange Rang
 
     public static Period? Resolve(PeriodType type, int year, int index, DateOnly dataStart, DateOnly dataEnd)
     {
-        if (year < 1 || year > 9999) return null;
+        // Loại năm ngoài dải dữ liệu trước khi dựng ngày. Trước đây year=9999 làm AddYears tràn và trả 500.
+        if (year < dataStart.Year || year > dataEnd.Year) return null;
         DateOnly start;
         switch (type)
         {

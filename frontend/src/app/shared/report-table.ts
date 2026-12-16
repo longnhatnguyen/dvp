@@ -110,8 +110,11 @@ export function buildTable(report: Report, compare: CompareMode): TableModel {
 export function toCsv(model: TableModel): string {
   const escape = (v: string | number | null) => {
     if (v == null) return '';
-    const s = typeof v === 'number' ? String(Math.round(v * 100) / 100) : v;
-    return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = typeof v === 'number' ? String(Math.round(v * 100) / 100) : v;
+    // Chặn CSV injection: Excel coi ô chữ bắt đầu bằng = + - @, tab hoặc CR là công thức.
+    // Số âm vẫn giữ nguyên vì là kiểu number.
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [model.columns.map(c => escape(c.label)).join(','), ...model.rows.map(r => r.map(c => escape(c.raw)).join(','))];
   return '﻿' + lines.join('\r\n');

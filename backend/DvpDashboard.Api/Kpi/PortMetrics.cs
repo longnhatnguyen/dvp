@@ -100,8 +100,12 @@ public sealed class PortMetrics(IPortDataSource data)
         return end.DayNumber - start.DayNumber + 1;
     }
 
-    public static double? Div(double a, double b) => b == 0 ? null : a / b;
-    private static double? Pct(double a, double b) => b == 0 ? null : a / b * 100;
+    /// <summary>
+    /// Chia an toàn: mẫu số bằng 0 hoặc kết quả không hữu hạn thì trả null.
+    /// Dữ liệu thật sẽ có ca cẩu 0 giờ, khu bãi sức chứa 0, phòng 0 người. NaN hay ∞ lọt vào JSON sẽ làm hỏng cả tab (500).
+    /// </summary>
+    public static double? Div(double a, double b) => b == 0 || !double.IsFinite(a / b) ? null : a / b;
+    public static double? Pct(double a, double b) => Div(a, b) * 100;
 
     private static double? Avg(IEnumerable<double> xs)
     {

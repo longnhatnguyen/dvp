@@ -49,13 +49,15 @@ export class DashboardState {
     const meta = this.meta.hasValue() ? this.meta.value() : undefined;
     const end = this.dataEnd();
     if (!meta || !end) return [];
-    const startYear = +meta.dataStart.slice(0, 4);
+    const start = { year: +meta.dataStart.slice(0, 4), month: +meta.dataStart.slice(5, 7) };
     const type = this.periodType();
     const result: PeriodOption[] = [];
-    for (let y = end.year; y >= startYear; y--) {
+    for (let y = end.year; y >= start.year; y--) {
       const lastIndex =
         type === 'year' ? 1 : type === 'quarter' ? (y === end.year ? Math.ceil(end.month / 3) : 4) : y === end.year ? end.month : 12;
-      for (let i = lastIndex; i >= 1; i--) {
+      // Dữ liệu thật có thể bắt đầu giữa năm. Bỏ các tháng/quý trước DataStart, vì API trả 400 cho các kỳ đó.
+      const firstIndex = y !== start.year || type === 'year' ? 1 : type === 'quarter' ? Math.ceil(start.month / 3) : start.month;
+      for (let i = lastIndex; i >= firstIndex; i--) {
         const partial = y === end.year && ((type === 'year' && end.month !== 12) || (type === 'quarter' && i === Math.ceil(end.month / 3) && end.month % 3 !== 0));
         const label = type === 'year' ? `Năm ${y}` : `${TYPE_LABEL[type]} ${i}/${y}`;
         result.push({ value: `${y}-${i}`, year: y, index: i, label: partial ? `${label} (lũy kế)` : label });
@@ -87,7 +89,12 @@ export class DashboardState {
     this.navigate({ compare: mode });
   }
 
-  /** Dữ liệu 1 tab theo bộ lọc hiện tại. Khi đổi bộ lọc, giữ dữ liệu cũ hiển thị mờ cho tới khi có dữ liệu mới. */
+  /**
+   * Dữ liệu 1 tab theo bộ lọc hiện tại. Khi đổi bộ lọc, giữ dữ liệu cũ hiển thị mờ cho tới khi có dữ liệu mới.
+   * Nếu tải lỗi: dữ liệu cũ vẫn hiển thị mờ, còn PageState báo lỗi và cho thử lại, để số của kỳ cũ không bị
+   * tưởng là số của kỳ mới.
+   * Trạng thái tải gộp cả /api/meta: meta lỗi thì báo lỗi và thử lại meta, thay vì kẹt mãi ở khung xương.
+   */
   dashboard(tab: Signal<TabId>) {
     const resource = httpResource<Dashboard>(() => {
       const period = this.selected();
@@ -101,7 +108,12 @@ export class DashboardState {
       source: () => (resource.hasValue() ? resource.value() : undefined),
       computation: (next, previous) => next ?? previous?.value,
     });
-    return { resource, data };
+    const load = {
+      isLoading: computed(() => this.meta.isLoading() || resource.isLoading()),
+      error: computed(() => this.meta.error() ?? resource.error()),
+      reload: () => (this.meta.error() ? this.meta.reload() : resource.reload()),
+    };
+    return { resource: load, data };
   }
 
   private navigate(changes: Record<string, string | number | null>): void {

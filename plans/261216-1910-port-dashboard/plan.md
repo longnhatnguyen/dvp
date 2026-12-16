@@ -32,7 +32,7 @@ dvp/
 | 2 | Frontend core: scaffold Angular, theme tokens light/dark, shell (sidebar/topbar/filter bar), filter store↔URL, api client, format vi-VN | done |
 | 3 | Shared: kpi-tile (sparkline, % KH, Δ cùng kỳ, status), report-card (chart/table toggle, ⓘ công thức, xuất CSV), chart-options factory | done |
 | 4 | 5 màn: Tổng quan (8 KPI + sản lượng vs KH + "Cần chú ý") · Sản lượng · Hiệu suất khai thác · Nhân sự & Lương (tổng hợp) · Tài chính | done |
-| 5 | Verify: build BE+FE zero-warning, chạy thật + screenshot 1440/375 light/dark, sửa lỗi layout; review độc lập (culi-reviewer) | pending |
+| 5 | Verify: build BE+FE zero-warning, chạy thật + screenshot 1440/375 light/dark, sửa lỗi layout; review độc lập (culi-reviewer) | done: VAN_DIJK và review đối kháng, sửa lỗi ở [phase 1 của plan auth](../261216-2007-auth-rbac/phase-01-review-fixes.md) |
 
 ## Khác plan khi làm thật
 - .NET 9 (máy có sẵn) thay .NET 10; Angular 21 thay 22 (Angular 22 cần Node ≥ 22.22, máy có 22.20).

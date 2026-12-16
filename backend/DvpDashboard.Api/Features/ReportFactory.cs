@@ -32,6 +32,9 @@ public sealed class ReportContext(PortMetrics metrics, Period period, bool yoy)
 
 public static class ReportFactory
 {
+    /// <summary>Tên nhóm khi gom theo hãng tàu, cẩu, khu bãi, phòng ban. Khoá rỗng gom chung một nhóm thay vì làm vỡ ToDictionary.</summary>
+    public static string Label(string? key) => string.IsNullOrWhiteSpace(key) ? "Không xác định" : key;
+
     /// <summary>Cột thực hiện theo tháng + đường so sánh (kế hoạch/chỉ tiêu hoặc cùng kỳ) — cùng 1 trục.</summary>
     public static ReportDto MonthlyCompare(ReportContext ctx, string id, string title, string code, string? subtitle = null)
     {

@@ -12,6 +12,13 @@ interface TooltipParam {
 }
 
 const FONT = 'Inter Variable, system-ui, "Segoe UI", sans-serif';
+
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+/** ECharts gán tooltip bằng innerHTML, nên mọi chuỗi lấy từ dữ liệu (hãng tàu, khu bãi, phòng ban...) phải escape. */
+function esc(s: string | null | undefined): string {
+  return (s ?? '').replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
+}
 const DIMMED = 0.38;
 
 /** Dựng option ECharts theo loại báo cáo. Mọi biểu đồ dùng 1 trục giá trị duy nhất. */
@@ -94,9 +101,9 @@ function axisTooltip(report: Report, extraRow?: (params: TooltipParam[]) => stri
       const params = raw as TooltipParam[];
       const rows = params
         .filter(x => x.value != null)
-        .map(x => `<div style="display:flex;gap:12px;justify-content:space-between"><span>${x.marker}${x.seriesName}</span><b>${fmt(report, x.value as number)}</b></div>`)
+        .map(x => `<div style="display:flex;gap:12px;justify-content:space-between"><span>${x.marker}${esc(x.seriesName)}</span><b>${fmt(report, x.value as number)}</b></div>`)
         .join('');
-      return `<div style="font-weight:600;margin-bottom:4px">${params[0]?.axisValueLabel ?? ''}</div>${rows}${extraRow?.(params) ?? ''}`;
+      return `<div style="font-weight:600;margin-bottom:4px">${esc(params[0]?.axisValueLabel)}</div>${rows}${extraRow?.(params) ?? ''}`;
     },
   };
 }
@@ -114,7 +121,7 @@ function barVsLine(report: Report, p: ChartPalette, compare: CompareMode): Chart
         const a = params.find(x => x.seriesName === actual.name)?.value as number | null | undefined;
         const c = params.find(x => x.seriesName === comparison?.name)?.value as number | null | undefined;
         if (a == null || c == null || c === 0) return '';
-        const label = compare === 'plan' ? `% ${comparison.name.toLowerCase()}` : 'Tăng trưởng';
+        const label = compare === 'plan' ? `% ${esc(comparison.name.toLowerCase())}` : 'Tăng trưởng';
         const value = compare === 'plan' ? `${formatValue((a / c) * 100, 'percent', 1, '%')}` : formatSignedPercent((a / c - 1) * 100);
         return `<div style="display:flex;gap:12px;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid ${p.grid}"><span>${label}</span><b>${value}</b></div>`;
       }),
@@ -225,7 +232,7 @@ function hbar(report: Report, p: ChartPalette): ChartOption {
       trigger: 'item',
       formatter: (raw: unknown) => {
         const x = raw as TooltipParam;
-        return `<div style="font-weight:600;margin-bottom:2px">${x.name}</div>${fmt(report, x.value as number)}`;
+        return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${fmt(report, x.value as number)}`;
       },
     },
     // Trục ngang hẹp: ít vạch để nhãn "20 tỷ" không chạm nhau; giá trị đã ghi ở đầu thanh.
@@ -287,7 +294,7 @@ function calendar(report: Report, p: ChartPalette): ChartOption {
         const x = raw as TooltipParam;
         const [date, value] = x.value as [string, number];
         const [y, m, d] = date.split('-');
-        return `<div style="font-weight:600;margin-bottom:2px">${d}/${m}/${y}</div>${fmt(report, value)}`;
+        return `<div style="font-weight:600;margin-bottom:2px">${esc(`${d}/${m}/${y}`)}</div>${fmt(report, value)}`;
       },
     },
     visualMap: {
@@ -368,7 +375,7 @@ function waterfall(report: Report, p: ChartPalette): ChartOption {
         const x = raw as TooltipParam & { dataIndex: number };
         const v = values[x.dataIndex];
         const share = values[0] ? ` · ${formatValue((Math.abs(v) / values[0]) * 100, 'percent', 1, '%')} doanh thu` : '';
-        return `<div style="font-weight:600;margin-bottom:2px">${x.name}</div>${v < 0 ? '−' : ''}${fmt(report, Math.abs(v))}${share}`;
+        return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${v < 0 ? '−' : ''}${fmt(report, Math.abs(v))}${share}`;
       },
     },
     xAxis: valueAxis(report, p, maxAbs(values), { splitNumber: 4 }),

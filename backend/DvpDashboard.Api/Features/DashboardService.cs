@@ -5,7 +5,8 @@ namespace DvpDashboard.Api.Features;
 
 public sealed class DashboardService(PortMetrics metrics)
 {
-    private const int MaxAlerts = 7;
+    /// <summary>Ngưỡng quá tải của khu bãi (% sức chứa), cùng giá trị với đường ngưỡng trên biểu đồ op_yard.</summary>
+    private const double YardCriticalPct = 85;
 
     private static readonly Dictionary<string, (string[] Kpis, Func<ReportContext, IReadOnlyList<ReportDto>> Reports)> Tabs = new()
     {
@@ -94,7 +95,11 @@ public sealed class DashboardService(PortMetrics metrics)
             HomeTab.GetValueOrDefault(code, "overview"));
     }
 
-    /// <summary>Danh sách "Cần chú ý": KPI lệch mục tiêu + đối tượng vượt ngưỡng (khu bãi, cẩu).</summary>
+    /// <summary>
+    /// Danh sách "Cần chú ý": KPI lệch mục tiêu, cộng các đối tượng vượt ngưỡng (khu bãi, cẩu).
+    /// Trả về đủ mọi mục, mục nghiêm trọng trước, rồi tới mục lệch nhiều (theo % so với mục tiêu hoặc ngưỡng).
+    /// Frontend tự thu gọn danh sách, không cắt bớt ở đây.
+    /// </summary>
     private List<AlertDto> Alerts(Period period)
     {
         var alerts = new List<(AlertDto Alert, double Weight)>();
@@ -106,32 +111,35 @@ public sealed class DashboardService(PortMetrics metrics)
             var status = KpiRegistry.Status(def, value, target);
             if (status is not ("warning" or "critical")) continue;
 
-            var gap = (value!.Value - target!.Value) / Math.Abs(target.Value) * 100;
-            var detail = $"{ValueFormat.Format(def, value.Value)} · {def.TargetLabel.ToLowerInvariant()} {ValueFormat.Format(def, target.Value)} ({ValueFormat.SignedPercent(gap)})";
-            alerts.Add((new AlertDto(status, def.Name, detail, HomeTab.GetValueOrDefault(def.Code, "overview")), Math.Abs(gap)));
+            var gap = PortMetrics.Div(value!.Value - target!.Value, Math.Abs(target.Value)) * 100;
+            var gapText = gap is null ? "" : $" ({ValueFormat.SignedPercent(gap.Value)})";
+            var detail = $"{ValueFormat.Format(def, value.Value)} · {def.TargetLabel.ToLowerInvariant()} {ValueFormat.Format(def, target.Value)}{gapText}";
+            alerts.Add((new AlertDto(status, def.Name, detail, HomeTab.GetValueOrDefault(def.Code, "overview")), Math.Abs(gap ?? 0)));
         }
 
-        foreach (var block in metrics.Yard(period.Range).GroupBy(y => y.Block))
+        foreach (var block in metrics.Yard(period.Range).GroupBy(y => ReportFactory.Label(y.Block)))
         {
-            var occupancy = block.Sum(y => y.UsedTeu) / block.Sum(y => y.CapacityTeu) * 100;
-            if (occupancy > 85)
-                alerts.Add((new AlertDto("critical", $"{block.Key} quá tải",
-                    $"Chiếm dụng {ValueFormat.Number(occupancy, 1)}% · ngưỡng 85%", "operations"), occupancy));
+            if (PortMetrics.Pct(block.Sum(y => y.UsedTeu), block.Sum(y => y.CapacityTeu)) is not { } occupancy || occupancy <= YardCriticalPct)
+                continue;
+            // Trọng số tính bằng % vượt ngưỡng, cùng thang với % lệch mục tiêu của KPI.
+            // Nếu lấy % chiếm dụng (~88) làm trọng số thì ô bãi luôn đè lên mọi KPI.
+            alerts.Add((new AlertDto("critical", $"{block.Key} quá tải",
+                $"Chiếm dụng {ValueFormat.Number(occupancy, 1)}% · ngưỡng {YardCriticalPct:0}%", "operations"),
+                (occupancy - YardCriticalPct) / YardCriticalPct * 100));
         }
 
         var gcrTarget = KpiRegistry.Get("gcr").FixedTarget!.Value;
-        foreach (var crane in metrics.Shifts(period.Range).GroupBy(s => s.Crane))
+        foreach (var crane in metrics.Shifts(period.Range).GroupBy(s => ReportFactory.Label(s.Crane)))
         {
-            var gcr = crane.Sum(s => s.Moves) / crane.Sum(s => s.Hours);
-            if (gcr < gcrTarget * 0.9)
-                alerts.Add((new AlertDto("warning", $"Cẩu {crane.Key} năng suất thấp",
-                    $"{ValueFormat.Number(gcr, 1)} moves/giờ · chỉ tiêu {gcrTarget:0}", "operations"), (gcrTarget - gcr) / gcrTarget * 100));
+            if (PortMetrics.Div(crane.Sum(s => s.Moves), crane.Sum(s => s.Hours)) is not { } gcr || gcr >= gcrTarget * 0.9)
+                continue;
+            alerts.Add((new AlertDto("warning", $"Cẩu {crane.Key} năng suất thấp",
+                $"{ValueFormat.Number(gcr, 1)} moves/giờ · chỉ tiêu {gcrTarget:0}", "operations"), (gcrTarget - gcr) / gcrTarget * 100));
         }
 
         return alerts
             .OrderBy(a => a.Alert.Severity == "critical" ? 0 : 1)
             .ThenByDescending(a => a.Weight)
-            .Take(MaxAlerts)
             .Select(a => a.Alert)
             .ToList();
     }

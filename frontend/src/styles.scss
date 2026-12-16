@@ -111,9 +111,10 @@ h1, h2, h3 { line-height: 1.25; }
 }
 
 // ===== Layout =====
-.page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 16px; }
 .page-head h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
 .page-head__busy { font-size: 12px; color: var(--text-3); }
+.page-head__period { font-size: 13px; color: var(--text-2); }
 
 .page-body { transition: opacity 0.2s; }
 .page-body.stale { opacity: 0.55; pointer-events: none; }
@@ -270,6 +271,8 @@ h1, h2, h3 { line-height: 1.25; }
   b { color: var(--text-1); }
   .btn { margin-left: auto; }
 }
+// Lỗi khi đang còn dữ liệu cũ: banner nằm trên phần số liệu đã làm mờ.
+.error-box--stale { margin-bottom: 16px; }
 
 // Khung xương giữ chỗ khi tải lần đầu — cùng kích thước nội dung thật để không nhảy layout.
 .skeleton__tile, .skeleton__card {

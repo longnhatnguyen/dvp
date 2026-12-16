@@ -5,7 +5,9 @@ namespace DvpDashboard.Api.Kpi;
 /// <summary>Định dạng số kiểu Việt Nam cho văn bản cảnh báo (FE tự định dạng phần hiển thị chính).</summary>
 public static class ValueFormat
 {
-    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
+    // Tự dựng thay vì GetCultureInfo("vi-VN"). Ảnh container không có ICU (Alpine, chiseled) chạy ở
+    // invariant globalization, khi đó tra culture theo tên sẽ ném exception.
+    private static readonly NumberFormatInfo Vi = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
 
     public static string Format(KpiDefinition def, double value) => def.Format switch
     {

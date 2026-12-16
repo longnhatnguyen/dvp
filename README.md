@@ -67,8 +67,31 @@ frontend/src/app/
 
 Chỉ tiêu cố định và ngưỡng cảnh báo được sửa tại `Kpi/KpiRegistry.cs`.
 
+### Trước khi nối dữ liệu thật
+
+Mock không có các tình huống dưới đây, nhưng dữ liệu thật sẽ có. Cần xử lý trước khi chạy thật.
+
+| Việc | Vì sao |
+|---|---|
+| Kỳ chưa hết tháng (DataEnd rơi giữa tháng) | Kế hoạch đang lấy trọn tháng nên thực hiện luỹ kế luôn trông như thiếu. Phải chia kế hoạch theo số ngày, hoặc chỉ so khi tháng đã khoá sổ. |
+| Mỗi nguồn có DataEnd riêng | TOS có số theo ngày, còn HRM và ERP chỉ khoá sổ theo tháng. Dùng chung một DataEnd thì lương và tài chính tháng gần nhất sẽ thiếu. |
+| Giá trị tham chiếu âm (kế hoạch lỗ, cùng kỳ lỗ) | % tăng giảm, biểu đồ thác nước và chiều tốt/xấu đều đang ngầm coi số tham chiếu là dương |
+| Truyền khoảng ngày xuống nguồn dữ liệu, hoặc tổng hợp sẵn theo ngày/tháng | Hiện mỗi request quét toàn bộ lịch sử 150–300 lần. Với dữ liệu nhiều năm, chi phí tăng theo tổng lịch sử chứ không theo kỳ đang xem. |
+| Đọc dữ liệu theo snapshot | Một response đọc dữ liệu hàng chục lần. Nếu nguồn làm mới giữa chừng, các con số trong cùng một màn sẽ lệch nhau. |
+| Khởi động không phụ thuộc nguồn | `Program.cs` nạp dữ liệu ngay khi khởi động, nên TOS/HRM/ERP mất kết nối thì API khởi động lại liên tục. Cần nạp lười, có retry, và có trạng thái "dữ liệu chưa sẵn sàng". |
+| Nguồn rỗng (DataStart > DataEnd) | `GetMeta` sẽ ném exception, màn hình đứng ở trạng thái lỗi |
+| Múi giờ | Thời điểm UTC từ TOS phải đổi về ngày theo giờ Việt Nam trước khi tạo `DateOnly` |
+
+Đã xử lý sẵn:
+- Mẫu số bằng 0 (ca cẩu 0 giờ, khu bãi sức chứa 0, phòng 0 người) không tính và bị bỏ khỏi xếp hạng.
+- Khoá rỗng (hãng tàu, cẩu, khu, phòng) gom vào nhóm "Không xác định".
+
 ## Lưu ý trước khi dùng thật
 
 - **Chưa có đăng nhập và phân quyền.** Phải bổ sung trước khi nối dữ liệu lương và tài chính thật.
-- **.NET 9 đã hết hỗ trợ từ tháng 11/2026.** Để nâng lên .NET 10, đổi `TargetFramework` trong file `.csproj` thành `net10.0`.
+- **.NET 9 đã hết hỗ trợ từ tháng 11/2026.**
+  - Để nâng lên .NET 10, đổi `TargetFramework` trong file `.csproj` thành `net10.0`.
+  - Nếu tạm giữ .NET 9, máy chủ phải chạy runtime **9.0.10 trở lên**. Bản 9.0.0–9.0.9 dính lỗi request smuggling của Kestrel (CVE-2025-55315, CVSS 9.9).
+- **Không chạy production với `ASPNETCORE_ENVIRONMENT=Development`.** Cả hai profile trong `launchSettings.json` đều là Development, chỉ dùng khi phát triển.
+- **Toolchain frontend:** `npm audit` báo một số lỗ hổng ở gói dùng khi build (bản build gửi tới người dùng không bị ảnh hưởng). Chạy `npm audit fix` rồi build lại.
 - Lương hiện chỉ có số tổng hợp theo phòng/đội, chưa có chi tiết từng người.

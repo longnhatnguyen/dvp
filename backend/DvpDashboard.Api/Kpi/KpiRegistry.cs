@@ -98,12 +98,21 @@ public static class KpiRegistry
 
     public static KpiDefinition Get(string code) => ByCode[code];
 
+    /// <summary>
+    /// Chênh lệch nhỏ hơn ngưỡng này (tính bằng % mục tiêu) thì coi như đạt.
+    /// Frontend dùng cùng ngưỡng cho mũi tên chênh lệch, xem MET_THRESHOLD_PCT trong kpi-tile.ts.
+    /// </summary>
+    public const double MetThresholdPct = 0.05;
+
     public static string Status(KpiDefinition def, double? value, double? target)
     {
         if (value is null || target is null || def.Direction == Direction.Neutral) return "none";
         // So sánh trên số đã làm tròn như khi hiển thị: tránh "26,0 vs chỉ tiêu 26" mà vẫn báo cảnh báo.
         var v = Math.Round(value.Value, def.Decimals);
         var t = Math.Round(target.Value, def.Decimals);
+        // Số tiền hiển thị theo tỷ hoặc triệu, nên chỉ làm tròn theo Decimals là chưa đủ.
+        // Chênh vài triệu trên 44 tỷ vẫn phải tính là đạt.
+        if (t != 0 && Math.Abs(v - t) / Math.Abs(t) * 100 < MetThresholdPct) return "good";
         return def.Direction == Direction.HigherBetter
             ? v >= t ? "good" : v >= (def.WarnBound ?? t * (1 - def.Tolerance)) ? "warning" : "critical"
             : v <= t ? "good" : v <= (def.WarnBound ?? t * (1 + def.Tolerance)) ? "warning" : "critical";

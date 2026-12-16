@@ -65,6 +65,25 @@
 .alert__detail { font-size: 12px; color: var(--text-2); }
 .alert__chevron { color: var(--text-3); transition: color 0.15s; }
 
+.alerts__more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: 4px 0 -12px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--brand-accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  &:hover { text-decoration: underline; }
+}
+.alerts__more-icon { transform: rotate(90deg); transition: transform 0.15s; }
+.alerts__more-icon--open { transform: rotate(-90deg); }
+
 .alerts__empty {
   flex: 1;
   display: grid;

@@ -21,6 +21,10 @@ export class OverviewPage {
   protected readonly dash = this.state.dashboard(signal('overview' as const));
   protected readonly tabPath = tabPath;
 
+  /** Hiện tối đa 7 mục cần chú ý, phần còn lại mở bằng nút. API trả đủ, không âm thầm cắt bớt. */
+  protected readonly alertLimit = 7;
+  protected readonly showAllAlerts = signal(false);
+
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;
   }

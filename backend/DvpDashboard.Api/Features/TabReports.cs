@@ -16,8 +16,9 @@ public static class TabReports
     public static IReadOnlyList<ReportDto> Throughput(ReportContext ctx)
     {
         var calls = ctx.Metrics.Calls(ctx.Range).ToList();
-        var byLine = calls.GroupBy(c => c.Line).Select(g => (g.Key, g.Sum(c => c.Teu))).ToList();
-        var lineCalls = calls.GroupBy(c => c.Line).ToDictionary(g => g.Key, g => (double?)g.Count());
+        var lines = calls.GroupBy(c => Label(c.Line)).ToList();
+        var byLine = lines.Select(g => (g.Key, g.Sum(c => c.Teu))).ToList();
+        var lineCalls = lines.ToDictionary(g => g.Key, g => (double?)g.Count());
 
         var mix = new ReportDto(
             "tp_mix", "Cơ cấu sản lượng", ctx.Period.Label, "segments", "TEU", KpiRegistry.Number, 0, [], [],
@@ -57,16 +58,16 @@ public static class TabReports
 
     public static IReadOnlyList<ReportDto> Operations(ReportContext ctx)
     {
-        var shifts = ctx.Metrics.Shifts(ctx.Range).GroupBy(s => s.Crane).OrderBy(g => g.Key).ToList();
+        var shifts = ctx.Metrics.Shifts(ctx.Range).GroupBy(s => Label(s.Crane)).OrderBy(g => g.Key).ToList();
         var craneMoves = shifts.ToDictionary(g => g.Key, g => (double?)g.Sum(s => s.Moves));
         var craneHours = shifts.ToDictionary(g => g.Key, g => (double?)g.Sum(s => s.Hours));
         var gcrTarget = KpiRegistry.Get("gcr").FixedTarget!.Value;
 
-        var yard = ctx.Metrics.Yard(ctx.Range).GroupBy(y => y.Block).OrderBy(g => g.Key)
-            .Select(g => (g.Key, g.Sum(y => y.UsedTeu) / g.Sum(y => y.CapacityTeu) * 100)).ToList();
-        var equipment = ctx.Metrics.Equipment(ctx.Range).GroupBy(e => e.Type)
-            .Select(g => (g.Key, g.Average(e => e.AvailabilityPct))).ToList();
-        var units = ctx.Metrics.Equipment(ctx.Range).GroupBy(e => e.Type).ToDictionary(g => g.Key, g => (double?)g.Max(e => e.Units));
+        var yard = Finite(ctx.Metrics.Yard(ctx.Range).GroupBy(y => Label(y.Block)).OrderBy(g => g.Key)
+            .Select(g => (g.Key, PortMetrics.Pct(g.Sum(y => y.UsedTeu), g.Sum(y => y.CapacityTeu)))));
+        var equipmentGroups = ctx.Metrics.Equipment(ctx.Range).GroupBy(e => Label(e.Type)).ToList();
+        var equipment = equipmentGroups.Select(g => (g.Key, g.Average(e => e.AvailabilityPct))).ToList();
+        var units = equipmentGroups.ToDictionary(g => g.Key, g => (double?)g.Max(e => e.Units));
 
         double? AvgCall(DateRange m, Func<Data.VesselCall, double> f)
         {
@@ -77,7 +78,7 @@ public static class TabReports
         return
         [
             Ranked("op_cranes", "Năng suất từng cẩu bờ", $"{ctx.Period.Label} · moves/giờ", "moves/giờ", KpiRegistry.Number, 1,
-                shifts.Select(g => (g.Key, g.Sum(s => s.Moves) / g.Sum(s => s.Hours))).ToList(),
+                Finite(shifts.Select(g => (g.Key, PortMetrics.Div(g.Sum(s => s.Moves), g.Sum(s => s.Hours))))),
                 thresholds: [new ThresholdDto($"Chỉ tiêu {gcrTarget:0}", gcrTarget, "target")],
                 tableColumns:
                 [
@@ -103,12 +104,12 @@ public static class TabReports
 
     public static IReadOnlyList<ReportDto> Workforce(ReportContext ctx)
     {
-        var depts = ctx.Metrics.Workforce(ctx.Range).GroupBy(w => w.Department).ToList();
+        var depts = ctx.Metrics.Workforce(ctx.Range).GroupBy(w => Label(w.Department)).ToList();
         var monthsInRange = Math.Max(1, ctx.Range.MonthStarts().Count());
         var avgHeadcount = depts.ToDictionary(g => g.Key, g => g.Average(w => (double)w.Headcount));
         var payroll = depts.ToDictionary(g => g.Key, g => (double?)g.Sum(w => w.TotalPay));
-        var income = depts.ToDictionary(g => g.Key, g => (double?)(g.Sum(w => w.TotalPay) / g.Sum(w => w.Headcount)));
-        var otPerHead = depts.ToDictionary(g => g.Key, g => (double?)(g.Sum(w => w.OvertimeHours) / g.Sum(w => w.Headcount)));
+        var income = depts.ToDictionary(g => g.Key, g => PortMetrics.Div(g.Sum(w => w.TotalPay), g.Sum(w => w.Headcount)));
+        var otPerHead = depts.ToDictionary(g => g.Key, g => PortMetrics.Div(g.Sum(w => w.OvertimeHours), g.Sum(w => w.Headcount)));
 
         double Sum(DateRange m, Func<Data.WorkforceMonth, double> f) => ctx.Metrics.Workforce(m).Sum(f);
 
@@ -132,7 +133,7 @@ public static class TabReports
                     ("Thu nhập BQ/tháng", "VND", KpiRegistry.Currency, 1, n => income.GetValueOrDefault(n)),
                 ]),
             Ranked("wf_overtime", "Giờ tăng ca bình quân theo phòng/đội", $"{ctx.Period.Label} · giờ/người/tháng", "giờ", KpiRegistry.Number, 1,
-                otPerHead.Select(kv => (kv.Key, kv.Value ?? 0)).ToList()),
+                Finite(otPerHead.Select(kv => (kv.Key, kv.Value)))),
         ];
     }
 
@@ -161,6 +162,10 @@ public static class TabReports
             MonthlyLines(ctx, "fn_unit", "Doanh thu và chi phí trên mỗi TEU", "revenue_per_teu", "cost_per_teu"),
         ];
     }
+
+    /// <summary>Bỏ mục không tính được (mẫu số bằng 0) khỏi bảng xếp hạng thay vì làm hỏng cả báo cáo.</summary>
+    private static List<(string Name, double Value)> Finite(IEnumerable<(string Name, double? Value)> items) =>
+        items.Where(i => i.Value is not null).Select(i => (i.Name, i.Value!.Value)).ToList();
 
     private static List<(string Name, double Value)> Aggregate(IEnumerable<IReadOnlyDictionary<string, double>> rows) =>
         rows.SelectMany(r => r).GroupBy(kv => kv.Key).Select(g => (g.Key, g.Sum(kv => kv.Value))).ToList();

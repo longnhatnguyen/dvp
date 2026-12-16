@@ -11,6 +11,12 @@ const STATUS: Record<Exclude<Status, 'none'>, { label: string; icon: IconName }>
   critical: { label: 'Chưa đạt', icon: 'critical' },
 };
 
+/**
+ * Chênh dưới 0,05% thì coi như bằng mục tiêu: không có mũi tên, không tô màu.
+ * Phải trùng với KpiRegistry.MetThresholdPct ở API (ngưỡng "Đạt mục tiêu"), nếu không ô KPI sẽ nói hai điều trái nhau.
+ */
+const MET_THRESHOLD_PCT = 0.05;
+
 function round(v: number, digits: number): number {
   const f = 10 ** digits;
   return Math.round(v * f) / f;
@@ -93,8 +99,8 @@ export class KpiTile {
     return {
       label,
       text: formatSignedPercent(gap),
-      tone: better === null || Math.abs(gap) < 0.05 ? 'neutral' : better ? 'good' : 'bad',
-      arrow: Math.abs(gap) < 0.05 ? null : gap > 0 ? 'up' : 'down',
+      tone: better === null || Math.abs(gap) < MET_THRESHOLD_PCT ? 'neutral' : better ? 'good' : 'bad',
+      arrow: Math.abs(gap) < MET_THRESHOLD_PCT ? null : gap > 0 ? 'up' : 'down',
     };
   }
 }

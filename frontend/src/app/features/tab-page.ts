@@ -12,7 +12,7 @@ import { ReportCard } from '../shared/report-card';
   imports: [KpiTile, ReportCard, PageState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" [title]="title()">
+    <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" [title]="title()" [periodLabel]="dash.data()?.period?.label ?? null">
       @if (dash.data(); as d) {
         <section class="kpi-grid kpi-grid--fixed" aria-label="Chỉ số chính"
           [style.--kpi-cols-md]="kpiCols(d.kpis.length).md" [style.--kpi-cols-lg]="kpiCols(d.kpis.length).lg">

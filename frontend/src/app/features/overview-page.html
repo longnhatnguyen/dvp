@@ -1,4 +1,4 @@
-<app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" title="Tổng quan">
+<app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" title="Tổng quan" [periodLabel]="dash.data()?.period?.label ?? null">
   @if (dash.data(); as d) {
     <section class="kpi-grid kpi-grid--4" aria-label="Chỉ số chính">
       @for (k of d.kpis; track k.code) {
@@ -25,7 +25,7 @@
         } @else {
           <div class="alerts__body">
           <ul class="alerts__list">
-            @for (a of d.alerts; track a.title) {
+            @for (a of showAllAlerts() ? d.alerts : d.alerts.slice(0, alertLimit); track a.title) {
               <li>
                 <a class="alert" [routerLink]="tabPath(a.tab)" queryParamsHandling="preserve">
                   <span class="alert__icon" [class]="'alert__icon alert__icon--' + a.severity">
@@ -42,6 +42,12 @@
             }
           </ul>
           </div>
+          @if (d.alerts.length > alertLimit) {
+            <button type="button" class="alerts__more" [attr.aria-expanded]="showAllAlerts()" (click)="showAllAlerts.set(!showAllAlerts())">
+              {{ showAllAlerts() ? 'Thu gọn' : 'Xem thêm ' + (d.alerts.length - alertLimit) + ' mục' }}
+              <app-icon name="chevron" [size]="14" [class.alerts__more-icon--open]="showAllAlerts()" class="alerts__more-icon" />
+            </button>
+          }
         }
       </section>
     </div>
