@@ -69,11 +69,7 @@ const ICONS = {
     { p: 'M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143' },
     { p: 'm2 2 20 20' },
   ],
-  check: [{ p: 'M20 6 9 17l-5-5' }],
   circle: [{ c: [12, 12, 9] }],
-  close: [{ p: 'M18 6 6 18' }, { p: 'm6 6 12 12' }],
-  lock: [{ r: [3, 11, 18, 11, 2] }, { p: 'M7 11V7a5 5 0 0 1 10 0v4' }],
-  key: [{ p: 'm15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4' }, { p: 'm21 2-9.6 9.6' }, { c: [7.5, 15.5, 5.5] }],
   logout: [{ p: 'm16 17 5-5-5-5' }, { p: 'M21 12H9' }, { p: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }],
   user: [{ c: [12, 8, 5] }, { p: 'M20 21a8 8 0 0 0-16 0' }],
   shield: [
@@ -85,7 +81,6 @@ const ICONS = {
   ],
 
   // --- phase 3b --- NEYMAR-B thêm icon ngay dưới dòng này
-  chevronLeft: [{ p: 'm15 18-6-6 6-6' }],
 } satisfies Record<string, Shape[]>;
 
 export type IconName = keyof typeof ICONS;
