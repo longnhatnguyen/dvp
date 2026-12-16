@@ -210,7 +210,7 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 | `system_role` | Xoá vai trò hệ thống, hoặc bỏ `admin:users` hay `admin:roles` khỏi nó |
 | `last_admin` | Thao tác làm hệ thống không còn tài khoản đang hoạt động nào giữ vai trò hệ thống, như khoá tài khoản hoặc gỡ vai trò |
 | `self_action` | Admin tự khoá mình, hoặc tự đặt lại mật khẩu của mình. Đổi mật khẩu của mình thì dùng change-password. |
-| `concurrency_conflict` | Hai người cùng sửa một tài khoản; người lưu sau nhận lỗi này. FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
+| `concurrency_conflict` | Hai lần lưu cùng một tài khoản chồng lên nhau trong cùng lúc; người lưu sau nhận lỗi này. Chưa bắt trường hợp lưu đè lên dữ liệu đã cũ (cần trường version, để sau; số admin ít nên rủi ro thấp). FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
 
 Đổi vai trò hoặc phòng ban **không** huỷ phiên của người dùng; quyền mới có hiệu lực trong ≤ 1 phút.
 
@@ -285,7 +285,17 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 - **FE:** có `value` và `reference` thì tự định dạng theo mục 11 và tự tính chênh lệch (điểm % với `format = "percent"`). Thiếu thì hiện `detail`.
 - **Liên kết sâu:** FE tìm thẻ trong tab `tab`: theo `reportId` (khớp `report.id`), nếu không có thì theo `kpiCode` (khớp `report.kpiCode`). Không tìm thấy thì chỉ chuyển tab.
 
-**`ReportDto.kpiCode`** (v1.1): đặt cho mọi báo cáo chi tiết đúng một KPI. Hiện có 6 báo cáo; phase 2 thêm các báo cáo khai thác có ánh xạ rõ ràng, như chiếm dụng bãi theo khu và năng suất từng cẩu. MODRIC ghi danh sách ánh xạ trong bàn giao; CR7 chép vào đây khi gộp.
+**`ReportDto.kpiCode`** (v1.1): đặt cho mọi báo cáo chi tiết đúng một KPI. Hiện có 6 báo cáo; phase 2 thêm các báo cáo khai thác có ánh xạ rõ ràng, như chiếm dụng bãi theo khu và năng suất từng cẩu. Ánh xạ sau phase 2:
+
+| Màn | Báo cáo → KPI |
+|---|---|
+| Tổng quan | `ov_teu` → teu, `ov_profit` → profit |
+| Sản lượng | `tp_monthly` → teu, `tp_calls` → vessel_calls |
+| Khai thác | `op_cranes` → gcr, `op_yard` → yard_occupancy, `op_equipment` → equipment_availability, `op_vessel_time` → port_stay |
+| Nhân sự & Lương | `wf_productivity` → teu_per_worker, `wf_payroll_per_teu` → payroll_per_teu, `wf_structure` → payroll, `wf_dept` → headcount, `wf_overtime` → overtime_hours |
+| Tài chính | `fn_revenue` → revenue, `fn_profit` → profit, `fn_cost_mix` → cost |
+
+Chưa gán, vì báo cáo gồm nhiều KPI hoặc KPI đã có thẻ chính: `tp_mix`, `tp_lines`, `tp_calendar`, `op_productivity`, `op_occupancy`, `fn_waterfall`, `fn_revenue_mix`, `fn_unit`.
 
 **Lọc theo quyền**
 
