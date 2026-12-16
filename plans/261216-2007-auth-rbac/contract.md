@@ -386,10 +386,12 @@ Tất cả đều làm ở server, trước khi tính.
 
 | Trị tuyệt đối | Hiển thị | Ví dụ |
 |---|---|---|
-| ≥ 1.000.000.000 | chia 1e9, đơn vị "tỷ" | 26.512.300.000 → "26,5 tỷ" |
+| ≥ 999.950.000 | chia 1e9, đơn vị "tỷ" | 26.512.300.000 → "26,5 tỷ"; 999.960.000 → "1,00 tỷ" |
 | ≥ 1.000.000 | chia 1e6, đơn vị "triệu" | 1.041.499 → "1,04 triệu" |
 | nhỏ hơn | số nguyên đủ, đơn vị "đ" | 229.677 → "229.677 đ" |
 
+- Mốc đổi sang "tỷ" là 999,95 triệu chứ không phải 1 tỷ, vì số sát 1 tỷ làm tròn lên sẽ thành "1.000,0 triệu".
+- Chênh lệch giữa hai số tiền cũng theo bảng này. % và điểm % luôn tính từ giá trị thô, không từ số đã làm tròn.
 - Sau khi chia: 2 chữ số thập phân nếu trị tuyệt đối nhỏ hơn 9,995, còn lại 1. Mốc 9,995 để 9,996 hiện "10,0" chứ không phải "10,00".
 - Mục đích: hai số khác nhau không được hiện giống nhau. Trước v1.1, 1.041.499 và 1.046.261 đ/TEU cùng hiện "1,0 triệu".
 - FE ghép đơn vị của KPI sau "tỷ"/"triệu", ví dụ "triệu đ/TEU". `detail` ở BE chỉ ghi "tỷ"/"triệu", vì câu đã nói rõ chỉ tiêu.
