@@ -51,6 +51,8 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 - **Làm mới quyền**
   - Claims được làm mới ít nhất mỗi phút (security stamp), nên đổi quyền có hiệu lực trong ≤ 1 phút.
   - Khoá tài khoản hoặc đặt lại mật khẩu sẽ huỷ phiên của người đó trong ≤ 1 phút.
+  - Tài khoản đã bị khoá không bao giờ nhận được cookie mới: change-password trả 401 `disabled` và xoá cookie (VAN_DIJK C1: trước đây người bị khoá tự đổi mật khẩu trong 60 giây đầu là giữ được phiên).
+  - Đăng xuất thu hồi phiên ở server: mọi phiên của người đó hết hiệu lực trong ≤ 1 phút, kể cả cookie đã bị sao lại.
 - **XSRF**
   - Khi đã đăng nhập, `GET /api/auth/me` luôn đặt cookie `XSRF-TOKEN`: không HttpOnly, SameSite=Strict, Path=/.
   - Mọi POST/PUT/DELETE, trừ login, phải gửi header `X-XSRF-TOKEN` bằng giá trị cookie đó. Angular HttpClient tự làm việc này với URL tương đối.
@@ -117,7 +119,7 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
 | `POST /api/auth/login` | `{ "userName", "password" }` | 200 `MeDto`, đặt cookie phiên | 400 validation, 401 invalid_credentials / locked_out / disabled, 429. `locked_out` và 429 có `retryAfterSeconds` (mục 1). |
 | `POST /api/auth/logout` | (rỗng) | 204, xoá cookie | 400 xsrf_invalid |
 | `GET /api/auth/me` | | 200 `MeDto` và đặt `XSRF-TOKEN` | 401 |
-| `POST /api/auth/change-password` | `{ "currentPassword", "newPassword" }` | 204. Cấp lại cookie với `mustChangePassword=false` | 400 validation (`errors.currentPassword` hoặc `errors.newPassword`) |
+| `POST /api/auth/change-password` | `{ "currentPassword", "newPassword" }` | 204. Cấp lại cookie với `mustChangePassword=false` | 400 validation (`errors.currentPassword` hoặc `errors.newPassword`); 401 `disabled`; 401 `locked_out` khi sai mật khẩu hiện tại quá số lần, tính chung bộ đếm với login |
 
 ```json
 // MeDto
@@ -145,14 +147,14 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
 | `GET /api/admin/departments` | admin:users | | `[{ "code", "name" }]` |
 | `GET /api/admin/users?search=` | admin:users | | `UserSummaryDto[]` (tìm theo userName/fullName, không phân biệt hoa thường) |
 | `POST /api/admin/users` | admin:users | `{ "userName", "fullName", "departmentCode", "roleIds" }` | 201 `{ "user": UserSummaryDto, "temporaryPassword" }` |
-| `PUT /api/admin/users/{id}` | admin:users | `{ "fullName", "departmentCode", "roleIds" }` | 200 `UserSummaryDto` |
+| `PUT /api/admin/users/{id}` | admin:users | `{ "fullName", "departmentCode", "roleIds", "concurrencyStamp" }` | 200 `UserSummaryDto` |
 | `POST /api/admin/users/{id}/reset-password` | admin:users | | 200 `{ "temporaryPassword" }`. Gỡ cả khoá tạm, để mật khẩu tạm dùng được ngay. |
 | `POST /api/admin/users/{id}/disable` | admin:users | | 204 |
 | `POST /api/admin/users/{id}/enable` | admin:users | | 204 (gỡ cả khoá tạm) |
 | `GET /api/admin/permissions` | admin:roles | | `[{ "code", "group", "name" }]` theo bảng mục 4 |
 | `GET /api/admin/roles` | admin:users **hoặc** admin:roles | | `RoleDto[]` |
 | `POST /api/admin/roles` | admin:roles | `{ "name", "description", "permissions" }` | 201 `RoleDto` |
-| `PUT /api/admin/roles/{id}` | admin:roles | như POST | 200 `RoleDto` |
+| `PUT /api/admin/roles/{id}` | admin:roles | như POST, thêm `concurrencyStamp` | 200 `RoleDto` |
 | `DELETE /api/admin/roles/{id}` | admin:roles | | 204 |
 | `GET /api/admin/audit` | admin:audit | query ở mục 7 | `{ "items": AuditDto[], "total" }` |
 
@@ -166,10 +168,11 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
   "roles": [{ "id": "…", "name": "Trưởng đơn vị" }],
   "status": "active",
   "mustChangePassword": false,
-  "lastLoginAt": "2026-12-16T13:05:00Z"
+  "lastLoginAt": "2026-12-16T13:05:00Z",
+  "concurrencyStamp": "3f0c…"
 }
 // RoleDto
-{ "id": "…", "name": "Trưởng đơn vị", "description": "…", "permissions": ["tab:workforce:own"], "userCount": 3, "system": false }
+{ "id": "…", "name": "Trưởng đơn vị", "description": "…", "permissions": ["tab:workforce:own"], "userCount": 3, "system": false, "concurrencyStamp": "9a1e…" }
 ```
 
 **Trạng thái tài khoản (`status`)**
@@ -210,7 +213,7 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 | `system_role` | Xoá vai trò hệ thống, hoặc bỏ `admin:users` hay `admin:roles` khỏi nó |
 | `last_admin` | Thao tác làm hệ thống không còn tài khoản đang hoạt động nào giữ vai trò hệ thống, như khoá tài khoản hoặc gỡ vai trò |
 | `self_action` | Admin tự khoá mình, hoặc tự đặt lại mật khẩu của mình. Đổi mật khẩu của mình thì dùng change-password. |
-| `concurrency_conflict` | Hai lần lưu cùng một tài khoản chồng lên nhau trong cùng lúc; người lưu sau nhận lỗi này. Chưa bắt trường hợp lưu đè lên dữ liệu đã cũ (cần trường version, để sau; số admin ít nên rủi ro thấp). FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
+| `concurrency_conflict` | `concurrencyStamp` gửi lên khác bản đang lưu, tức tài khoản hoặc vai trò đã bị người khác sửa sau khi form được mở; hoặc hai lần lưu chồng nhau. PUT thiếu `concurrencyStamp` trả 400 `validation`. Lý do: không có trường này, admin A lưu form cũ sẽ âm thầm cấp lại quyền mà admin B vừa gỡ. FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
 
 Đổi vai trò hoặc phòng ban **không** huỷ phiên của người dùng; quyền mới có hiệu lực trong ≤ 1 phút.
 
