@@ -1,17 +1,26 @@
+using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Kpi;
 using static DvpDashboard.Api.Features.ReportFactory;
 
 namespace DvpDashboard.Api.Features;
 
-/// <summary>Danh sách báo cáo của từng tab. Thêm/bớt báo cáo chỉ sửa ở đây.</summary>
+/// <summary>
+/// Danh sách báo cáo của từng tab. Thêm/bớt báo cáo chỉ sửa ở đây.
+/// Báo cáo người xem không được thấy thì không dựng, chứ không dựng xong rồi bỏ.
+/// <c>kpiCode</c> đặt cho báo cáo chi tiết đúng một KPI, để giao diện nhảy từ ô KPI hoặc cảnh báo tới đúng thẻ.
+/// </summary>
 public static class TabReports
 {
-    public static IReadOnlyList<ReportDto> Overview(ReportContext ctx) =>
-    [
-        MonthlyCompare(ctx, "ov_teu", "Sản lượng thông qua theo tháng", "teu"),
-        MonthlyCompare(ctx, "ov_profit", "Lợi nhuận trước thuế theo tháng", "profit"),
-    ];
+    public static IReadOnlyList<ReportDto> Overview(ReportContext ctx)
+    {
+        var reports = new List<ReportDto>();
+        if (ctx.Scope.CanView("throughput"))
+            reports.Add(MonthlyCompare(ctx, "ov_teu", "Sản lượng thông qua theo tháng", "teu"));
+        if (ctx.Scope.CanView("finance"))
+            reports.Add(MonthlyCompare(ctx, "ov_profit", "Lợi nhuận trước thuế theo tháng", "profit"));
+        return reports;
+    }
 
     public static IReadOnlyList<ReportDto> Throughput(ReportContext ctx)
     {
@@ -84,26 +93,44 @@ public static class TabReports
                 [
                     ("Moves", "moves", KpiRegistry.Number, 0, n => craneMoves.GetValueOrDefault(n)),
                     ("Giờ làm việc", "giờ", KpiRegistry.Number, 0, n => craneHours.GetValueOrDefault(n)),
-                ]),
+                ],
+                kpiCode: "gcr"),
             MonthlyLines(ctx, "op_productivity", "Năng suất cẩu bờ và giải phóng tàu", "gcr", "bph"),
             MonthlyStacked(ctx, "op_vessel_time", "Thời gian bình quân 1 lượt tàu ở cảng", "giờ", KpiRegistry.Number, 1,
             [
                 ("Làm hàng tại cầu", m => AvgCall(m, c => c.BerthHours)),
                 ("Chờ cầu", m => AvgCall(m, c => c.WaitHours)),
                 ("Thủ tục, hoa tiêu", m => AvgCall(m, c => c.OtherHours)),
-            ]),
+            ],
+            kpiCode: "port_stay"),
             Ranked("op_yard", "Chiếm dụng bãi theo khu", $"{ctx.Period.Label} · % sức chứa", "%", KpiRegistry.Percent, 1, yard,
                 sortDescending: false,
-                thresholds: [new ThresholdDto("Ngưỡng tối ưu 70%", 70, "warning"), new ThresholdDto("Quá tải 85%", 85, "critical")]),
+                thresholds: [new ThresholdDto("Ngưỡng tối ưu 70%", 70, "warning"), new ThresholdDto("Quá tải 85%", 85, "critical")],
+                kpiCode: "yard_occupancy"),
             MonthlyLines(ctx, "op_occupancy", "Chiếm dụng cầu bến và bãi", "berth_occupancy", "yard_occupancy"),
             Ranked("op_equipment", "Mức sẵn sàng thiết bị", $"{ctx.Period.Label} · %", "%", KpiRegistry.Percent, 1, equipment,
                 thresholds: [new ThresholdDto("Chỉ tiêu 93%", 93, "target")],
-                tableColumns: [("Số thiết bị", "chiếc", KpiRegistry.Number, 0, n => units.GetValueOrDefault(n))]),
+                tableColumns: [("Số thiết bị", "chiếc", KpiRegistry.Number, 0, n => units.GetValueOrDefault(n))],
+                kpiCode: "equipment_availability"),
         ];
     }
 
     public static IReadOnlyList<ReportDto> Workforce(ReportContext ctx)
     {
+        double Sum(DateRange m, Func<Data.WorkforceMonth, double> f) => ctx.Metrics.Workforce(m).Sum(f);
+
+        var structure = MonthlyStacked(ctx, "wf_structure", "Cơ cấu quỹ lương theo tháng", "VND", KpiRegistry.Currency, 1,
+        [
+            ("Lương cơ bản", m => Sum(m, w => w.BasicPay)),
+            ("Lương khoán sản lượng", m => Sum(m, w => w.OutputPay)),
+            ("Phụ cấp", m => Sum(m, w => w.Allowance)),
+            ("Tăng ca", m => Sum(m, w => w.OvertimePay)),
+        ],
+        kpiCode: "payroll");
+
+        // Chỉ xem phòng mình: bỏ báo cáo so sánh giữa các phòng và báo cáo trộn lương phòng mình với sản lượng toàn cảng.
+        if (ctx.Scope.Workforce == WorkforceScope.Own) return [structure];
+
         var depts = ctx.Metrics.Workforce(ctx.Range).GroupBy(w => Label(w.Department)).ToList();
         var monthsInRange = Math.Max(1, ctx.Range.MonthStarts().Count());
         var avgHeadcount = depts.ToDictionary(g => g.Key, g => g.Average(w => (double)w.Headcount));
@@ -111,29 +138,23 @@ public static class TabReports
         var income = depts.ToDictionary(g => g.Key, g => PortMetrics.Div(g.Sum(w => w.TotalPay), g.Sum(w => w.Headcount)));
         var otPerHead = depts.ToDictionary(g => g.Key, g => PortMetrics.Div(g.Sum(w => w.OvertimeHours), g.Sum(w => w.Headcount)));
 
-        double Sum(DateRange m, Func<Data.WorkforceMonth, double> f) => ctx.Metrics.Workforce(m).Sum(f);
-
         return
         [
             MonthlyCompare(ctx, "wf_productivity", "Năng suất lao động theo tháng", "teu_per_worker"),
             MonthlyCompare(ctx, "wf_payroll_per_teu", "Chi phí lương trên mỗi TEU", "payroll_per_teu",
                 $"Theo tháng năm {ctx.Period.Year} · VND/TEU — thấp hơn là tốt"),
-            MonthlyStacked(ctx, "wf_structure", "Cơ cấu quỹ lương theo tháng", "VND", KpiRegistry.Currency, 1,
-            [
-                ("Lương cơ bản", m => Sum(m, w => w.BasicPay)),
-                ("Lương khoán sản lượng", m => Sum(m, w => w.OutputPay)),
-                ("Phụ cấp", m => Sum(m, w => w.Allowance)),
-                ("Tăng ca", m => Sum(m, w => w.OvertimePay)),
-            ]),
+            structure,
             Ranked("wf_dept", "Lao động theo phòng/đội", $"{ctx.Period.Label} · người (bình quân)", "người", KpiRegistry.Number, 0,
                 avgHeadcount.Select(kv => (kv.Key, kv.Value)).ToList(),
                 tableColumns:
                 [
                     ("Quỹ lương", "VND", KpiRegistry.Currency, 1, n => payroll.GetValueOrDefault(n)),
                     ("Thu nhập BQ/tháng", "VND", KpiRegistry.Currency, 1, n => income.GetValueOrDefault(n)),
-                ]),
+                ],
+                kpiCode: "headcount"),
             Ranked("wf_overtime", "Giờ tăng ca bình quân theo phòng/đội", $"{ctx.Period.Label} · giờ/người/tháng", "giờ", KpiRegistry.Number, 1,
-                Finite(otPerHead.Select(kv => (kv.Key, kv.Value)))),
+                Finite(otPerHead.Select(kv => (kv.Key, kv.Value))),
+                kpiCode: "overtime_hours"),
         ];
     }
 
@@ -158,7 +179,8 @@ public static class TabReports
             waterfall,
             Ranked("fn_revenue_mix", "Cơ cấu doanh thu theo dịch vụ", $"{ctx.Period.Label} · VND", "VND", KpiRegistry.Currency, 1,
                 revenue, withShare: true),
-            Ranked("fn_cost_mix", "Cơ cấu chi phí", $"{ctx.Period.Label} · VND", "VND", KpiRegistry.Currency, 1, cost, withShare: true),
+            Ranked("fn_cost_mix", "Cơ cấu chi phí", $"{ctx.Period.Label} · VND", "VND", KpiRegistry.Currency, 1, cost, withShare: true,
+                kpiCode: "cost"),
             MonthlyLines(ctx, "fn_unit", "Doanh thu và chi phí trên mỗi TEU", "revenue_per_teu", "cost_per_teu"),
         ];
     }

@@ -1,11 +1,20 @@
+using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Data;
 
 namespace DvpDashboard.Api.Kpi;
 
-/// <summary>Tính giá trị thực hiện và mục tiêu của mọi KPI trên 1 khoảng ngày bất kỳ.</summary>
-public sealed class PortMetrics(IPortDataSource data)
+/// <summary>
+/// Tính giá trị thực hiện và mục tiêu của mọi KPI trên 1 khoảng ngày bất kỳ, trong phạm vi quyền của 1 người xem.
+/// Tạo mới cho từng request (xem <c>DashboardService.Build</c>). Không lộ nguồn dữ liệu ra ngoài:
+/// dữ liệu lương chỉ đọc được qua <see cref="Workforce"/>.
+/// </summary>
+public sealed class PortMetrics(IPortDataSource data, AccessScope scope)
 {
-    public IPortDataSource Data => data;
+    /// <summary>KPI có kế hoạch lấy từ quỹ lương, lao động hoặc giờ tăng ca. Kế hoạch này chỉ có ở cấp cảng.</summary>
+    private static readonly HashSet<string> WorkforcePlanKpis = ["headcount", "payroll", "payroll_per_teu", "teu_per_worker", "overtime_hours"];
+
+    public DateOnly DataStart => data.DataStart;
+    public DateOnly DataEnd => data.DataEnd;
 
     public bool HasData(DateRange r) => r.Start <= data.DataEnd && r.End >= data.DataStart;
 
@@ -14,7 +23,18 @@ public sealed class PortMetrics(IPortDataSource data)
     public IEnumerable<YardDay> Yard(DateRange r) => data.YardDays.Where(y => r.Contains(y.Date));
     public IEnumerable<GateDay> Gates(DateRange r) => data.GateDays.Where(g => r.Contains(g.Date));
     public IEnumerable<EquipmentMonth> Equipment(DateRange r) => data.Equipment.Where(e => r.Contains(e.Month));
-    public IEnumerable<WorkforceMonth> Workforce(DateRange r) => data.Workforce.Where(w => r.Contains(w.Month));
+
+    /// <summary>
+    /// Điểm duy nhất đọc dữ liệu nhân sự và lương. Lọc theo quyền ở đây, trước mọi phép tổng hợp:
+    /// mọi phòng, chỉ phòng của người xem, hoặc không dòng nào nếu không có quyền.
+    /// </summary>
+    public IEnumerable<WorkforceMonth> Workforce(DateRange r) => scope.Workforce switch
+    {
+        WorkforceScope.All => data.Workforce.Where(w => r.Contains(w.Month)),
+        WorkforceScope.Own => data.Workforce.Where(w => r.Contains(w.Month) && w.DepartmentCode == scope.DepartmentCode),
+        _ => [],
+    };
+
     public IEnumerable<FinanceMonth> Finance(DateRange r) => data.Finance.Where(f => r.Contains(f.Month));
     private IEnumerable<PlanMonth> Plans(DateRange r) => data.Plans.Where(p => r.Contains(p.Month));
 
@@ -58,6 +78,8 @@ public sealed class PortMetrics(IPortDataSource data)
         var def = KpiRegistry.Get(code);
         if (def.TargetKind == TargetKind.Fixed) return def.FixedTarget;
         if (def.TargetKind == TargetKind.None) return null;
+        // Người chỉ xem phòng mình không so với kế hoạch toàn cảng: vừa sai đối tượng so sánh, vừa lộ quỹ lương toàn cảng.
+        if (WorkforcePlanKpis.Contains(code) && scope.Workforce != WorkforceScope.All) return null;
 
         var plans = Plans(r).ToList();
         if (plans.Count == 0) return null;

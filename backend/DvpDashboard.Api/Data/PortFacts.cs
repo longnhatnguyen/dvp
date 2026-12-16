@@ -33,9 +33,13 @@ public sealed record GateDay(DateOnly Date, int Trucks, double TurnaroundMinutes
 /// <summary>Mức sẵn sàng của 1 loại thiết bị trong 1 tháng (Month = ngày đầu tháng).</summary>
 public sealed record EquipmentMonth(DateOnly Month, string Type, int Units, double AvailabilityPct);
 
+/// <summary>Phòng/đội. Mã dùng để phân quyền "chỉ phòng mình"; tên chỉ để hiển thị.</summary>
+public sealed record Department(string Code, string Name);
+
 /// <summary>Lao động và quỹ lương tổng hợp của 1 phòng/đội trong 1 tháng.</summary>
 public sealed record WorkforceMonth(
     DateOnly Month,
+    string DepartmentCode,
     string Department,
     int Headcount,
     double BasicPay,

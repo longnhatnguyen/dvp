@@ -44,18 +44,21 @@ public sealed class MockPortDataSource : IPortDataSource
         ("Cẩu bờ STS", 6, 96.5), ("Cẩu khung RTG", 14, 93.0), ("Xe nâng Reach Stacker", 6, 91.5), ("Xe đầu kéo", 40, 94.5),
     ];
 
-    // Tên, lao động cơ sở, lương cơ bản BQ (triệu), phụ cấp BQ (triệu), tỷ trọng lương khoán, giờ tăng ca cơ sở/người.
-    private static readonly (string Name, int Headcount, double Basic, double Allowance, double OutputShare, double OtHours)[] Departments =
+    // Mã, tên, lao động cơ sở, lương cơ bản BQ (triệu), phụ cấp BQ (triệu), tỷ trọng lương khoán, giờ tăng ca cơ sở/người.
+    private static readonly (string Code, string Name, int Headcount, double Basic, double Allowance, double OutputShare, double OtHours)[] DepartmentModel =
     [
-        ("Khai thác cầu tàu", 255, 7.6, 2.4, 0.45, 20), ("Khai thác bãi", 175, 7.2, 2.2, 0.30, 18),
-        ("Cơ giới", 195, 8.1, 2.3, 0.25, 16), ("Thương vụ – Chứng từ", 70, 8.6, 1.2, 0, 8),
-        ("Kỹ thuật – Vật tư", 62, 9.2, 1.6, 0, 10), ("An ninh – Cổng", 72, 6.6, 1.8, 0, 12),
-        ("Tài chính – Kế toán", 26, 10.4, 1.2, 0, 6), ("Hành chính – Nhân sự", 38, 8.4, 1.1, 0, 5),
+        ("KTCT", "Khai thác cầu tàu", 255, 7.6, 2.4, 0.45, 20), ("KTB", "Khai thác bãi", 175, 7.2, 2.2, 0.30, 18),
+        ("CG", "Cơ giới", 195, 8.1, 2.3, 0.25, 16), ("TVCT", "Thương vụ – Chứng từ", 70, 8.6, 1.2, 0, 8),
+        ("KTVT", "Kỹ thuật – Vật tư", 62, 9.2, 1.6, 0, 10), ("ANC", "An ninh – Cổng", 72, 6.6, 1.8, 0, 12),
+        ("TCKT", "Tài chính – Kế toán", 26, 10.4, 1.2, 0, 6), ("HCNS", "Hành chính – Nhân sự", 38, 8.4, 1.1, 0, 5),
     ];
+
+    private static readonly IReadOnlyList<Department> DepartmentList = DepartmentModel.Select(d => new Department(d.Code, d.Name)).ToList();
 
     public DateOnly DataStart => Start;
     public DateOnly DataEnd => ActualEnd;
     public int BerthCount => Berths.Length;
+    public IReadOnlyList<Department> Departments => DepartmentList;
 
     public IReadOnlyList<VesselCall> VesselCalls { get; }
     public IReadOnlyList<CraneShift> CraneShifts { get; }
@@ -251,7 +254,7 @@ public sealed class MockPortDataSource : IPortDataSource
         var outputPool = monthMoves * 110_000.0;
         var total = 0.0;
 
-        foreach (var dept in Departments)
+        foreach (var dept in DepartmentModel)
         {
             var headcount = (int)Math.Round(dept.Headcount * (1 + 0.02 * YearsSinceBase(month)) + s.Normal(0, 1.5));
             var basic = headcount * dept.Basic * 1e6 * payScale;
@@ -259,7 +262,7 @@ public sealed class MockPortDataSource : IPortDataSource
             var otPay = otHours * dept.Basic * 1e6 * payScale / 208 * 1.5;
             var allowance = headcount * dept.Allowance * 1e6;
             var output = outputPool * dept.OutputShare;
-            var row = new WorkforceMonth(month, dept.Name, headcount, basic, output, otPay, allowance, otHours);
+            var row = new WorkforceMonth(month, dept.Code, dept.Name, headcount, basic, output, otPay, allowance, otHours);
             ds.Workforce.Add(row);
             total += row.TotalPay;
         }

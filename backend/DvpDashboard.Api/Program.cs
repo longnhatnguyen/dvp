@@ -1,15 +1,18 @@
+using System.Globalization;
+using DvpDashboard.Api.Auth;
+using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
 using DvpDashboard.Api.Data.Mock;
 using DvpDashboard.Api.Features;
-using DvpDashboard.Api.Kpi;
 using Microsoft.AspNetCore.HttpLogging;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton<IPortDataSource, MockPortDataSource>();
-builder.Services.AddSingleton<PortMetrics>();
+// PortMetrics không còn là singleton: mỗi request tạo 1 bản theo phạm vi quyền của người xem (DashboardService.Build).
 builder.Services.AddSingleton<DashboardService>();
-builder.Services.AddProblemDetails();
+// Mọi lỗi có "code" và "title" tiếng Việt, kể cả lỗi do framework sinh (contract mục 1).
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiProblem.Customize);
 // Tham số sai kiểu (year=abc, year=1&year=2) → 400 ở mọi môi trường. Mặc định Development ném exception → 500.
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 builder.Services.Configure<ExceptionHandlerOptions>(o =>
@@ -39,21 +42,50 @@ var api = app.MapGroup("/api");
 
 api.MapGet("/meta", (DashboardService service) => service.GetMeta());
 
-api.MapGet("/dashboard/{tab}", (string tab, string? periodType, int? year, int? index, string? compare, DashboardService service) =>
+// Thứ tự kiểm tra theo contract mục 8: 401 → 403 must_change_password → 404 → 403 forbidden_tab → 400.
+// year/index nhận dạng chuỗi rồi tự parse, để "year=abc" trả 400 sau bước kiểm quyền chứ không chặn trước nó.
+api.MapGet("/dashboard/{tab}", (string tab, string? periodType, string? year, string? index, string? compare,
+    HttpContext http, DashboardService service) =>
 {
     if (!DashboardService.IsTab(tab))
-        return Results.Problem($"Không có tab '{tab}'.", statusCode: StatusCodes.Status404NotFound);
+        return ApiProblem.NotFound($"Không có màn '{tab}'.");
+    var scope = AccessScope.From(http.User);
+    if (!scope.CanView(tab))
+        return ApiProblem.Of(StatusCodes.Status403Forbidden, "forbidden_tab", "Bạn không có quyền xem màn này.");
+
     if (compare is not (null or "plan" or "yoy"))
-        return Results.Problem("Chế độ so sánh phải là 'plan' hoặc 'yoy'.", statusCode: StatusCodes.Status400BadRequest);
+        return ApiProblem.Validation("compare", "Chế độ so sánh phải là 'plan' hoặc 'yoy'.");
+    if (!TryParseOptionalInt(year, out var yearValue))
+        return ApiProblem.Validation("year", "Năm không hợp lệ.");
+    if (!TryParseOptionalInt(index, out var indexValue))
+        return ApiProblem.Validation("index", "Kỳ không hợp lệ.");
 
-    var period = service.ResolvePeriod(periodType, year, index);
+    var period = service.ResolvePeriod(periodType, yearValue, indexValue);
     if (period is null)
-        return Results.Problem("Kỳ báo cáo không hợp lệ hoặc nằm ngoài phạm vi dữ liệu.", statusCode: StatusCodes.Status400BadRequest);
+    {
+        var field = periodType is not (null or "month" or "quarter" or "year") ? "periodType"
+            : yearValue is { } y && !service.HasYear(y) ? "year"
+            : "index";
+        return ApiProblem.Validation(field, "Kỳ báo cáo không hợp lệ hoặc nằm ngoài phạm vi dữ liệu.");
+    }
 
-    return Results.Ok(service.Build(tab, period, compare == "yoy"));
+    return Results.Ok(service.Build(tab, period, compare == "yoy", scope));
 });
 
 // Sinh dữ liệu mock ngay khi khởi động, không để request đầu tiên phải chờ.
 app.Services.GetRequiredService<IPortDataSource>();
 
 app.Run();
+
+// Tham số số nguyên tuỳ chọn: thiếu hoặc rỗng là null; sai kiểu hoặc lặp (year=1&year=2 → "1,2") là lỗi.
+static bool TryParseOptionalInt(string? raw, out int? value)
+{
+    value = null;
+    if (string.IsNullOrWhiteSpace(raw)) return true;
+    if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)) return false;
+    value = parsed;
+    return true;
+}
+
+/// <summary>Mở cho WebApplicationFactory trong project test.</summary>
+public partial class Program { }
