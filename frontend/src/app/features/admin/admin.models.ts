@@ -84,6 +84,20 @@ export type AdminArea = 'users' | 'roles' | 'audit';
 export interface MeLite {
   userName: string;
   admin: AdminArea[];
+  /** Tên các vai trò của người đang đăng nhập (MeDto.roles). */
+  roles?: string[];
+}
+
+/** Vai trò có quyền quản trị: gán, gỡ hoặc sửa nó cần người thao tác giữ vai trò hệ thống (contract mục 6). */
+export function hasAdminPerm(perms: readonly string[]): boolean {
+  return perms.some(p => p.startsWith('admin:'));
+}
+
+/** Người đang đăng nhập có giữ vai trò hệ thống không; chưa đủ dữ liệu thì coi là không (an toàn hơn). */
+export function actorIsSystem(me: MeLite | undefined, roles: readonly Role[]): boolean {
+  if (!me?.roles) return false;
+  const system = new Set(roles.filter(r => r.system).map(r => r.name));
+  return me.roles.some(n => system.has(n));
 }
 
 // ----- Quyền (contract mục 4) -----
@@ -136,6 +150,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'login.locked': 'Tạm khoá do nhập sai',
   logout: 'Đăng xuất',
   'password.change': 'Đổi mật khẩu',
+  'password.change_failed': 'Đổi mật khẩu thất bại',
   'user.create': 'Tạo tài khoản',
   'user.update': 'Sửa tài khoản',
   'user.reset_password': 'Đặt lại mật khẩu',

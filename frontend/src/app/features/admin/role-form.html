@@ -58,7 +58,7 @@
           <legend>Quản trị</legend>
           @for (p of admins; track p.code) {
             <label class="opt" [class.locked]="isLocked(p.code)">
-              <input type="checkbox" [checked]="perms().has(p.code) || isLocked(p.code)" [disabled]="isLocked(p.code)"
+              <input type="checkbox" [checked]="perms().has(p.code) || systemLocked(p.code)" [disabled]="isLocked(p.code)"
                 (change)="toggle(p.code, $any($event.target).checked)" />
               {{ p.name }}
               @if (isLocked(p.code)) { <app-icon name="lock" [size]="14" /> }
@@ -66,6 +66,9 @@
           }
           @if (isSystem()) {
             <p class="field__hint"><app-icon name="lock" [size]="13" /> Vai trò hệ thống luôn giữ quyền quản lý tài khoản và vai trò, để hệ thống luôn có người quản trị được.</p>
+          }
+          @if (adminLocked()) {
+            <p class="field__hint"><app-icon name="lock" [size]="13" /> Nhóm này chỉ đọc: chỉ người giữ vai trò hệ thống mới thêm hoặc bỏ quyền quản trị.</p>
           }
         </fieldset>
         @if (shownErrors().permissions; as e) { <p class="field__error"><app-icon name="critical" [size]="16" />{{ e }}</p> }

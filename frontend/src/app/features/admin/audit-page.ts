@@ -7,11 +7,14 @@ import { AUDIT_LABELS, AuditEntry, AuditQuery } from './admin.models';
 import { DATE_RE, PRESET_DAYS, RangePreset, addDays, dayHeading, displayDay, spanDays, vnDay, vnTime } from './audit-time';
 
 const PAGE_SIZE = 50;
+/** Server từ chối khoảng dài hơn 366 ngày (contract mục 7). */
+const MAX_DAYS = 366;
 
 /** Sự kiện an ninh: có icon kèm chữ. `alert` thì tô màu vì có thể là dấu hiệu dò mật khẩu. */
 const SECURITY: Record<string, { icon: IconName; tone: 'warning' | 'critical' | 'plain' }> = {
   'login.failure': { icon: 'warning', tone: 'warning' },
   'login.locked': { icon: 'lock', tone: 'critical' },
+  'password.change_failed': { icon: 'warning', tone: 'warning' },
   'user.disable': { icon: 'lock', tone: 'plain' },
   'user.reset_password': { icon: 'key', tone: 'plain' },
 };
@@ -30,7 +33,8 @@ export const ACTION_GROUPS: { label: string; options: ActionOption[] }[] = [
       { value: 'login.failure', label: 'Đăng nhập thất bại' },
       { value: 'login.locked', label: 'Tạm khoá do nhập sai' },
       { value: 'logout', label: 'Đăng xuất' },
-      { value: 'password', label: 'Đổi mật khẩu' },
+      { value: 'password', label: 'Đổi mật khẩu (mọi lần)' },
+      { value: 'password.change_failed', label: 'Đổi mật khẩu thất bại' },
     ],
   },
   {
@@ -82,6 +86,9 @@ export class AdminAuditPage {
     { id: '30d', label: '30 ngày' },
   ];
   protected readonly displayDay = displayDay;
+  /** Giới hạn ô ngày để không chọn được khoảng dài hơn 366 ngày. */
+  protected readonly minFrom = computed(() => addDays(this.filters().to, 1 - MAX_DAYS));
+  protected readonly maxTo = computed(() => addDays(this.filters().from, MAX_DAYS - 1));
 
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly today = vnDay();
@@ -101,7 +108,9 @@ export class AdminAuditPage {
 
   protected readonly rangeError = computed(() => {
     const f = this.filters();
-    return f.from > f.to ? 'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.' : null;
+    if (f.from > f.to) return 'Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.';
+    if (spanDays(f.from, f.to) > MAX_DAYS) return `Khoảng ngày tối đa ${MAX_DAYS} ngày. Hãy thu hẹp khoảng thời gian.`;
+    return null;
   });
 
   private readonly query = computed<AuditQuery | undefined>(() => {

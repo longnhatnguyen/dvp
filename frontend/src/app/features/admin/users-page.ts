@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../../shared/icon';
 import { AdminApi, fold, formatVnDateTime, loadError, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
-import { UserSummary } from './admin.models';
+import { UserSummary, actorIsSystem } from './admin.models';
 import { MenuItem, RowMenu } from './row-menu';
 import { TempPassword } from './temp-password';
 import { UserForm } from './user-form';
@@ -41,6 +41,10 @@ export class AdminUsersPage {
 
   /** userName của người đang đăng nhập; null khi chưa biết, lúc đó ẩn mọi thao tác có thể là tự khoá hoặc tự đặt lại. */
   protected readonly self = computed(() => (this.me.hasValue() ? this.me.value().userName.toLowerCase() : null));
+
+  protected readonly actorSystem = computed(() =>
+    actorIsSystem(this.me.hasValue() ? this.me.value() : undefined, this.roles.hasValue() ? this.roles.value() : []),
+  );
 
   protected readonly list = computed(() => (this.users.hasValue() ? this.users.value() : []));
   protected readonly loadFailure = computed(() => {

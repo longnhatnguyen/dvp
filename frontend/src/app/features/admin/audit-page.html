@@ -16,12 +16,12 @@
   </div>
   <div class="field">
     <label for="af-from">Từ ngày</label>
-    <input id="af-from" name="from" class="input" type="date" [value]="filters().from" [max]="filters().to"
+    <input id="af-from" name="from" class="input" type="date" [value]="filters().from" [max]="filters().to" [min]="minFrom()"
       (change)="setDate('from', $any($event.target).value)" [attr.aria-invalid]="!!rangeError()" aria-describedby="af-range-err" />
   </div>
   <div class="field">
     <label for="af-to">Đến ngày</label>
-    <input id="af-to" name="to" class="input" type="date" [value]="filters().to" [min]="filters().from"
+    <input id="af-to" name="to" class="input" type="date" [value]="filters().to" [min]="filters().from" [max]="maxTo()"
       (change)="setDate('to', $any($event.target).value)" [attr.aria-invalid]="!!rangeError()" aria-describedby="af-range-err" />
   </div>
   <div class="field">
@@ -59,8 +59,10 @@
     </div>
     @if (f.forbidden) {
       <a class="btn" routerLink="/">Về trang đầu</a>
-    } @else {
+    } @else if (f.retry) {
       <button type="button" class="btn" (click)="audit.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+    } @else {
+      <button type="button" class="btn" (click)="setPreset('7d')">Về 7 ngày gần nhất</button>
     }
   </div>
 } @else if (!result()) {
