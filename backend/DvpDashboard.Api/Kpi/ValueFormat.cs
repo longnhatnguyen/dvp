@@ -20,10 +20,16 @@ public static class ValueFormat
 
     public static string SignedPercent(double value) => (value >= 0 ? "+" : "−") + Math.Abs(value).ToString("N1", Vi) + "%";
 
+    // Cùng quy tắc với formatParts ở FE (contract mục 11). Từ 1 triệu trở lên đổi sang "triệu"/"tỷ", giữ tối đa
+    // 4 chữ số có nghĩa. Nhờ vậy 1.041.499 và 1.046.261 đ/TEU hiện thành "1,04 triệu" và "1,05 triệu",
+    // không cùng ra "1,0 triệu".
     private static string Currency(double value) => Math.Abs(value) switch
     {
-        >= 1e9 => (value / 1e9).ToString("N1", Vi) + " tỷ",
-        >= 1e6 => (value / 1e6).ToString("N1", Vi) + " triệu",
+        >= 1e9 => Scaled(value / 1e9) + " tỷ",
+        >= 1e6 => Scaled(value / 1e6) + " triệu",
         _ => value.ToString("N0", Vi) + " đ",
     };
+
+    // 2 chữ số thập phân khi phần nguyên dưới 10, còn lại 1. Mốc 9,995 để số như 9,996 hiện "10,0" chứ không "10,00".
+    private static string Scaled(double v) => v.ToString(Math.Abs(v) < 9.995 ? "N2" : "N1", Vi);
 }

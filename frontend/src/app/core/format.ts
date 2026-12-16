@@ -20,6 +20,14 @@ export interface ValueParts {
   unit: string;
 }
 
+/**
+ * Số đã quy đổi sang triệu/tỷ: tối đa 4 chữ số có nghĩa, tức 2 chữ số thập phân khi phần nguyên dưới 10
+ * ("1,04 triệu"), còn lại 1 ("26,5 tỷ"). Cùng quy tắc với ValueFormat ở API (contract mục 11).
+ */
+function formatMoneyScaled(v: number): string {
+  return formatNumber(v, Math.abs(v) < 9.995 ? 2 : 1);
+}
+
 /** Tách giá trị và đơn vị để hiển thị số lớn + đơn vị nhỏ (vd "70,4" + "tỷ đ"). */
 export function formatParts(value: number | null | undefined, format: ValueFormat, decimals: number, unit: string): ValueParts {
   if (value == null || Number.isNaN(value)) return { value: '—', unit: '' };
@@ -27,8 +35,8 @@ export function formatParts(value: number | null | undefined, format: ValueForma
   switch (format) {
     case 'currency': {
       const abs = Math.abs(value);
-      if (abs >= 1e9) return { value: formatNumber(value / 1e9, 1), unit: `tỷ ${money}` };
-      if (abs >= 1e7) return { value: formatNumber(value / 1e6, 1), unit: `triệu ${money}` };
+      if (abs >= 1e9) return { value: formatMoneyScaled(value / 1e9), unit: `tỷ ${money}` };
+      if (abs >= 1e6) return { value: formatMoneyScaled(value / 1e6), unit: `triệu ${money}` };
       return { value: formatNumber(value, 0), unit: money };
     }
     case 'percent':
