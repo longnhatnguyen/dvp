@@ -1,16 +1,16 @@
+using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
-using DvpDashboard.Api.Data;
 using DvpDashboard.Api.Kpi;
 
 namespace DvpDashboard.Api.Features;
 
-/// <summary>Ngữ cảnh dựng báo cáo cho 1 kỳ + chế độ so sánh.</summary>
-public sealed class ReportContext(PortMetrics metrics, Period period, bool yoy)
+/// <summary>Ngữ cảnh dựng báo cáo cho 1 kỳ + chế độ so sánh + phạm vi quyền của người xem.</summary>
+public sealed class ReportContext(PortMetrics metrics, Period period, bool yoy, AccessScope scope)
 {
     private static readonly string[] MonthNames = Enumerable.Range(1, 12).Select(m => $"T{m}").ToArray();
 
     public PortMetrics Metrics => metrics;
-    public IPortDataSource Data => metrics.Data;
+    public AccessScope Scope => scope;
     public Period Period => period;
     public DateRange Range => period.Range;
     public bool Yoy => yoy;
@@ -27,7 +27,7 @@ public sealed class ReportContext(PortMetrics metrics, Period period, bool yoy)
     public string CompareSeriesName(KpiDefinition def) => yoy ? $"Năm {period.Year - 1}" : def.TargetLabel;
 
     public double? ActualOrNull(string code, DateRange month) =>
-        month.Start > Data.DataEnd ? null : metrics.Value(code, month);
+        month.Start > metrics.DataEnd ? null : metrics.Value(code, month);
 }
 
 public static class ReportFactory
@@ -66,15 +66,16 @@ public static class ReportFactory
     /// <summary>Cột chồng theo tháng — các thành phần của một tổng.</summary>
     public static ReportDto MonthlyStacked(
         ReportContext ctx, string id, string title, string unit, string format, int decimals,
-        IReadOnlyList<(string Name, Func<DateRange, double?> Value)> parts)
+        IReadOnlyList<(string Name, Func<DateRange, double?> Value)> parts,
+        string? kpiCode = null)
     {
         var series = parts
             .Select(p => new SeriesDto(p.Name, "part",
-                ctx.YearMonths.Select(m => m.Start > ctx.Data.DataEnd ? null : p.Value(m)).ToList()))
+                ctx.YearMonths.Select(m => m.Start > ctx.Metrics.DataEnd ? null : p.Value(m)).ToList()))
             .ToList();
         return new ReportDto(
             id, title, $"Theo tháng năm {ctx.Period.Year} · {unit}", "stacked-bar",
-            unit, format, decimals, ctx.MonthLabels, series, Highlight: ctx.Highlight);
+            unit, format, decimals, ctx.MonthLabels, series, Highlight: ctx.Highlight, KpiCode: kpiCode);
     }
 
     /// <summary>Thanh ngang xếp hạng (hoặc giữ thứ tự cố định) cho 1 thước đo, kèm cột phụ chỉ hiện ở bảng.</summary>
@@ -84,7 +85,8 @@ public static class ReportFactory
         bool sortDescending = true,
         IReadOnlyList<ThresholdDto>? thresholds = null,
         IReadOnlyList<(string Name, string Unit, string Format, int Decimals, Func<string, double?> Value)>? tableColumns = null,
-        bool withShare = false)
+        bool withShare = false,
+        string? kpiCode = null)
     {
         var ordered = sortDescending ? items.OrderByDescending(i => i.Value).ToList() : items.ToList();
         var names = ordered.Select(i => i.Name).ToList();
@@ -100,6 +102,6 @@ public static class ReportFactory
         foreach (var col in tableColumns ?? [])
             series.Add(new SeriesDto(col.Name, "table", names.Select(col.Value).ToList(), col.Unit, col.Format, col.Decimals));
 
-        return new ReportDto(id, title, subtitle, "hbar", unit, format, decimals, names, series, Thresholds: thresholds);
+        return new ReportDto(id, title, subtitle, "hbar", unit, format, decimals, names, series, Thresholds: thresholds, KpiCode: kpiCode);
     }
 }

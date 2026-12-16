@@ -1,0 +1,156 @@
+using System.Globalization;
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using DvpDashboard.Api.Contracts;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace DvpDashboard.Api.Auth;
+
+/// <summary>
+/// Thư mục dữ liệu cục bộ (mặc định App_Data trong thư mục project, đã gitignore):
+/// DB tài khoản, khoá Data Protection, file mật khẩu demo. Đổi bằng cấu hình <c>AppData:Path</c>.
+/// </summary>
+public sealed record AppPaths(string DataDirectory, string KeysDirectory, string DemoAccountsFile, string AuthConnectionString)
+{
+    public static AppPaths From(IConfiguration config, IHostEnvironment env)
+    {
+        var dataDirectory = Path.GetFullPath(Path.Combine(env.ContentRootPath, config["AppData:Path"] ?? "App_Data"));
+        var connection = new SqliteConnectionStringBuilder(
+            config.GetConnectionString("Auth") ?? $"Data Source={Path.Combine(dataDirectory, "dvp-auth.db")}");
+        // Đường dẫn tương đối tính từ thư mục project, không phải thư mục đang đứng khi chạy lệnh,
+        // để DB không bị tạo ở chỗ ngoài .gitignore.
+        if (connection.DataSource is { Length: > 0 } source && source != ":memory:" && !Path.IsPathRooted(source))
+            connection.DataSource = Path.GetFullPath(Path.Combine(env.ContentRootPath, source));
+        return new AppPaths(dataDirectory, Path.Combine(dataDirectory, "keys"), Path.Combine(dataDirectory, "demo-accounts.txt"),
+            connection.ToString());
+    }
+}
+
+/// <summary>Thêm vào cookie phiên: họ tên, mã phòng, cờ phải đổi mật khẩu. Vai trò và quyền (perm) do lớp cha thêm.</summary>
+public sealed class AppClaimsPrincipalFactory(
+    UserManager<AppUser> userManager, RoleManager<AppRole> roleManager, IOptions<IdentityOptions> options)
+    : UserClaimsPrincipalFactory<AppUser, AppRole>(userManager, roleManager, options)
+{
+    protected override async Task<ClaimsIdentity> GenerateClaimsAsync(AppUser user)
+    {
+        var identity = await base.GenerateClaimsAsync(user);
+        identity.AddClaim(new Claim(AppClaims.FullName, user.FullName));
+        if (!string.IsNullOrEmpty(user.DepartmentCode))
+            identity.AddClaim(new Claim(AppClaims.Department, user.DepartmentCode));
+        identity.AddClaim(new Claim(AppClaims.MustChangePassword, user.MustChangePassword ? "true" : "false"));
+        return identity;
+    }
+}
+
+public static class AuthSetup
+{
+    public const string LoginRateLimitPolicy = "login";
+    public const string XsrfHeader = "X-XSRF-TOKEN";
+    public const string XsrfCookie = "XSRF-TOKEN";
+
+    public static WebApplicationBuilder AddDvpAuth(this WebApplicationBuilder builder)
+    {
+        var services = builder.Services;
+        var config = builder.Configuration;
+        // Development chạy http://localhost nên cookie theo request; mọi môi trường khác bắt buộc HTTPS.
+        var securePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+
+        // Đọc đường dẫn lúc tạo service, không lúc đăng ký, để cấu hình ghi đè (test) luôn có hiệu lực.
+        services.AddSingleton(sp => AppPaths.From(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()));
+        services.AddDbContext<AuthDbContext>((sp, o) => o.UseSqlite(sp.GetRequiredService<AppPaths>().AuthConnectionString));
+
+        services.AddIdentityCore<AppUser>(o =>
+            {
+                o.Password.RequiredLength = 10;
+                o.Password.RequireDigit = true;
+                o.Password.RequireLowercase = false;
+                o.Password.RequireUppercase = false;
+                o.Password.RequireNonAlphanumeric = false;
+                o.Password.RequiredUniqueChars = 1;
+                o.Lockout.MaxFailedAccessAttempts = 5;
+                o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+                o.Lockout.AllowedForNewUsers = true;
+                o.User.AllowedUserNameCharacters = "abcdefghijklmnopqrstuvwxyz0123456789._-";
+            })
+            .AddRoles<AppRole>()
+            .AddEntityFrameworkStores<AuthDbContext>()
+            .AddSignInManager()
+            .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>()
+            .AddErrorDescriber<VietnameseIdentityErrorDescriber>()
+            .AddPasswordValidator<LetterPasswordValidator>();
+
+        services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        services.ConfigureApplicationCookie(o =>
+        {
+            o.Cookie.Name = "dvp.auth";
+            o.Cookie.HttpOnly = true;
+            o.Cookie.SameSite = SameSiteMode.Strict;
+            o.Cookie.SecurePolicy = securePolicy;
+            o.ExpireTimeSpan = TimeSpan.FromMinutes(60);
+            o.SlidingExpiration = true;
+            // Đây là API: trả 401/403 kèm ProblemDetails, không chuyển hướng sang trang đăng nhập.
+            // Giữ nguyên Events.OnValidatePrincipal (kiểm security stamp) do AddIdentityCookies gắn.
+            o.Events.OnRedirectToLogin = ctx => ApiProblem.WriteAsync(ctx.HttpContext, StatusCodes.Status401Unauthorized,
+                "unauthenticated", "Bạn chưa đăng nhập hoặc phiên làm việc đã hết hạn.");
+            o.Events.OnRedirectToAccessDenied = ctx => ApiProblem.WriteAsync(ctx.HttpContext, StatusCodes.Status403Forbidden,
+                "forbidden", "Bạn không có quyền thực hiện thao tác này.");
+        });
+        // Claims (quyền, phòng, cờ đổi mật khẩu) đọc lại từ DB sau mỗi khoảng này; khoá tài khoản hay đổi quyền có hiệu lực trong ≤ 1 phút.
+        services.Configure<SecurityStampValidatorOptions>(o =>
+            o.ValidationInterval = TimeSpan.FromSeconds(Math.Max(0, config.GetValue("Auth:ClaimsRefreshSeconds", 60))));
+
+        // Khoá lưu ra đĩa để cookie còn hiệu lực sau khi khởi động lại. Tên ứng dụng cố định để khoá không phụ thuộc đường dẫn cài đặt.
+        services.AddDataProtection().SetApplicationName("DvpDashboard");
+        services.AddOptions<KeyManagementOptions>().Configure<AppPaths, ILoggerFactory>((o, paths, loggers) =>
+            o.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(paths.KeysDirectory), loggers));
+
+        services.AddAntiforgery(o =>
+        {
+            o.HeaderName = XsrfHeader;
+            o.Cookie.Name = "dvp.af";
+            o.Cookie.HttpOnly = true;
+            o.Cookie.SameSite = SameSiteMode.Strict;
+            o.Cookie.SecurePolicy = securePolicy;
+        });
+
+        services.AddRateLimiter(o =>
+        {
+            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            o.OnRejected = (ctx, _) =>
+            {
+                var extensions = new Dictionary<string, object?>();
+                if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
+                    var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+                    ctx.HttpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+                    extensions["retryAfterSeconds"] = seconds;
+                }
+                return new ValueTask(ApiProblem.WriteAsync(ctx.HttpContext, StatusCodes.Status429TooManyRequests, "rate_limited",
+                    "Máy này đăng nhập quá nhiều lần trong 1 phút. Vui lòng thử lại sau.", extensions));
+            };
+            // Cửa sổ cố định theo IP. Sau reverse proxy cần ForwardedHeaders, nếu không mọi người dùng chung 1 hạn mức.
+            o.AddPolicy(LoginRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = Math.Max(1, config.GetValue("RateLimit:LoginPerMinute", 10)),
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }));
+        });
+
+        // Mọi endpoint cần đăng nhập, trừ endpoint đánh dấu AllowAnonymous (chỉ có login).
+        services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+        services.AddSingleton<AuditLog>();
+        return builder;
+    }
+}

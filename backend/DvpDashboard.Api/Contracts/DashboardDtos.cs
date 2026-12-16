@@ -56,7 +56,27 @@ public sealed record SegmentPartDto(string Name, double Value);
 
 public sealed record CalendarPointDto(string Date, double Value);
 
-public sealed record AlertDto(string Severity, string Title, string Detail, string Tab);
+/// <summary>
+/// Một mục "Cần chú ý". Từ contract v1.1 có thêm các trường số ở cuối (đều có thể null):
+/// cảnh báo KPI có <paramref name="KpiCode"/>, cảnh báo báo cáo (khu bãi, cẩu) có <paramref name="ReportId"/>.
+/// ReferenceKind: "plan" (so với kế hoạch) | "threshold" (chỉ tiêu cố định hoặc ngưỡng).
+/// </summary>
+public sealed record AlertDto(
+    string Severity,
+    string Title,
+    string Detail,
+    string Tab,
+    string? KpiCode = null,
+    string? ReportId = null,
+    double? Value = null,
+    double? Reference = null,
+    string? ReferenceKind = null,
+    string? Unit = null,
+    string? Format = null,
+    int? Decimals = null);
+
+/// <summary>Phòng mà số nhân sự và lương trong response được giới hạn vào (chỉ khi quyền là "own").</summary>
+public sealed record ScopeDto(string DepartmentCode, string DepartmentName);
 
 public sealed record DashboardDto(
     string Tab,
@@ -67,6 +87,7 @@ public sealed record DashboardDto(
     bool Simulated,
     IReadOnlyList<KpiValueDto> Kpis,
     IReadOnlyList<ReportDto> Reports,
-    IReadOnlyList<AlertDto> Alerts);
+    IReadOnlyList<AlertDto> Alerts,
+    ScopeDto? Scope);
 
 public sealed record MetaDto(string DataStart, string DataEnd, PeriodDto DefaultPeriod, bool Simulated);

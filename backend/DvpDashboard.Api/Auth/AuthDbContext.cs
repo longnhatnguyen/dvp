@@ -1,0 +1,72 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace DvpDashboard.Api.Auth;
+
+/// <summary>Tài khoản. Không xoá cứng, chỉ khoá (<see cref="IsDisabled"/>). Tên đăng nhập luôn là chữ thường.</summary>
+public sealed class AppUser : IdentityUser
+{
+    public string FullName { get; set; } = "";
+
+    /// <summary>Mã phòng (contract mục 3), null nếu không thuộc phòng nào.</summary>
+    public string? DepartmentCode { get; set; }
+
+    /// <summary>Admin đã khoá. Khác với khoá tạm do nhập sai mật khẩu (<see cref="IdentityUser{TKey}.LockoutEnd"/>).</summary>
+    public bool IsDisabled { get; set; }
+
+    public bool MustChangePassword { get; set; }
+
+    /// <summary>Giờ UTC.</summary>
+    public DateTime? LastLoginAt { get; set; }
+}
+
+/// <summary>Vai trò là một gói quyền; quyền lưu ở role claim <see cref="AppClaims.Permission"/>.</summary>
+public sealed class AppRole : IdentityRole
+{
+    public string Description { get; set; } = "";
+
+    /// <summary>Vai trò hệ thống: không xoá được, không bỏ được admin:users và admin:roles.</summary>
+    public bool IsSystem { get; set; }
+}
+
+/// <summary>Một dòng nhật ký (contract mục 7). Detail viết tiếng Việt, không bao giờ chứa mật khẩu.</summary>
+public sealed class AuditEntry
+{
+    public long Id { get; set; }
+
+    /// <summary>Giờ UTC.</summary>
+    public DateTime AtUtc { get; set; }
+
+    public string UserName { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public string? Ip { get; set; }
+}
+
+public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : IdentityDbContext<AppUser, AppRole, string>(options)
+{
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<AppUser>(e =>
+        {
+            e.Property(u => u.FullName).HasMaxLength(100);
+            e.Property(u => u.DepartmentCode).HasMaxLength(16);
+        });
+
+        builder.Entity<AppRole>(e => e.Property(r => r.Description).HasMaxLength(200));
+
+        builder.Entity<AuditEntry>(e =>
+        {
+            e.Property(a => a.UserName).HasMaxLength(AuditLog.UserNameMaxLength);
+            e.Property(a => a.Action).HasMaxLength(32);
+            e.Property(a => a.Detail).HasMaxLength(AuditLog.DetailMaxLength);
+            e.Property(a => a.Ip).HasMaxLength(64);
+            e.HasIndex(a => a.AtUtc);
+        });
+    }
+}

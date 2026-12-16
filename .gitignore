@@ -8,6 +8,9 @@ obj/
 .vs/
 *.user
 
+# Dữ liệu cục bộ của API: DB tài khoản (mật khẩu đã băm), khoá Data Protection, mật khẩu demo. Không bao giờ commit.
+App_Data/
+
 # Node / Angular (frontend/.gitignore có quy tắc chi tiết hơn)
 node_modules/
 dist/
