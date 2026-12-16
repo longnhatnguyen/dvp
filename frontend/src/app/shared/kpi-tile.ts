@@ -1,15 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { Tone, formatParts, formatValue, gapTone, kpiComparisons } from '../core/format';
+import { Tone, formatParts, formatValue, gapTone, kpiComparisons, targetShort } from '../core/format';
 import { KpiValue } from '../core/models';
 import { Icon, IconName } from './icon';
 
-const STATUS: Record<'good' | 'warning' | 'critical', { label: string; icon: IconName }> = {
-  good: { label: 'Đạt mục tiêu', icon: 'good' },
-  warning: { label: 'Cần theo dõi', icon: 'warning' },
-  critical: { label: 'Chưa đạt', icon: 'critical' },
-};
+interface StatusView {
+  key: 'good' | 'warning' | 'critical';
+  /** Phần luôn hiện. */
+  label: string;
+  /** Mốc so, ẩn ở ô hẹp: " KH", " chỉ tiêu". */
+  ref: string;
+  icon: IconName;
+}
 
 interface LineView {
   kind: 'plan' | 'yoy';
@@ -49,9 +52,17 @@ export class KpiTile {
   /** Chỉ số nhân sự, lương mới tính theo phòng; các ô khác vẫn là số toàn cảng. */
   protected readonly scopeName = computed(() => (this.kpi().tab === 'workforce' ? this.scope() : null));
 
-  protected readonly status = computed(() => {
-    const s = this.kpi().status;
-    return s === 'none' ? null : { key: s, ...STATUS[s] };
+  /** Trạng thái do API tính theo KH hoặc chỉ tiêu, không đổi theo "So với", nên ghi rõ mốc so. */
+  protected readonly status = computed<StatusView | null>(() => {
+    const k = this.kpi();
+    const short = targetShort(k.targetLabel);
+    const ref = ' ' + (short === 'KH' ? short : short.toLowerCase());
+    switch (k.status) {
+      case 'good': return { key: 'good', label: 'Đạt', ref, icon: 'check' };
+      case 'warning': return { key: 'warning', label: 'Cần theo dõi', ref: '', icon: 'warning' };
+      case 'critical': return { key: 'critical', label: 'Chưa đạt', ref, icon: 'critical' };
+      default: return null;
+    }
   });
 
   protected readonly lines = computed<LineView[]>(() => {
@@ -67,7 +78,7 @@ export class KpiTile {
     const scope = this.scopeName();
     const head = `${k.name}${scope ? ' · ' + scope : ''}: ${formatValue(k.value, k.format, k.decimals, k.unit)}`;
     const lines = this.lines().map(l => `${l.label} ${l.reference}, chênh ${l.delta}`);
-    return [head, s ? s.label : null, ...lines].filter(Boolean).join('. ');
+    return [head, s ? s.label + s.ref : null, ...lines].filter(Boolean).join('. ');
   });
 
   /** Sparkline 12 tháng, nét mảnh màu trung tính, điểm cuối (kỳ đang xem) màu nhấn. Polyline thuần, không cần thư viện. */
