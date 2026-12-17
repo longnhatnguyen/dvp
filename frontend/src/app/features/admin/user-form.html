@@ -110,7 +110,7 @@
           <p class="muted">Chưa thấy màn nào. {{ roleIds().length ? '' : 'Chọn ít nhất một vai trò.' }}</p>
         }
         @if (visibility().needsDepartment) {
-          <p class="warn"><app-icon name="warning" [size]="15" />Nhân sự &amp; Lương chưa hiện vì chưa chọn phòng ban.</p>
+          <p class="warn"><app-icon name="warning" [size]="15" />Màn Nhân sự chưa hiện vì chưa chọn phòng ban.</p>
         }
         @if (change(); as c) {
           <p class="change" role="status">So với hiện tại: {{ c }}</p>

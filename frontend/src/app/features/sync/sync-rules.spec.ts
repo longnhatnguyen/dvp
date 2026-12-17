@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { Problem } from '../../core/auth-rules';
 import {
   SyncRun, defaultSyncFrom, periodChoices, periodFailure, runDuration, syncFailure, validatePeriod, validateReason, validateSyncRange,
-  parseVesselOrder, toggleVesselOrder,
+  parseVesselOrder, toggleVesselOrder, vesselNumber,
 } from './sync-rules';
 
 const problem = (p: Partial<Problem>): Problem => ({ status: 400, code: null, title: null, errors: {}, retryAfterSeconds: null, ...p });
@@ -151,5 +151,19 @@ describe('sắp xếp chuyến tàu (contract 12.1, 14)', () => {
     assert.deepEqual(toggleVesselOrder({ sort: 'atd', dir: 'asc' }, 'atd'), { sort: 'atd', dir: 'desc' });
     assert.deepEqual(toggleVesselOrder({ sort: 'atd', dir: 'desc' }, 'atd'), { sort: 'atd', dir: 'asc' });
     assert.deepEqual(toggleVesselOrder({ sort: 'atd', dir: 'desc' }, 'shipKey'), { sort: 'shipKey', dir: 'asc' });
+  });
+});
+
+describe('số của chuyến (contract v1.9 mục 12.3): TEU/cont và RoRo null độc lập', () => {
+  test('null là "—", không phải 0; 0 thật vẫn là 0', () => {
+    assert.equal(vesselNumber(null), '—');
+    assert.equal(vesselNumber(undefined), '—');
+    assert.equal(vesselNumber(0), '0');
+  });
+  test('chỉ xem được Sản lượng: TEU có số, RoRo là "—"; chỉ RoRo thì ngược lại', () => {
+    const tp = { teu: 1250, boxes: 800, roroUnits: null, roroTonnes: null };
+    assert.deepEqual([vesselNumber(tp.teu), vesselNumber(tp.boxes), vesselNumber(tp.roroUnits), vesselNumber(tp.roroTonnes, 1)], ['1.250', '800', '—', '—']);
+    const rr = { teu: null, boxes: null, roroUnits: 42, roroTonnes: 61.25 };
+    assert.deepEqual([vesselNumber(rr.teu), vesselNumber(rr.boxes), vesselNumber(rr.roroUnits), vesselNumber(rr.roroTonnes, 1)], ['—', '—', '42', '61,3']);
   });
 });

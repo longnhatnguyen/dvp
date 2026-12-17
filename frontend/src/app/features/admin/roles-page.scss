@@ -2,7 +2,7 @@
 .head-action { margin-left: auto; }
 .notice { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: -8px 0 8px; font-size: 13px; color: var(--good-text); }
 
-// Rộng: ma trận đủ 7 vai trò × 8 quyền. Hẹp: mỗi vai trò một khối, quyền ghi bằng chữ.
+// Rộng: ma trận vai trò × module (số báo cáo) và quyền ngoài cây. Hẹp: mỗi vai trò một khối, quyền ghi bằng chữ.
 .scroll { overflow-x: auto; }
 .compact { display: none; margin: 0; padding: 0; list-style: none; }
 .compact li { display: flex; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
@@ -20,7 +20,10 @@
 .role-col { width: 23%; text-align: left !important; white-space: normal; }
 tbody .role-col { position: sticky; left: 0; z-index: 1; background: var(--surface); }
 .perm { width: 8.5%; text-align: center; }
-.wf { width: 11%; text-align: center; white-space: normal; }
+.mod { width: 10%; text-align: center; }
+td.mod { line-height: 1.3; }
+.mod__view { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mod__sub { display: block; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .num { width: 7%; text-align: right; }
 .actions { width: 96px; }
 .actions__in { display: flex; justify-content: flex-end; gap: 4px; }

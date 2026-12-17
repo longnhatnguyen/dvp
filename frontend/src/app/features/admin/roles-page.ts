@@ -3,7 +3,8 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../../shared/icon';
 import { AdminApi, loadError, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
-import { PERM, PERMISSIONS, Role, actorIsSystem, describePermissions } from './admin.models';
+import { Role, actorIsSystem, describePermissions } from './admin.models';
+import { PermModule, leavesOf, moduleCount, reportsOf, scopeOf } from './permission-tree';
 import { adminTargetReadOnly } from './admin-rules';
 import { RoleForm } from './role-form';
 
@@ -29,8 +30,18 @@ export class AdminRolesPage {
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
 
-  protected readonly screens = PERMISSIONS.filter(p => p.group === 'Màn hình');
-  protected readonly admins = PERMISSIONS.filter(p => p.group === 'Quản trị');
+  /** Cây quyền (contract v1.9 mục 6): cột của ma trận và danh mục cho form vai trò. */
+  protected readonly tree = this.api.permissionsResource();
+  /** Module có báo cáo (bỏ module "Đang phát triển"): mỗi module một cột. */
+  protected readonly modules = computed(() =>
+    this.tree.hasValue() ? this.tree.value().modules.filter(m => m.status === 'active' && leavesOf(reportsOf(m)).length) : [],
+  );
+  protected readonly dataPerms = computed(() =>
+    this.tree.hasValue() ? this.tree.value().groups.flatMap(g => g.permissions).filter(p => !p.code.startsWith('admin:')) : [],
+  );
+  protected readonly admins = computed(() =>
+    this.tree.hasValue() ? this.tree.value().groups.flatMap(g => g.permissions).filter(p => p.code.startsWith('admin:')) : [],
+  );
 
   protected readonly list = computed(() =>
     this.roles.hasValue() ? [...this.roles.value()].sort((a, b) => Number(b.system) - Number(a.system)) : [],
@@ -52,10 +63,20 @@ export class AdminRolesPage {
     return r.permissions.includes(code);
   }
 
-  protected workforce(r: Role): string {
-    if (this.has(r, PERM.workforceAll)) return 'Tất cả phòng';
-    if (this.has(r, PERM.workforceOwn)) return 'Chỉ phòng mình';
-    return '';
+  /** Ô module của ma trận: số báo cáo được xem trên tổng, số báo cáo được xuất, phạm vi (Nhân sự). Null khi không có quyền nào. */
+  protected cell(r: Role, m: PermModule): { view: string; export: string | null; scope: string | null } | null {
+    const perms = new Set(r.permissions);
+    if (!moduleCount(perms, m).on) return null;
+    const reports = reportsOf(m);
+    const views = reports.filter(x => x.permissions.some(p => p.action === 'view' && perms.has(p.code))).length;
+    const exportable = reports.filter(x => x.permissions.some(p => p.action === 'export'));
+    const exports = exportable.filter(x => x.permissions.some(p => p.action === 'export' && perms.has(p.code))).length;
+    const scope = scopeOf(perms, m);
+    return {
+      view: `${views}/${reports.length}`,
+      export: `${exports}/${exportable.length}`,
+      scope: m.scope?.length ? (m.scope.find(s => s.code === scope)?.name ?? 'Chưa chọn phạm vi') : null,
+    };
   }
 
   /** Vai trò có quyền admin:* chỉ người giữ vai trò hệ thống mới xoá được (contract mục 6); form sửa ghi lý do. */

@@ -21,8 +21,20 @@ export interface Me {
   tabs: TabId[];
   workforceScope: WorkforceScope;
   admin: AdminArea[];
-  /** Contract v1.4 mục 5: có quyền `data:sync`. Thiếu (API cũ) coi là không. */
+  /** Contract v1.4 mục 5 (v1.9: = có `data.sync`). Giữ tới v2.0; FE đọc `permissions` trước. */
   canSyncData?: boolean;
+  /** Contract v1.9: mọi mã quyền hiệu lực, theo thứ tự danh mục. Thiếu (API cũ) thì dùng các trường cũ. */
+  permissions?: string[];
+  /** Contract v1.9 mục 4.2: module có ít nhất 1 màn xem được, thứ tự container, roro, finance, hr. Dựng menu từ đây. */
+  modules?: ModuleCode[];
+}
+
+export type ModuleCode = 'container' | 'roro' | 'finance' | 'hr';
+
+/** Quyền đồng bộ TOS và sửa kỳ ghi nhận: `data.sync` trong `permissions` (v1.9); API cũ thì theo `canSyncData`. */
+export function canSync(me: Me | null): boolean {
+  if (!me) return false;
+  return me.permissions ? me.permissions.includes('data.sync') : !!me.canSyncData;
 }
 
 export const LOGIN_PATH = '/dang-nhap';
@@ -50,7 +62,7 @@ export interface SyncPage {
   navLabel: string;
 }
 
-/** Trang cần quyền `data:sync` (contract v1.4 mục 12), nằm trong khu quản trị, sau 3 trang quản trị. */
+/** Trang cần quyền `data.sync` (contract v1.9 mục 12), nằm trong khu quản trị, sau 3 trang quản trị. */
 export const SYNC_PAGES: readonly SyncPage[] = [
   { path: 'quan-tri/dong-bo', label: 'Đồng bộ dữ liệu', navLabel: 'Đồng bộ' },
   { path: 'quan-tri/ky-ghi-nhan', label: 'Kỳ ghi nhận chuyến tàu', navLabel: 'Kỳ ghi nhận' },
@@ -71,7 +83,7 @@ export function visibleAdminPages(me: Me | null): AdminPage[] {
 }
 
 export function visibleSyncPages(me: Me | null): readonly SyncPage[] {
-  return me?.canSyncData ? SYNC_PAGES : [];
+  return canSync(me) ? SYNC_PAGES : [];
 }
 
 /**
@@ -110,7 +122,7 @@ export function canOpen(me: Me | null, url: string): boolean {
   if (!me) return false;
   const req = requirementOf(url);
   if (!req) return true;
-  if (req.kind === 'sync') return !!me.canSyncData;
+  if (req.kind === 'sync') return canSync(me);
   return req.kind === 'tab' ? me.tabs.includes(req.tab) : me.admin.includes(req.area);
 }
 

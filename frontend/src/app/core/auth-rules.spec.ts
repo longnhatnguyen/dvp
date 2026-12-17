@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import {
   Me,
   canOpen,
+  canSync,
   errorKind,
   homePath,
   loginError,
@@ -15,6 +16,7 @@ import {
   toProblem,
   visibleSyncPages,
 } from './auth-rules';
+import { visibleModules } from './tabs';
 
 const base: Omit<Me, 'userName' | 'department' | 'roles' | 'tabs' | 'workforceScope' | 'admin'> = {
   fullName: 'Người dùng',
@@ -198,13 +200,22 @@ describe('passwordChecks (contract mục 5)', () => {
   });
 });
 
-describe('quyền data:sync (contract v1.4): trang đồng bộ và kỳ ghi nhận', () => {
-  const syncer: Me = { ...ACCOUNTS['admin'], canSyncData: true };
-  test('chỉ mở được khi canSyncData; thiếu trường (API cũ) coi là không', () => {
+describe('quyền data.sync (contract v1.9): trang đồng bộ và kỳ ghi nhận', () => {
+  const syncer: Me = { ...ACCOUNTS['admin'], canSyncData: true, permissions: ['admin:users', 'admin:roles', 'admin:audit', 'data.sync'] };
+  test('chỉ mở được khi có data.sync', () => {
     assert.equal(canOpen(syncer, '/quan-tri/dong-bo'), true);
     assert.equal(canOpen(syncer, '/quan-tri/ky-ghi-nhan?thang=2026-11'), true);
-    assert.equal(canOpen({ ...syncer, canSyncData: false }, '/quan-tri/dong-bo'), false);
+    assert.equal(canOpen({ ...syncer, canSyncData: false, permissions: ['admin:users'] }, '/quan-tri/dong-bo'), false);
     assert.equal(canOpen(ACCOUNTS['bgd'], '/quan-tri/ky-ghi-nhan'), false);
+  });
+  test('permissions có thì đọc permissions; mã cũ data:sync không tính', () => {
+    assert.equal(canSync({ ...syncer, canSyncData: true, permissions: ['data:sync'] }), false);
+    assert.equal(canSync({ ...syncer, canSyncData: false, permissions: ['data.sync'] }), true);
+  });
+  test('API cũ chưa có permissions: theo canSyncData, thiếu thì coi là không', () => {
+    assert.equal(canSync({ ...ACCOUNTS['admin'], canSyncData: true }), true);
+    assert.equal(canSync(ACCOUNTS['admin']), false);
+    assert.equal(canSync(null), false);
   });
   test('menu chỉ có 2 trang này khi có quyền, nằm sau trang quản trị', () => {
     assert.deepEqual(visibleSyncPages(ACCOUNTS['bgd']), []);
@@ -217,5 +228,20 @@ describe('quyền data:sync (contract v1.4): trang đồng bộ và kỳ ghi nh�
   test('returnUrl tới trang đồng bộ là hợp lệ; requirementOf mang nhãn để báo "không còn quyền xem …"', () => {
     assert.equal(safeReturnUrl('/quan-tri/ky-ghi-nhan?thang=2026-11'), '/quan-tri/ky-ghi-nhan?thang=2026-11');
     assert.deepEqual(requirementOf('/quan-tri/dong-bo'), { kind: 'sync', label: 'Đồng bộ dữ liệu' });
+  });
+});
+
+describe('menu theo module (contract v1.9 mục 10)', () => {
+  const keys = (tabs: Me['tabs'], modules?: string[]) => visibleModules(tabs, modules).map(m => m.key);
+  test('dựng từ me.modules; Tổng quan theo tab overview; Hàng rời đi theo container', () => {
+    assert.deepEqual(keys(['overview', 'throughput', 'roro'], ['container', 'roro']), ['overview', 'container', 'roro', 'bulk']);
+    assert.deepEqual(keys(['overview', 'roro'], ['roro']), ['overview', 'roro']);
+    assert.deepEqual(keys(['overview', 'workforce', 'finance'], ['finance', 'hr']), ['overview', 'finance', 'workforce']);
+  });
+  test('modules rỗng: chỉ còn Tổng quan nếu có tab overview', () => {
+    assert.deepEqual(keys([], []), []);
+  });
+  test('API cũ chưa có modules: theo tabs như trước', () => {
+    assert.deepEqual(keys(['overview', 'operations']), ['overview', 'container', 'bulk']);
   });
 });

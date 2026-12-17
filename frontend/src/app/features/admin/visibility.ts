@@ -1,17 +1,20 @@
 // "Tài khoản này sẽ thấy gì", tính thuần từ quyền và phòng ban theo contract mục 4 (và mục 8 về phạm vi lương).
 // Không import Angular, để chạy spec bằng esbuild + node:test.
 
-export type DataTab = 'overview' | 'throughput' | 'operations' | 'workforce' | 'finance';
+export type DataTab = 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance';
 export type AdminPage = 'users' | 'roles' | 'audit';
+export type DataModule = 'container' | 'roro' | 'finance' | 'hr';
 
 export interface Visibility {
-  /** Theo thứ tự của contract: overview, throughput, operations, workforce, finance. */
+  /** Theo thứ tự của contract mục 4.2: overview, throughput, roro, operations, workforce, finance. */
   tabs: DataTab[];
+  /** Module có ít nhất 1 màn xem được, thứ tự container, roro, finance, hr (contract v1.9 mục 4.2). */
+  modules: DataModule[];
   workforceScope: 'all' | 'own' | null;
   admin: AdminPage[];
-  /** Có tab:workforce:own mà chưa có phòng ban: server trả errors.departmentCode (contract mục 6). */
+  /** Có `hr.scope.own` mà chưa có phòng ban: server trả errors.departmentCode (contract mục 6). */
   needsDepartment: boolean;
-  /** Có `data:sync`: thấy nút Đồng bộ, trang lịch sử đồng bộ và kỳ ghi nhận (contract v1.4 mục 4, 5). */
+  /** Có `data.sync`: thấy nút Đồng bộ, trang lịch sử đồng bộ và kỳ ghi nhận (contract v1.9 mục 4). */
   sync: boolean;
 }
 
@@ -26,20 +29,33 @@ export function permissionsOf(roleIds: readonly string[], roles: readonly RoleLi
   return new Set(roles.filter(r => ids.has(r.id)).flatMap(r => r.permissions));
 }
 
+/**
+ * Màn xem được khi có ít nhất 1 mã `.view` của màn đó (contract v1.9 mục 4.2). Màn của báo cáo suy từ mã:
+ * `container.tp_*` là Sản lượng, `container.op_*` là Khai thác, `roro.*`, `finance.*`, `hr.*` mỗi module một màn.
+ */
 export function computeVisibility(perms: ReadonlySet<string>, departmentCode: string | null): Visibility {
-  const workforceScope = perms.has('tab:workforce:all') ? 'all' : perms.has('tab:workforce:own') && departmentCode ? 'own' : null;
+  const views = [...perms].filter(c => c.endsWith('.view'));
+  const sees = (prefix: string) => views.some(c => c.startsWith(prefix));
+  const workforceScope = perms.has('hr.scope.all') ? 'all' : perms.has('hr.scope.own') && departmentCode ? 'own' : null;
   const others: DataTab[] = [];
-  if (perms.has('tab:throughput')) others.push('throughput');
-  if (perms.has('tab:operations')) others.push('operations');
-  if (workforceScope) others.push('workforce');
-  if (perms.has('tab:finance')) others.push('finance');
+  if (sees('container.tp_')) others.push('throughput');
+  if (sees('roro.')) others.push('roro');
+  if (sees('container.op_')) others.push('operations');
+  if (sees('hr.') && workforceScope) others.push('workforce');
+  if (sees('finance.')) others.push('finance');
+  const modules: DataModule[] = [];
+  if (others.includes('throughput') || others.includes('operations')) modules.push('container');
+  if (others.includes('roro')) modules.push('roro');
+  if (others.includes('finance')) modules.push('finance');
+  if (others.includes('workforce')) modules.push('hr');
   const admin = (['users', 'roles', 'audit'] as const).filter(a => perms.has(`admin:${a}`));
   return {
     tabs: others.length ? ['overview', ...others] : [],
+    modules,
     workforceScope,
     admin,
-    needsDepartment: perms.has('tab:workforce:own') && !departmentCode,
-    sync: perms.has('data:sync'),
+    needsDepartment: perms.has('hr.scope.own') && !departmentCode,
+    sync: perms.has('data.sync'),
   };
 }
 

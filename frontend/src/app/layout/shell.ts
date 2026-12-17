@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth';
-import { AdminArea, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
+import { AdminArea, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
 import { LIVE_TABS, ModuleInfo, TABS, visibleModules } from '../core/tabs';
 import { Icon, IconName } from '../shared/icon';
 import { SyncButton } from '../features/sync/sync-button';
@@ -35,8 +35,8 @@ export class Shell {
   );
 
   /** Menu theo module của Function List, chỉ có mục được phép (không có mục xám, báo cáo UX mục 4). */
-  protected readonly modules = computed<ModuleInfo[]>(() => visibleModules(visibleTabs(this.auth.me())));
-  /** Nhóm "Dữ liệu": đồng bộ TOS và kỳ ghi nhận, theo `me.canSyncData` (contract v1.4). */
+  protected readonly modules = computed<ModuleInfo[]>(() => visibleModules(visibleTabs(this.auth.me()), this.auth.me()?.modules));
+  /** Nhóm "Dữ liệu": đồng bộ TOS và kỳ ghi nhận, theo `data.sync` (contract v1.9). */
   protected readonly dataPages = computed<MenuLink[]>(() =>
     visibleSyncPages(this.auth.me()).map((p, i) => ({ key: p.path, path: p.path, navLabel: p.navLabel, icon: SYNC_ICONS[i] })),
   );
@@ -46,7 +46,7 @@ export class Shell {
   );
   /** Trang dữ liệu và quản trị: trên điện thoại nằm trong menu tài khoản khi thanh đáy đã dành cho module. */
   protected readonly extraLinks = computed(() => [...this.dataPages(), ...this.adminPages()]);
-  protected readonly canSync = computed(() => !!this.auth.me()?.canSyncData);
+  protected readonly canSync = computed(() => canSync(this.auth.me()));
   /**
    * Thanh đáy trên điện thoại chỉ gồm module đã có số; module "Đang phát triển" chuyển vào menu tài khoản.
    * Tài khoản chỉ có module chưa có số thì giữ nguyên các module đó.

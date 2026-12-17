@@ -4,103 +4,121 @@
       <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />{{ readOnlyReason }}</p>
     }
     <div class="cols">
-      <div class="col">
-        @if (readOnly()) {
-          <div class="field">
-            <span class="field__label">Tên vai trò</span>
-            <p class="readonly">{{ name() }}</p>
-          </div>
-          <div class="field">
-            <span class="field__label">Mô tả</span>
-            <p class="readonly">{{ description() || 'Không có' }}</p>
-          </div>
-        } @else {
-          <div class="field">
-            <label for="rf-name">Tên vai trò</label>
-            <input id="rf-name" name="name" class="input" maxlength="64" autocomplete="off" [value]="name()" autofocus
-              (input)="setName($any($event.target).value)" [attr.aria-invalid]="!!shownErrors().name" aria-describedby="rf-name-err" />
-            @if (shownErrors().name; as e) { <p class="field__error" id="rf-name-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
-          </div>
+      @if (readOnly()) {
+        <div class="field">
+          <span class="field__label">Tên vai trò</span>
+          <p class="readonly">{{ name() }}</p>
+        </div>
+        <div class="field">
+          <span class="field__label">Mô tả</span>
+          <p class="readonly">{{ description() || 'Không có' }}</p>
+        </div>
+      } @else {
+        <div class="field">
+          <label for="rf-name">Tên vai trò</label>
+          <input id="rf-name" name="name" class="input" maxlength="64" autocomplete="off" [value]="name()" autofocus
+            (input)="setName($any($event.target).value)" [attr.aria-invalid]="!!shownErrors().name" aria-describedby="rf-name-err" />
+          @if (shownErrors().name; as e) { <p class="field__error" id="rf-name-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+        </div>
 
-          <div class="field">
-            <label for="rf-description">Mô tả <span class="muted">(không bắt buộc)</span></label>
-            <input id="rf-description" name="description" class="input" maxlength="200" autocomplete="off" [value]="description()"
-              (input)="setDescription($any($event.target).value)" [attr.aria-invalid]="!!shownErrors().description"
-              aria-describedby="rf-description-err" />
-            @if (shownErrors().description; as e) { <p class="field__error" id="rf-description-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
-          </div>
-        }
-
-        @if (role(); as r) {
-          @if (!readOnly()) {
-            <section class="summary" aria-labelledby="rf-sum-t">
-              <h3 id="rf-sum-t">Trước khi lưu</h3>
-              @if (changes().length) {
-                <ul role="status">@for (c of changes(); track c) { <li>{{ c }}</li> }</ul>
-              } @else {
-                <p class="muted" role="status">Chưa có thay đổi nào.</p>
-              }
-              <p>
-                Ảnh hưởng {{ r.userCount ? r.userCount + ' tài khoản đang có vai trò này' : '0 tài khoản (vai trò chưa gán cho ai)' }}.
-                Hiệu lực trong ≤ 1 phút, người dùng không cần đăng nhập lại.
-              </p>
-            </section>
-          }
-        }
-      </div>
-      <div class="col">
-        <fieldset class="group">
-          <legend>Màn hình số liệu</legend>
-          @for (p of screens; track p.code) {
-            <label class="opt" [class.locked]="readOnly()">
-              <input type="checkbox" [checked]="perms().has(p.code)" [disabled]="readOnly()" (change)="toggle(p.code, $any($event.target).checked)" />
-              {{ p.name }}
-            </label>
-          }
-          <p class="field__hint">Có ít nhất một màn số liệu thì thấy thêm màn Tổng quan.</p>
-        </fieldset>
-
-        <fieldset class="group">
-          <legend>Nhân sự &amp; Lương</legend>
-          @for (s of scopes; track s.id) {
-            <label class="opt" [class.locked]="readOnly()">
-              <input type="radio" name="rf-scope" [checked]="scope() === s.id" [disabled]="readOnly()" (change)="setScope(s.id)" />
-              <span><span class="opt__name">{{ s.label }}</span><span class="opt__hint">{{ s.hint }}</span></span>
-            </label>
-          }
-        </fieldset>
-
-        <fieldset class="group">
-          <legend>Quản trị</legend>
-          @for (p of admins; track p.code) {
-            <label class="opt" [class.locked]="isLocked(p.code)">
-              <input type="checkbox" [checked]="perms().has(p.code) || systemLocked(p.code)" [disabled]="isLocked(p.code)"
-                (change)="toggle(p.code, $any($event.target).checked)" />
-              {{ p.name }}
-              @if (isLocked(p.code)) { <app-icon name="lock" [size]="14" /> }
-            </label>
-          }
-          @if (isSystem()) {
-            <p class="field__hint"><app-icon name="lock" [size]="13" /> Vai trò hệ thống luôn giữ quyền quản lý tài khoản và vai trò, để hệ thống luôn có người quản trị được.</p>
-          }
-          @if (adminLocked() && !readOnly()) {
-            <p class="field__hint"><app-icon name="lock" [size]="13" /> Nhóm này chỉ đọc: chỉ người giữ vai trò hệ thống mới thêm hoặc bỏ quyền quản trị.</p>
-          }
-        </fieldset>
-
-        <fieldset class="group">
-          <legend>Dữ liệu</legend>
-          @for (p of dataPerms; track p.code) {
-            <label class="opt" [class.locked]="isLocked(p.code)">
-              <input type="checkbox" [checked]="perms().has(p.code)" [disabled]="isLocked(p.code)" (change)="toggle(p.code, $any($event.target).checked)" />
-              <span><span class="opt__name">{{ p.name }}</span><span class="opt__hint">Bấm đồng bộ số sản lượng từ TOS, xem lịch sử đồng bộ, đổi kỳ ghi nhận của chuyến tàu</span></span>
-            </label>
-          }
-        </fieldset>
-        @if (shownErrors().permissions; as e) { <p class="field__error"><app-icon name="critical" [size]="16" />{{ e }}</p> }
-
-      </div>
+        <div class="field">
+          <label for="rf-description">Mô tả <span class="muted">(không bắt buộc)</span></label>
+          <input id="rf-description" name="description" class="input" maxlength="200" autocomplete="off" [value]="description()"
+            (input)="setDescription($any($event.target).value)" [attr.aria-invalid]="!!shownErrors().description"
+            aria-describedby="rf-description-err" />
+          @if (shownErrors().description; as e) { <p class="field__error" id="rf-description-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+        </div>
+      }
     </div>
+
+    <section class="perms" aria-labelledby="rf-perms-t">
+      <h3 id="rf-perms-t" class="perms__title">Quyền xem số liệu</h3>
+      <p class="field__hint">Tick ô của module hay của cột để chọn cả nhánh. Tick Xuất Excel thì tự có quyền Xem; bỏ Xem thì bỏ luôn Xuất Excel.</p>
+
+      @if (permErrors().length || (submitted() && shownErrors().permissions)) {
+        <div class="alert" role="alert" id="rf-perm-errors" tabindex="-1">
+          <app-icon name="critical" [size]="18" />
+          @if (permErrors().length) {
+            <ul>@for (e of permErrors(); track e) { <li>{{ e }}</li> }</ul>
+          } @else {
+            <p>{{ shownErrors().permissions }}</p>
+          }
+        </div>
+      }
+
+      @if (tree(); as t) {
+        <app-perm-tree-field [tree]="t" [index]="index()!" [perms]="perms()" [disabled]="readOnly()" [showErrors]="submitted()"
+          (permsChange)="setPerms($event)" />
+        <p class="field__hint export-note">
+          <app-icon name="info" [size]="13" />
+          <span>Xuất Excel hiện chỉ ẩn nút tải: người chỉ có quyền Xem vẫn chép được số trên màn hình. Máy chủ chặn thật khi có chức năng xuất ở máy chủ.</span>
+        </p>
+      } @else if (treeFailure(); as f) {
+        <div class="alert" role="alert">
+          <app-icon name="critical" [size]="18" />
+          <p>Không tải được danh mục quyền. {{ f }}</p>
+          <button type="button" class="btn" (click)="treeRes().reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+        </div>
+      } @else {
+        <div class="tree-skel" aria-busy="true" aria-label="Đang tải danh mục quyền">
+          @for (i of [1, 2, 3, 4]; track i) { <span></span> }
+        </div>
+      }
+    </section>
+
+    @if (tree()) {
+      <div class="cols">
+        @for (g of dataGroup(); track g.code) {
+          <fieldset class="group">
+            <legend>{{ g.name }}</legend>
+            @for (p of g.permissions; track p.code) {
+              <label class="opt" [class.locked]="isLocked(p.code)">
+                <input type="checkbox" [checked]="perms().has(p.code)" [disabled]="isLocked(p.code)" (change)="toggle(p.code, $any($event.target).checked)" />
+                <span><span class="opt__name">{{ p.name }}</span><span class="opt__hint">Bấm đồng bộ số từ TOS, xem lịch sử đồng bộ, đổi kỳ ghi nhận của chuyến tàu</span></span>
+              </label>
+            }
+          </fieldset>
+        }
+
+        @if (adminGroup(); as g) {
+          <fieldset class="group">
+            <legend>{{ g.name }}</legend>
+            @for (p of g.permissions; track p.code) {
+              <label class="opt" [class.locked]="isLocked(p.code)">
+                <input type="checkbox" [checked]="perms().has(p.code) || systemLocked(p.code)" [disabled]="isLocked(p.code)"
+                  (change)="toggle(p.code, $any($event.target).checked)" />
+                {{ p.name }}
+                @if (isLocked(p.code)) { <app-icon name="lock" [size]="14" /> }
+              </label>
+            }
+            @if (isSystem()) {
+              <p class="field__hint"><app-icon name="lock" [size]="13" /> Vai trò hệ thống luôn giữ quyền quản lý tài khoản và vai trò, để hệ thống luôn có người quản trị được.</p>
+            }
+            @if (adminLocked() && !readOnly()) {
+              <p class="field__hint"><app-icon name="lock" [size]="13" /> Nhóm này chỉ đọc: chỉ người giữ vai trò hệ thống mới thêm hoặc bỏ quyền quản trị.</p>
+            }
+          </fieldset>
+        }
+      </div>
+    }
+
+    @if (role(); as r) {
+      @if (!readOnly()) {
+        <section class="summary" aria-labelledby="rf-sum-t">
+          <h3 id="rf-sum-t">Trước khi lưu</h3>
+          @if (changes().length) {
+            <ul role="status">@for (c of changes(); track c) { <li>{{ c }}</li> }</ul>
+          } @else {
+            <p class="muted" role="status">Chưa có thay đổi nào.</p>
+          }
+          <p>
+            Ảnh hưởng {{ r.userCount ? r.userCount + ' tài khoản đang có vai trò này' : '0 tài khoản (vai trò chưa gán cho ai)' }}.
+            Hiệu lực trong ≤ 1 phút, người dùng không cần đăng nhập lại.
+          </p>
+        </section>
+      }
+    }
+
     <div aria-live="assertive">
       @if (reloaded(); as m) { <div class="alert alert--warning" role="status"><app-icon name="warning" [size]="18" /><p>{{ m }}</p></div> }
       @if (formError(); as e) { <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ e }}</p></div> }
@@ -112,7 +130,8 @@
       <button type="button" class="btn" (click)="dlg.close()" autofocus>Đóng</button>
     } @else {
       <button type="button" class="btn" (click)="dlg.close()" [disabled]="busy()">Huỷ</button>
-      <button type="submit" form="role-form" class="btn btn--primary" [disabled]="busy() || (!!role() && !changes().length && description().trim() === (role()!.description ?? ''))">
+      <button type="submit" form="role-form" class="btn btn--primary"
+        [disabled]="busy() || !tree() || (!!role() && !changes().length && description().trim() === (role()!.description ?? ''))">
         {{ busy() ? 'Đang lưu…' : role() ? 'Lưu thay đổi' : 'Tạo vai trò' }}
       </button>
     }

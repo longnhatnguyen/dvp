@@ -9,7 +9,7 @@ import { TABS } from '../../core/tabs';
 import { AdminPage, Visibility, computeVisibility, diffLabels, permissionsOf } from './visibility';
 
 const ADMIN_LABEL: Record<AdminPage, string> = { users: 'Tài khoản', roles: 'Vai trò', audit: 'Nhật ký' };
-/** Trang của quyền `data:sync` (contract v1.4), cùng tên với menu. */
+/** Trang của quyền `data.sync` (contract v1.9), cùng tên với menu. */
 const SYNC_LABELS = ['Đồng bộ dữ liệu', 'Kỳ ghi nhận chuyến tàu'];
 
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
@@ -92,8 +92,8 @@ export class UserForm {
     return new Set(this.roles().filter(r => ids.has(r.id)).flatMap(r => r.permissions));
   });
 
-  /** Contract mục 6: có vai trò chứa tab:workforce:own thì phải có phòng ban. */
-  protected readonly needsDepartment = computed(() => this.selectedPerms().has(PERM.workforceOwn) && !this.departmentCode());
+  /** Contract mục 6: có vai trò chứa `hr.scope.own` thì phải có phòng ban. */
+  protected readonly needsDepartment = computed(() => this.selectedPerms().has(PERM.scopeOwn) && !this.departmentCode());
 
   /** Tài khoản đang sửa là người cuối cùng còn hoạt động có vai trò hệ thống, nên không được bỏ vai trò đó. */
   protected readonly lastAdminBlocked = computed(() => {
@@ -155,7 +155,7 @@ export class UserForm {
     if (this.roleIds().length === 0) e.roleIds = 'Chọn ít nhất một vai trò.';
     else if (this.lastAdminBlocked())
       e.roleIds = 'Không bỏ được vai trò hệ thống: đây là tài khoản quản trị cuối cùng còn hoạt động. Gán vai trò hệ thống cho người khác trước.';
-    if (this.needsDepartment()) e.departmentCode = 'Vai trò đã chọn có quyền xem lương "chỉ phòng mình", nên cần chọn phòng ban.';
+    if (this.needsDepartment()) e.departmentCode = 'Vai trò đã chọn có phạm vi Nhân sự "chỉ phòng mình", nên cần chọn phòng ban.';
     for (const [k, v] of Object.entries(server)) if (v) e[k as Field] = v;
     return e;
   });

@@ -19,9 +19,11 @@
           <app-icon name="info" />
         </button>
       }
-      <button type="button" class="icon-btn" (click)="download()" [disabled]="isEmpty() || loading()" aria-label="Tải file Excel" title="Tải file Excel">
-        <app-icon name="download" />
-      </button>
+      @if (canExport()) {
+        <button type="button" class="icon-btn" (click)="download()" [disabled]="isEmpty() || loading()" aria-label="Tải file Excel" title="Tải file Excel">
+          <app-icon name="download" />
+        </button>
+      }
       <button type="button" class="icon-btn" (click)="openZoom()" [disabled]="isEmpty() || loading()" [attr.aria-label]="'Phóng to: ' + report().title">
         <app-icon name="expand" />
       </button>
@@ -65,7 +67,9 @@
           @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
         </div>
         <div class="card__actions">
-          <button type="button" class="icon-btn" (click)="download()" aria-label="Tải file Excel" title="Tải file Excel"><app-icon name="download" /></button>
+          @if (canExport()) {
+            <button type="button" class="icon-btn" (click)="download()" aria-label="Tải file Excel" title="Tải file Excel"><app-icon name="download" /></button>
+          }
           <button type="button" class="icon-btn" (click)="closeZoom()" aria-label="Đóng" autofocus><app-icon name="close" /></button>
         </div>
       </header>

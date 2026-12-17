@@ -9,6 +9,7 @@ import { tabPath } from '../core/tabs';
 import { Icon } from '../shared/icon';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
+import { AccessEmpty } from '../shared/access-empty';
 import { PeriodEmpty } from '../shared/period-empty';
 import { ReportCard } from '../shared/report-card';
 
@@ -18,7 +19,7 @@ const ALERTS_SHOWN = 4;
 /** Tổng quan cho Ban giám đốc: kết luận kỳ, việc cần chú ý, các chỉ số chính, rồi xu hướng sản lượng. */
 @Component({
   selector: 'app-overview-page',
-  imports: [KpiTile, ReportCard, PageState, Icon, RouterLink, PeriodEmpty],
+  imports: [AccessEmpty, KpiTile, ReportCard, PageState, Icon, RouterLink, PeriodEmpty],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './overview-page.html',
   styleUrl: './overview-page.scss',
@@ -78,10 +79,13 @@ export class OverviewPage {
     return !!d && periodIsEmpty(d);
   });
   /**
-   * Mọi ô KPI là null, hoặc không có ô nào (contract v1.7: người chỉ có quyền Tài chính/Nhân sự nhận Tổng quan trống):
-   * câu kết luận và ô "—" không nói được gì, thay bằng một khối gọn.
+   * Có ô KPI nhưng mọi ô là null: câu kết luận và ô "—" không nói được gì, thay bằng một khối gọn.
+   * Không có ô nào (thiếu nút "Chỉ tiêu", contract v1.9 mục 8) là chuyện quyền, không phải kỳ chưa có số.
    */
-  protected readonly kpisEmpty = computed(() => (this.dash.data()?.kpis ?? []).every(x => x.value == null));
+  protected readonly kpisEmpty = computed(() => {
+    const k = this.dash.data()?.kpis ?? [];
+    return k.length > 0 && k.every(x => x.value == null);
+  });
   /** Tổng quan không có khối nào theo quyền (`kpis = []`, `reports = []`). */
   protected readonly noBlocks = computed(() => {
     const d = this.dash.data();

@@ -6,6 +6,7 @@ import {
   UpdateUserRequest, UserSummary,
 } from './admin.models';
 import { temporaryPasswordMessage } from './admin-rules';
+import { PermissionTree } from './permission-tree';
 
 const BASE = '/api/admin';
 
@@ -25,6 +26,10 @@ export class AdminApi {
   }
   rolesResource() {
     return httpResource<Role[]>(() => `${BASE}/roles`);
+  }
+  /** Cây quyền (contract v1.9 mục 6), cần `admin:roles`. Nguồn duy nhất của danh mục quyền trên giao diện. */
+  permissionsResource() {
+    return httpResource<PermissionTree>(() => `${BASE}/permissions`);
   }
   departmentsResource() {
     return httpResource<Department[]>(() => `${BASE}/departments`);

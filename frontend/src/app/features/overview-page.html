@@ -2,14 +2,16 @@
   [syncLine]="syncLine()">
   @if (dash.data(); as d) {
     @if (noBlocks()) {
-    <!-- Contract v1.7: Tổng quan chỉ có Container và RoRo; tài khoản không có quyền hai module này nhận màn trống. -->
-    <div class="card ov-none" role="status">
-      <app-icon name="info" [size]="20" />
-      <p>Tổng quan chỉ gồm số liệu Container và RoRo. Tài khoản của bạn chưa được xem hai module này; chọn màn khác trên thanh điều hướng.</p>
-    </div>
-    } @else if (kpisEmpty() && !loading()) {
+    <!-- Contract v1.9 mục 8: Tổng quan chỉ có chỉ tiêu, báo cáo Container và RoRo mà vai trò được xem. -->
+    <app-access-empty screen="Tổng quan"
+      hint="Tổng quan gồm chỉ tiêu và xu hướng Container, RoRo. Vai trò của bạn chưa được xem phần nào trong đó; chọn màn khác trên thanh điều hướng." />
+    } @else if (empty() && !loading()) {
     <!-- Kỳ chưa có số (API trả 200 rỗng): không dựng câu kết luận và lưới ô "—". -->
-    <app-period-empty [periodLabel]="d.period.label" [whole]="empty()" />
+    <app-period-empty [periodLabel]="d.period.label" [whole]="true" />
+    } @else if (!d.kpis.length) {
+    <!-- Không có nút "Chỉ tiêu" của màn nào (contract v1.9 mục 8): không có câu kết luận, cảnh báo và ô KPI; chỉ còn biểu đồ. -->
+    } @else if (kpisEmpty() && !loading()) {
+    <app-period-empty [periodLabel]="d.period.label" />
     } @else {
     <!-- Thứ tự đọc: kết luận → cần chú ý → các ô → biểu đồ. Điện thoại giữ nguyên thứ tự này. -->
     <section class="card brief" aria-labelledby="brief-title">

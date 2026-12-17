@@ -9,6 +9,11 @@ export function reportHasData(r: Report): boolean {
   return r.series.some(s => s.data.some(v => v != null));
 }
 
+/** Có quyền xuất Excel báo cáo này (contract v1.9 mục 8). API cũ chưa có `actions`: như trước, ai xem cũng tải được. */
+export function canExport(r: Pick<Report, 'actions'>): boolean {
+  return !r.actions || r.actions.includes('export');
+}
+
 /**
  * Kỳ không có số nào: mọi KPI là null và mọi báo cáo trống. Từ phase 2, kỳ chưa có dữ liệu trả 200 rỗng thay cho 400,
  * nên trang hiện một khối "chưa có số liệu" gọn thay cho lưới ô "—" và thẻ trống.

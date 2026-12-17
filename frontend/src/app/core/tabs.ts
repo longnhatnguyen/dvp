@@ -1,7 +1,8 @@
 import { IconName } from '../shared/icon';
+import type { ModuleCode } from './auth-rules';
 import { TabId } from './models';
 
-/** Màn số liệu theo quyền `tab:*` (contract mục 4). Đường dẫn là nơi số của tab đó hiện ra. */
+/** Màn số liệu (`me.tabs`, contract mục 4.2, 10). Đường dẫn là nơi số của tab đó hiện ra. */
 export interface TabInfo {
   id: TabId;
   path: string;
@@ -29,9 +30,14 @@ export function tabPath(id: TabId): string {
   return '/' + (TABS.find(t => t.id === id)?.path ?? 'tong-quan');
 }
 
-/** Một mục menu theo module của Function List. Hiện khi người xem có ít nhất một tab trong `tabs`. */
+/**
+ * Một mục menu theo module của Function List. Hiện theo `me.modules` (contract v1.9 mục 10); Tổng quan theo tab `overview`.
+ * API cũ chưa có `modules` thì theo `tabs`.
+ */
 export interface ModuleInfo {
   key: string;
+  /** Mã module của `me.modules`; Tổng quan không có. */
+  module?: ModuleCode;
   path: string;
   label: string;
   shortLabel: string;
@@ -44,18 +50,17 @@ export interface ModuleInfo {
 /** Thứ tự menu: Tổng quan · Container · RoRo · Hàng rời · Tài chính · Nhân sự. */
 export const MODULES: readonly ModuleInfo[] = [
   { key: 'overview', path: 'tong-quan', label: 'Tổng quan', shortLabel: 'Tổng quan', icon: 'dashboard', tabs: ['overview'] },
-  { key: 'container', path: 'container', label: 'Container', shortLabel: 'Container', icon: 'container', tabs: ['throughput', 'operations'] },
-  // Contract v1.7: tab `roro` có khi có `tab:throughput` (tạm tới phase 3).
-  { key: 'roro', path: 'roro', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['roro'] },
-  // Hàng rời là hàng hoá như container: tạm theo quyền xem sản lượng/khai thác tới khi có phân quyền theo module (phase 3).
-  { key: 'bulk', path: 'hang-roi', label: 'Hàng rời', shortLabel: 'Hàng rời', icon: 'package', tabs: ['throughput', 'operations'], soon: true },
-  { key: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet', tabs: ['finance'], soon: true },
-  { key: 'workforce', path: 'nhan-su', label: 'Nhân sự', shortLabel: 'Nhân sự', icon: 'users', tabs: ['workforce'], soon: true },
+  { key: 'container', module: 'container', path: 'container', label: 'Container', shortLabel: 'Container', icon: 'container', tabs: ['throughput', 'operations'] },
+  { key: 'roro', module: 'roro', path: 'roro', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['roro'] },
+  // Contract v1.9 mục 10: Hàng rời chưa có mã quyền (chưa có báo cáo), hiện khi có module `container`.
+  { key: 'bulk', module: 'container', path: 'hang-roi', label: 'Hàng rời', shortLabel: 'Hàng rời', icon: 'package', tabs: ['throughput', 'operations'], soon: true },
+  { key: 'finance', module: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet', tabs: ['finance'], soon: true },
+  { key: 'workforce', module: 'hr', path: 'nhan-su', label: 'Nhân sự', shortLabel: 'Nhân sự', icon: 'users', tabs: ['workforce'], soon: true },
 ];
 
 /** Hai tab con của module Container. */
 export const CONTAINER_TABS: readonly TabId[] = ['throughput', 'operations'];
 
-export function visibleModules(tabs: readonly TabId[]): ModuleInfo[] {
-  return MODULES.filter(m => m.tabs.some(t => tabs.includes(t)));
+export function visibleModules(tabs: readonly TabId[], modules?: readonly string[] | null): ModuleInfo[] {
+  return MODULES.filter(m => (m.module && modules ? modules.includes(m.module) : m.tabs.some(t => tabs.includes(t))));
 }

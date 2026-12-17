@@ -75,11 +75,19 @@ export interface VesselVisit {
   manualReason: string | null;
   manualBy: string | null;
   manualAt: string | null;
-  /** Số liệu là null khi người xem không có `tab:throughput` (CR7, phase 2 sau review): hiện "—", không phải 0. */
+  /**
+   * Contract v1.9 mục 12.3: hai nhóm null độc lập. `teu`, `boxes` null khi không xem được màn Sản lượng;
+   * `roroUnits`, `roroTonnes` null khi không xem được màn RoRo. Null hiện "—", không phải 0 (`vesselNumber`).
+   */
   teu: number | null;
   boxes: number | null;
   roroUnits: number | null;
   roroTonnes: number | null;
+}
+
+/** Một số của chuyến: null (nhóm số không được xem) là "—", không phải 0. Mỗi ô tự xét, nên hai nhóm độc lập. */
+export function vesselNumber(v: number | null | undefined, decimals = 0): string {
+  return v == null ? '—' : v.toLocaleString('vi-VN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 // ----- Khoảng ngày đồng bộ (12.1) -----

@@ -1,0 +1,56 @@
+// Cây quyền: mỗi module một khối, bảng báo cáo × thao tác. Hẹp (điện thoại) thì ẩn cột "Đang phát triển" và thu cột.
+:host { display: grid; gap: 12px; container-type: inline-size; }
+
+.mod { border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.mod__head { display: flex; align-items: center; gap: 10px; padding: 4px 12px 4px 6px; border-bottom: 1px solid var(--border); }
+.mod--soon .mod__head { border-bottom: 0; }
+.mod__name { font-weight: 650; }
+.mod__count { margin-left: auto; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mod--soon { background: var(--surface-2); }
+.mod--soon .mod__name { color: var(--text-2); }
+.mod__soon { margin: 0; padding: 0 12px 12px 40px; font-size: 13px; color: var(--text-3); }
+.tag {
+  margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+  color: var(--text-2); font-size: 12px; font-weight: 500; white-space: nowrap;
+}
+
+.pick {
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 6px; border-radius: 6px; cursor: pointer;
+  &:has(input:disabled) { cursor: default; }
+}
+input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--brand-accent); cursor: inherit; }
+
+.scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0; padding: 6px 12px 6px 6px; border: 0; border-bottom: 1px solid var(--border); }
+.scope legend { float: left; padding: 0 6px; margin-right: 4px; font-size: 13px; font-weight: 600; line-height: 40px; }
+.pick--radio { font-size: 14px; }
+.err { flex-basis: 100%; display: flex; gap: 6px; align-items: center; margin: 0 6px 6px; font-size: 13px; color: var(--critical-text); }
+
+.grid { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+.grid th, .grid td { padding: 0 6px; height: 40px; border-top: 1px solid var(--border); font-weight: 400; text-align: left; }
+.grid thead th { height: 36px; border-top: 0; font-size: 12px; font-weight: 600; color: var(--text-2); vertical-align: middle; }
+.grid__name { padding-left: 40px !important; overflow-wrap: anywhere; }
+thead .grid__name { padding-left: 12px !important; }
+.grid__act { width: 96px; text-align: center !important; }
+.grid__act--soon { color: var(--text-3); }
+td.grid__act--soon input { opacity: 0.45; }
+.col-pick { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.soon { display: block; font-size: 11px; font-weight: 400; }
+.na { color: var(--text-3); }
+.cell { display: flex; align-items: center; justify-content: center; height: 40px; cursor: pointer; touch-action: manipulation; }
+.cell:has(input:disabled) { cursor: default; }
+td.grid__act:has(.cell) { padding: 0; }
+.screen th { padding: 0 6px; background: var(--surface-2); font-weight: 600; }
+tbody tr:not(.screen):hover { background: var(--surface-2); }
+
+@container (max-width: 520px) {
+  // Cột ẩn vẫn giữ chỗ khi table-layout: fixed (Chrome): đổi sang auto để cột tên nhận phần còn lại.
+  .grid { table-layout: auto; }
+  .grid__act { width: 64px; }
+  .grid__act--soon { display: none; }
+  .grid__name { padding-left: 12px !important; }
+  .mod__soon { padding-left: 12px; }
+}
+@media (pointer: coarse) {
+  .pick { min-height: 44px; }
+  .grid th, .grid td, .cell { height: 44px; }
+}

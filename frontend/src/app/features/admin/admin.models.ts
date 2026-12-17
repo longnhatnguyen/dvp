@@ -1,4 +1,4 @@
-// Kiểu dữ liệu trang quản trị, theo contract v1.1 mục 4, 6 và 7.
+// Kiểu dữ liệu trang quản trị, theo contract mục 4, 6 và 7 (quyền: v1.9).
 
 export interface Department {
   code: string;
@@ -100,50 +100,57 @@ export function actorIsSystem(me: MeLite | undefined, roles: readonly Role[]): b
   return me.roles.some(n => system.has(n));
 }
 
-// ----- Quyền (contract mục 4) -----
+// ----- Quyền (contract v1.9 mục 4) -----
+// Danh mục đầy đủ (cây module → báo cáo → thao tác) lấy từ `GET /api/admin/permissions` (permission-tree.ts).
+// Ở đây chỉ còn các mã ngoài cây báo cáo mà giao diện cần gọi tên, và cách đọc một mã lá.
 export const PERM = {
-  throughput: 'tab:throughput',
-  operations: 'tab:operations',
-  finance: 'tab:finance',
-  workforceAll: 'tab:workforce:all',
-  workforceOwn: 'tab:workforce:own',
+  scopeAll: 'hr.scope.all',
+  scopeOwn: 'hr.scope.own',
+  dataSync: 'data.sync',
   adminUsers: 'admin:users',
   adminRoles: 'admin:roles',
   adminAudit: 'admin:audit',
-  dataSync: 'data:sync',
 } as const;
-
-export interface PermissionInfo {
-  code: string;
-  group: 'Màn hình' | 'Nhân sự & Lương' | 'Quản trị' | 'Dữ liệu';
-  name: string;
-}
-
-export const PERMISSIONS: PermissionInfo[] = [
-  { code: PERM.throughput, group: 'Màn hình', name: 'Sản lượng' },
-  { code: PERM.operations, group: 'Màn hình', name: 'Hiệu suất khai thác' },
-  { code: PERM.finance, group: 'Màn hình', name: 'Tài chính' },
-  { code: PERM.workforceAll, group: 'Nhân sự & Lương', name: 'Tất cả phòng ban' },
-  { code: PERM.workforceOwn, group: 'Nhân sự & Lương', name: 'Chỉ phòng mình' },
-  { code: PERM.adminUsers, group: 'Quản trị', name: 'Quản lý tài khoản' },
-  { code: PERM.adminRoles, group: 'Quản trị', name: 'Quản lý vai trò' },
-  { code: PERM.adminAudit, group: 'Quản trị', name: 'Xem nhật ký' },
-  // Contract v1.4 mục 4. Không phải quyền admin:*, nên không chịu luật vai trò hệ thống.
-  { code: PERM.dataSync, group: 'Dữ liệu', name: 'Đồng bộ TOS, sửa kỳ ghi nhận' },
-];
 
 /** Quyền mà vai trò hệ thống luôn phải giữ (contract mục 6, `system_role`). */
 export const SYSTEM_LOCKED: readonly string[] = [PERM.adminUsers, PERM.adminRoles];
 
-/** Tóm tắt quyền của một vai trò bằng tên hiển thị, ví dụ "Sản lượng, Nhân sự & Lương: chỉ phòng mình". */
+/**
+ * Tên module cho dòng tóm tắt ở trang tài khoản. Trang đó chỉ cần `admin:users`, không đọc được cây quyền (`admin:roles`),
+ * nên tóm tắt dựng từ chính mã: `<module>.<báo cáo>.<thao tác>`. Module lạ ghi theo mã.
+ */
+const MODULE_NAMES: Record<string, string> = { container: 'Container', roro: 'RoRo', finance: 'Tài chính', hr: 'Nhân sự' };
+const ADMIN_NAMES: Record<string, string> = {
+  [PERM.adminUsers]: 'quản lý tài khoản',
+  [PERM.adminRoles]: 'quản lý vai trò',
+  [PERM.adminAudit]: 'xem nhật ký',
+};
+
+/** Mã lá báo cáo `<module>.<báo cáo>.<view|export>`; mã khác (phạm vi, đồng bộ, quản trị) trả null. */
+export function parseLeaf(code: string): { module: string; report: string; action: 'view' | 'export' } | null {
+  const m = /^([a-z]+)\.([a-z0-9_]+)\.(view|export)$/.exec(code);
+  return m ? { module: m[1], report: m[2], action: m[3] as 'view' | 'export' } : null;
+}
+
+/** Tóm tắt quyền của một vai trò, ví dụ "Container: 12 báo cáo · Nhân sự (chỉ phòng mình): 3 báo cáo · Dữ liệu: đồng bộ". */
 export function describePermissions(perms: readonly string[]): string {
-  const has = (c: string) => perms.includes(c);
-  const parts: string[] = PERMISSIONS.filter(p => p.group === 'Màn hình' && has(p.code)).map(p => p.name);
-  if (has(PERM.workforceAll)) parts.push('Nhân sự & Lương: tất cả phòng');
-  else if (has(PERM.workforceOwn)) parts.push('Nhân sự & Lương: chỉ phòng mình');
-  const admin = PERMISSIONS.filter(p => p.group === 'Quản trị' && has(p.code)).map(p => p.name.toLowerCase());
+  const views = new Map<string, Set<string>>();
+  const exports = new Map<string, number>();
+  for (const c of perms) {
+    const leaf = parseLeaf(c);
+    if (!leaf) continue;
+    if (leaf.action === 'view') views.set(leaf.module, (views.get(leaf.module) ?? new Set()).add(leaf.report));
+    else exports.set(leaf.module, (exports.get(leaf.module) ?? 0) + 1);
+  }
+  const parts: string[] = [];
+  for (const [mod, reports] of views) {
+    let name = MODULE_NAMES[mod] ?? mod;
+    if (mod === 'hr') name += perms.includes(PERM.scopeAll) ? ' (mọi phòng)' : perms.includes(PERM.scopeOwn) ? ' (chỉ phòng mình)' : ' (chưa chọn phạm vi)';
+    parts.push(`${name}: ${reports.size} báo cáo${exports.get(mod) ? '' : ', chỉ xem'}`);
+  }
+  const admin = Object.keys(ADMIN_NAMES).filter(c => perms.includes(c)).map(c => ADMIN_NAMES[c]);
   if (admin.length) parts.push(`Quản trị: ${admin.join(', ')}`);
-  if (has(PERM.dataSync)) parts.push('Dữ liệu: đồng bộ TOS, sửa kỳ ghi nhận');
+  if (perms.includes(PERM.dataSync)) parts.push('Dữ liệu: đồng bộ TOS, sửa kỳ ghi nhận');
   return parts.length ? parts.join(' · ') : 'Chưa có quyền nào';
 }
 

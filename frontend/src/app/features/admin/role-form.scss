@@ -1,7 +1,13 @@
 .form { display: grid; gap: 16px; }
-.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px 24px; align-items: start; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 24px; align-items: start; }
 @media (max-width: 720px) { .cols { grid-template-columns: minmax(0, 1fr); } }
-.col { display: grid; gap: 16px; align-content: start; }
+.perms { display: grid; gap: 8px; min-width: 0; }
+.perms__title { margin: 0; font-size: 13px; font-weight: 600; }
+.alert ul { margin: 0; padding-left: 18px; color: var(--text-1); }
+.alert .btn { margin-left: auto; }
+.alert:focus { outline: 2px solid var(--critical-text); outline-offset: 2px; }
+.export-note span { flex: 1; }
+.tree-skel { display: grid; gap: 8px; span { height: 120px; border-radius: 10px; background: var(--surface-2); } }
 .group { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
 .group legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
 .opt {

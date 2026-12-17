@@ -13,7 +13,8 @@ import { loadError } from '../admin/admin-api';
 import { PeriodForm } from './period-form';
 import { SyncService } from './sync-api';
 import {
-  DEFAULT_VESSEL_ORDER, VesselPage, VesselSort, VesselVisit, addMonths, displayMonth, isMonth, parseVesselOrder, toggleVesselOrder, vnMonth,
+  DEFAULT_VESSEL_ORDER, VesselPage, VesselSort, VesselVisit, addMonths, displayMonth, isMonth, parseVesselOrder, toggleVesselOrder, vesselNumber,
+  vnMonth,
 } from './sync-rules';
 
 /** Contract mục 12.1: mặc định 50 dòng. */
@@ -247,10 +248,8 @@ export class VesselsPage {
 
   protected readonly label = displayMonth;
   protected readonly time = vnDateTime;
-  /** null: người xem không có quyền Sản lượng nên API không trả số; hiện "—", không phải 0. */
-  protected n(v: number | null | undefined, decimals = 0): string {
-    return v == null ? '—' : v.toLocaleString('vi-VN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-  }
+  /** null: nhóm số đó không được xem (contract v1.9 mục 12.3, TEU/cont và RoRo độc lập); hiện "—", không phải 0. */
+  protected readonly n = vesselNumber;
   protected shipName(v: VesselVisit): string {
     return [v.shipId, v.voyage].filter(Boolean).join(' ') || v.shipKey;
   }

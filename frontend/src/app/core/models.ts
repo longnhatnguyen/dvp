@@ -89,6 +89,8 @@ export interface Report {
   note?: string | null;
   /** Contract v1.4 mục 8: nguồn của chuỗi thực hiện. */
   source?: DataSource | null;
+  /** Contract v1.9 mục 8: thao tác người xem được làm, luôn có "view". Thiếu (API cũ) thì như đủ quyền. */
+  actions?: string[] | null;
 }
 
 export interface Alert {

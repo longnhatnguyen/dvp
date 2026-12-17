@@ -1,27 +1,23 @@
+import { HttpResourceRef } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Icon } from '../../shared/icon';
-import { ADMIN_PERM_REASON, AdminApi, CONFLICT_MESSAGES, ROLE_CONFLICT, problemMessage, toProblem } from './admin-api';
+import { ADMIN_PERM_REASON, AdminApi, CONFLICT_MESSAGES, ROLE_CONFLICT, loadError, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
 import { ADMIN_TARGET_REASON, adminTargetReadOnly, sameRoleContent } from './admin-rules';
-import { PERM, PERMISSIONS, Role, SYSTEM_LOCKED } from './admin.models';
+import { Role, SYSTEM_LOCKED } from './admin.models';
+import { PermTreeField } from './perm-tree-field';
+import { PermissionTree, indexTree, missingScope, toPayload, treeChanges, unknownCodes } from './permission-tree';
 
 type Field = 'name' | 'description' | 'permissions';
-export type WorkforceScope = 'none' | 'own' | 'all';
-
-const KNOWN = new Set(PERMISSIONS.map(p => p.code));
-
-function scopeOf(s: ReadonlySet<string>): WorkforceScope {
-  return s.has(PERM.workforceAll) ? 'all' : s.has(PERM.workforceOwn) ? 'own' : 'none';
-}
 
 /**
- * Tạo hoặc sửa vai trò: tên, mô tả, quyền theo nhóm của contract mục 4.
- * Nhân sự & Lương chọn bằng radio nên không thể có cả `all` lẫn `own`.
+ * Tạo hoặc sửa vai trò: tên, mô tả, cây quyền 3 cấp (contract v1.9 mục 4, 6) lấy từ `GET /api/admin/permissions`.
+ * Phạm vi Nhân sự chọn bằng radio nên không thể có cả `all` lẫn `own`.
  * Vai trò hệ thống luôn giữ Quản lý tài khoản và Quản lý vai trò (ô khoá, có ghi lý do).
  */
 @Component({
   selector: 'app-role-form',
-  imports: [AdminDialog, Icon],
+  imports: [AdminDialog, Icon, PermTreeField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './role-form.html',
   styleUrls: ['./admin-shared.scss', './role-form.scss'],
@@ -37,6 +33,27 @@ export class RoleForm {
   readonly actorSystem = input(false);
   /** Danh sách đang tải lại: stamp lúc mở có thể đã cũ. */
   readonly listLoading = input(false);
+  /** Cây quyền, trang vai trò tải một lần cho cả ma trận và form. */
+  readonly treeRes = input.required<HttpResourceRef<PermissionTree | undefined>>();
+  protected readonly tree = computed(() => (this.treeRes().hasValue() ? this.treeRes().value()! : null));
+  protected readonly treeFailure = computed(() => {
+    const e = this.treeRes().error();
+    return e ? loadError(e).message : null;
+  });
+  protected readonly index = computed(() => {
+    const t = this.tree();
+    return t ? indexTree(t) : null;
+  });
+  /** Nhóm ngoài cây báo cáo (Dữ liệu, Quản trị), lấy từ cây. */
+  protected readonly dataGroup = computed(() => this.tree()?.groups.filter(g => !g.permissions.some(p => p.code.startsWith('admin:'))) ?? []);
+  protected readonly adminGroup = computed(() => this.tree()?.groups.find(g => g.permissions.some(p => p.code.startsWith('admin:'))) ?? null);
+  /** Mã đang lưu mà danh mục không còn: bỏ khi lưu, báo cho người dùng biết trước. */
+  protected readonly unknown = computed(() => {
+    const i = this.index();
+    return i ? unknownCodes(this.perms(), i) : [];
+  });
+  /** Lỗi `errors.permissions` của server (400): mỗi luật một câu. */
+  protected readonly permErrors = signal<string[]>([]);
 
   private readonly stamp = signal<string | undefined>(undefined);
   protected readonly adminLocked = computed(() => !this.actorSystem());
@@ -50,15 +67,6 @@ export class RoleForm {
   protected readonly reloaded = signal<string | null>(null);
 
   private readonly api = inject(AdminApi);
-
-  protected readonly screens = PERMISSIONS.filter(p => p.group === 'Màn hình');
-  protected readonly admins = PERMISSIONS.filter(p => p.group === 'Quản trị');
-  protected readonly dataPerms = PERMISSIONS.filter(p => p.group === 'Dữ liệu');
-  protected readonly scopes: { id: WorkforceScope; label: string; hint: string }[] = [
-    { id: 'none', label: 'Không', hint: 'Không thấy màn Nhân sự & Lương' },
-    { id: 'own', label: 'Chỉ phòng mình', hint: 'Chỉ số người và lương của phòng ban gán cho tài khoản' },
-    { id: 'all', label: 'Tất cả phòng ban', hint: 'Số người và lương của mọi phòng' },
-  ];
 
   protected readonly name = signal('');
   protected readonly description = signal('');
@@ -74,21 +82,14 @@ export class RoleForm {
     if (!r) return 'Thêm vai trò';
     return this.readOnly() ? `Vai trò ${r.name}` : `Sửa vai trò ${r.name}`;
   });
-  protected readonly scope = computed<WorkforceScope>(() => scopeOf(this.perms()));
-
   /** Tóm tắt thay đổi so với bản đang lưu, hiện ngay trên nút lưu. */
   protected readonly changes = computed(() => {
     const r = this.role();
-    if (!r) return [];
-    const before = new Set(r.permissions);
-    const now = this.perms();
-    const out: string[] = [];
-    const added = PERMISSIONS.filter(p => p.group !== 'Nhân sự & Lương' && now.has(p.code) && !before.has(p.code)).map(p => p.name);
-    const removed = PERMISSIONS.filter(p => p.group !== 'Nhân sự & Lương' && !now.has(p.code) && before.has(p.code)).map(p => p.name);
-    if (added.length) out.push(`Thêm: ${added.join(', ')}`);
-    if (removed.length) out.push(`Bỏ: ${removed.join(', ')}`);
-    const label = (s: Set<string>) => this.scopes.find(x => x.id === scopeOf(s))!.label;
-    if (scopeOf(before) !== scopeOf(now)) out.push(`Nhân sự & Lương: ${label(before)} → ${label(now)}`);
+    const t = this.tree();
+    if (!r || !t) return [];
+    const out = treeChanges(t, new Set(r.permissions), this.perms());
+    const gone = this.unknown();
+    if (gone.length) out.push(`Bỏ mã không còn trong danh mục: ${gone.join(', ')}`);
     const name = this.name().trim();
     if (name !== r.name) out.push(`Đổi tên: ${r.name} → ${name}`);
     return out;
@@ -100,6 +101,9 @@ export class RoleForm {
     if (n.length < 2) e.name = 'Tên vai trò dài 2–64 ký tự.';
     else if (n.length > 64) e.name = 'Tên vai trò tối đa 64 ký tự.';
     if (this.description().trim().length > 200) e.description = 'Mô tả tối đa 200 ký tự.';
+    const t = this.tree();
+    const noScope = t ? missingScope(this.perms(), t) : [];
+    if (noScope.length) e.permissions = `Quyền ${noScope.map(m => m.name).join(', ')} cần chọn phạm vi: tất cả phòng ban hoặc chỉ phòng mình.`;
     for (const [k, v] of Object.entries(this.serverErrors())) if (v) e[k as Field] = v;
     return e;
   });
@@ -143,6 +147,7 @@ export class RoleForm {
     this.name.set(r?.name ?? '');
     this.description.set(r?.description ?? '');
     this.perms.set(new Set(r?.permissions ?? []));
+    this.permErrors.set([]);
   }
 
   /** Vai trò hệ thống luôn giữ quyền này: ô khoá ở trạng thái bật. */
@@ -156,25 +161,21 @@ export class RoleForm {
 
   protected toggle(code: string, on: boolean): void {
     if (this.isLocked(code)) return;
-    this.perms.update(s => {
-      const next = new Set(s);
-      if (on) next.add(code);
-      else next.delete(code);
-      return next;
-    });
-    this.clearServer('permissions');
+    this.setPerms(
+      (s => {
+        const next = new Set(s);
+        if (on) next.add(code);
+        else next.delete(code);
+        return next;
+      })(this.perms()),
+    );
   }
 
-  protected setScope(scope: WorkforceScope): void {
+  /** Mọi thay đổi quyền đi qua đây: lỗi quyền của server cũ không còn đúng nữa. */
+  protected setPerms(next: Set<string>): void {
     if (this.readOnly()) return;
-    this.perms.update(s => {
-      const next = new Set(s);
-      next.delete(PERM.workforceAll);
-      next.delete(PERM.workforceOwn);
-      if (scope === 'all') next.add(PERM.workforceAll);
-      if (scope === 'own') next.add(PERM.workforceOwn);
-      return next;
-    });
+    this.perms.set(next);
+    this.permErrors.set([]);
     this.clearServer('permissions');
   }
 
@@ -193,17 +194,17 @@ export class RoleForm {
     this.formError.set(null);
     this.reloaded.set(null);
     const errs = this.errors();
-    if (errs.name || errs.description) {
-      document.getElementById(errs.name ? 'rf-name' : 'rf-description')?.focus();
+    const idx = this.index();
+    if (errs.name || errs.description || errs.permissions || !idx) {
+      document.getElementById(errs.name ? 'rf-name' : errs.description ? 'rf-description' : 'rf-perm-errors')?.focus();
       return;
     }
     const r = this.role();
-    const perms = this.perms();
-    // Giữ nguyên mã quyền mà giao diện chưa biết, để lưu không làm mất quyền do server thêm sau.
+    // Chỉ gửi mã có trong cây, theo thứ tự cây (contract v1.9 mục 6). Mã lạ đã báo ở "Trước khi lưu".
     const body = {
       name: this.name().trim(),
       description: this.description().trim(),
-      permissions: [...PERMISSIONS.map(p => p.code).filter(c => perms.has(c)), ...[...perms].filter(c => !KNOWN.has(c))],
+      permissions: toPayload(this.perms(), idx),
       ...(this.stamp() ? { concurrencyStamp: this.stamp() } : {}),
     };
     this.busy.set(true);
@@ -213,10 +214,15 @@ export class RoleForm {
     } catch (err) {
       const p = toProblem(err);
       const fe: Partial<Record<Field, string>> = {};
-      for (const f of ['name', 'description', 'permissions'] as Field[]) if (p.errors[f]?.length) fe[f] = p.errors[f].join(' ');
+      for (const f of ['name', 'description'] as Field[]) if (p.errors[f]?.length) fe[f] = p.errors[f].join(' ');
+      // errors.permissions: mỗi luật một câu (contract v1.9 mục 6), hiện thành danh sách ngay trên cây quyền.
+      const permErrors = p.errors['permissions'] ?? [];
+      this.permErrors.set(permErrors);
+      if (permErrors.length) fe.permissions = permErrors.join(' ');
       if (p.code === 'role_name_taken') fe.name = CONFLICT_MESSAGES['role_name_taken'];
       this.serverErrors.set(fe);
       if (fe.name) document.getElementById('rf-name')?.focus();
+      else if (permErrors.length) setTimeout(() => document.getElementById('rf-perm-errors')?.focus());
       if (p.code === 'concurrency_conflict') {
         this.pendingReload = true;
         this.formError.set(ROLE_CONFLICT);
@@ -235,7 +241,8 @@ export class RoleForm {
 
   private touchesAdminPerms(): boolean {
     const before = new Set(this.role()?.permissions ?? []);
-    return this.admins.some(p => before.has(p.code) !== this.perms().has(p.code));
+    const codes = new Set([...before, ...this.perms()].filter(c => c.startsWith('admin:')));
+    return [...codes].some(c => before.has(c) !== this.perms().has(c));
   }
 
   private clearServer(f: Field): void {

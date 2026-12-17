@@ -9,6 +9,7 @@ import {
   LOGIN_PATH,
   Me,
   canOpen,
+  canSync,
   errorKind,
   homePath,
   pathOf,
@@ -182,7 +183,7 @@ export class AuthService {
   }
 
   canSyncData(): boolean {
-    return this.current()?.canSyncData ?? false;
+    return canSync(this.current());
   }
 
   homePath(): string {

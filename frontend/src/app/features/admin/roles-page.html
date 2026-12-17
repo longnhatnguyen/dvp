@@ -9,6 +9,13 @@
 <p class="notice" role="status">
   @if (notice()) { <app-icon name="good" [size]="16" />{{ notice() }} }
 </p>
+@if (tree.error() && roles.hasValue()) {
+  <div class="card error-box" role="alert">
+    <app-icon name="critical" [size]="22" />
+    <div><b>Không tải được danh mục quyền</b><p>Ma trận chưa hiện được cột module và form vai trò chưa sửa được quyền.</p></div>
+    <button type="button" class="btn" (click)="tree.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+  </div>
+}
 
 @if (!roles.hasValue() && loadFailure(); as f) {
   <div class="card error-box" role="alert">
@@ -40,15 +47,15 @@
         <thead>
           <tr class="groups">
             <th scope="col" rowspan="2" class="role-col">Vai trò</th>
-            <th scope="colgroup" colspan="3">Màn hình</th>
-            <th scope="col" rowspan="2" class="wf">Nhân sự &amp; Lương</th>
-            <th scope="colgroup" colspan="3">Quản trị</th>
+            @if (modules().length) { <th scope="colgroup" [attr.colspan]="modules().length">Báo cáo được xem / tổng số</th> }
+            @if (dataPerms().length) { <th scope="col" rowspan="2" class="perm">Đồng bộ</th> }
+            @if (admins().length) { <th scope="colgroup" [attr.colspan]="admins().length">Quản trị</th> }
             <th scope="col" rowspan="2" class="num">Tài khoản</th>
             <th scope="col" rowspan="2"><span class="sr-only">Thao tác</span></th>
           </tr>
           <tr>
-            @for (p of screens; track p.code) { <th scope="col" class="perm">{{ p.name }}</th> }
-            @for (p of admins; track p.code) { <th scope="col" class="perm">{{ p.name }}</th> }
+            @for (m of modules(); track m.code) { <th scope="col" class="mod">{{ m.name }}</th> }
+            @for (p of admins(); track p.code) { <th scope="col" class="perm">{{ p.name }}</th> }
           </tr>
         </thead>
         <tbody>
@@ -61,16 +68,22 @@
                 </span>
                 @if (r.description) { <span class="desc">{{ r.description }}</span> }
               </th>
-              @for (p of screens; track p.code) {
+              @for (m of modules(); track m.code) {
+                <td class="mod">
+                  @if (cell(r, m); as c) {
+                    <span class="mod__view">{{ c.view }}</span>
+                    <span class="mod__sub">Xuất {{ c.export }}</span>
+                    @if (c.scope) { <span class="mod__sub">{{ c.scope }}</span> }
+                  } @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
+                </td>
+              }
+              @for (p of dataPerms(); track p.code) {
                 <td class="perm">
                   @if (has(r, p.code)) { <app-icon name="check" [size]="18" /><span class="sr-only">Có</span> }
                   @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
                 </td>
               }
-              <td class="wf">
-                @if (workforce(r); as w) { {{ w }} } @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
-              </td>
-              @for (p of admins; track p.code) {
+              @for (p of admins(); track p.code) {
                 <td class="perm">
                   @if (has(r, p.code)) { <app-icon name="check" [size]="18" /><span class="sr-only">Có</span> }
                   @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
@@ -120,6 +133,7 @@
     </ul>
     <ul class="legend">
       <li><app-icon name="lock" [size]="13" />Vai trò hệ thống không xoá được và luôn giữ quyền Quản lý tài khoản, Quản lý vai trò, để hệ thống luôn có người quản trị được.</li>
+      <li>Cột module: số báo cáo được xem trên tổng số báo cáo của module, dòng dưới là số báo cáo được xuất Excel.</li>
       <li>Chỉ xoá được vai trò chưa gán cho tài khoản nào. Đổi quyền có hiệu lực trong ≤ 1 phút, người dùng không cần đăng nhập lại.</li>
     </ul>
   </section>
@@ -127,7 +141,7 @@
 
 @if (dialog(); as d) {
   @if (d.kind === 'form') {
-    <app-role-form [role]="formRole()" [actorSystem]="actorSystem()" [listLoading]="roles.isLoading()" (saved)="onSaved($event)" (stale)="roles.reload()" (closed)="dialog.set(null)" />
+    <app-role-form [role]="formRole()" [treeRes]="tree" [actorSystem]="actorSystem()" [listLoading]="roles.isLoading()" (saved)="onSaved($event)" (stale)="roles.reload()" (closed)="dialog.set(null)" />
   } @else {
     <app-admin-dialog #dd [heading]="'Xoá vai trò ' + d.role.name + '?'" [busy]="busy()" (closed)="dialog.set(null)">
       <ul class="consequences">

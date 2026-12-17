@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { AuthService } from '../core/auth';
-import { reportHasData, vnDateTime } from '../core/data-source';
+import { canExport, reportHasData, vnDateTime } from '../core/data-source';
 import { Direction, Report } from '../core/models';
 import { ThemeService } from '../core/theme';
 import { buildChartOption } from './chart-options';
@@ -56,6 +56,8 @@ export class ReportCard {
   protected readonly zoomed = signal(false);
 
   protected readonly isEmpty = computed(() => !reportHasData(this.report()));
+  /** Nút tải Excel chỉ hiện khi có quyền xuất (`report.actions` có "export", contract v1.9 mục 8). */
+  protected readonly canExport = computed(() => canExport(this.report()));
   protected readonly ranked = computed(() => isRanked(this.report()));
   protected readonly missing = computed(() => missingLabel(this.report()));
   /** "ngày" hoặc "tháng" theo trục của biểu đồ. */
@@ -136,6 +138,7 @@ export class ReportCard {
 
   protected download(): void {
     const r = this.report();
+    if (!canExport(r)) return;
     const me = this.auth.me();
     const now = new Date();
     const info: [string, string][] = [

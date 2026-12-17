@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import {
   TEMP_PASSWORD_FALLBACK, adminTargetReadOnly, sameRoleContent, sameUserContent, savedUserPermissions, temporaryPasswordMessage,
 } from './admin-rules';
-import { AUDIT_LABELS, PERMISSIONS, Role, UserSummary, describePermissions } from './admin.models';
+import { AUDIT_LABELS, Role, UserSummary, describePermissions, parseLeaf } from './admin.models';
 
 const role = (id: string, permissions: string[], over: Partial<Role> = {}): Role => ({
   id, name: id, description: null, permissions, userCount: 0, system: false, concurrencyStamp: 's1', ...over,
@@ -14,8 +14,8 @@ const ROLES = [
   role('qtht', ['admin:users', 'admin:roles', 'admin:audit'], { system: true }),
   role('qltk', ['admin:users']),
   role('xemnk', ['admin:audit']),
-  role('bgd', ['tab:throughput', 'tab:finance', 'tab:workforce:all']),
-  role('tdv', ['tab:workforce:own']),
+  role('bgd', ['container.tp_monthly.view', 'container.tp_monthly.export', 'finance.fn_revenue.view', 'hr.wf_summary.view', 'hr.scope.all']),
+  role('tdv', ['hr.wf_summary.view', 'hr.scope.own']),
 ];
 
 const user = (over: Partial<UserSummary> = {}): UserSummary => ({
@@ -75,12 +75,12 @@ describe('sameUserContent: chỉ nhận stamp mới khi nội dung nghiệp vụ
 });
 
 describe('sameRoleContent', () => {
-  const base = role('khaithac', ['tab:throughput', 'tab:operations'], { name: 'Khai thác', description: 'Phòng khai thác' });
+  const base = role('khaithac', ['container.tp_monthly.view', 'container.op_dwell.view'], { name: 'Khai thác', description: 'Phòng khai thác' });
   it('chỉ khác stamp và số tài khoản: trùng', () => {
     strictEqual(sameRoleContent(base, { ...base, concurrencyStamp: 's9', userCount: 4 }), true);
   });
   it('quyền cùng tập khác thứ tự: trùng', () => {
-    strictEqual(sameRoleContent(base, { ...base, permissions: ['tab:operations', 'tab:throughput'] }), true);
+    strictEqual(sameRoleContent(base, { ...base, permissions: ['container.op_dwell.view', 'container.tp_monthly.view'] }), true);
   });
   it('mô tả null và rỗng coi như nhau', () => {
     strictEqual(sameRoleContent({ ...base, description: null }, { ...base, description: '' }), true);
@@ -88,8 +88,8 @@ describe('sameRoleContent', () => {
   it('đổi tên, mô tả hoặc quyền: khác', () => {
     strictEqual(sameRoleContent(base, { ...base, name: 'Khai thác cảng' }), false);
     strictEqual(sameRoleContent(base, { ...base, description: 'Khác' }), false);
-    strictEqual(sameRoleContent(base, { ...base, permissions: ['tab:throughput'] }), false);
-    strictEqual(sameRoleContent(base, { ...base, permissions: ['tab:throughput', 'tab:finance'] }), false);
+    strictEqual(sameRoleContent(base, { ...base, permissions: ['container.tp_monthly.view'] }), false);
+    strictEqual(sameRoleContent(base, { ...base, permissions: ['container.tp_monthly.view', 'finance.fn_revenue.view'] }), false);
   });
 });
 
@@ -104,16 +104,27 @@ describe('temporaryPasswordMessage: 409 temporary_password hiện title của se
   });
 });
 
-describe('quyền data:sync trong form vai trò (contract v1.4 mục 4)', () => {
-  it('có nhóm "Dữ liệu" với tên tiếng Việt, không hiện mã thô', () => {
-    const p = PERMISSIONS.find(x => x.code === 'data:sync');
-    strictEqual(p?.group, 'Dữ liệu');
-    strictEqual(p.name.includes(':'), false);
+describe('tóm tắt quyền theo mã 3 cấp (contract v1.9 mục 4), không cần cây quyền', () => {
+  it('đồng bộ ghi bằng tên hiển thị, không hiện mã thô', () => {
+    const text = describePermissions(['admin:users', 'data.sync']);
+    strictEqual(text, 'Quản trị: quản lý tài khoản · Dữ liệu: đồng bộ TOS, sửa kỳ ghi nhận');
   });
-  it('tóm tắt quyền của vai trò ghi bằng tên hiển thị', () => {
-    const text = describePermissions(['admin:users', 'data:sync']);
-    strictEqual(text.includes('Dữ liệu: đồng bộ TOS'), true);
-    strictEqual(text.includes('data:sync'), false);
+  it('đếm báo cáo được xem theo module; không có mã xuất nào thì ghi "chỉ xem"', () => {
+    const text = describePermissions(['container.tp_monthly.view', 'container.tp_monthly.export', 'container.op_summary.view', 'roro.rr_units.view']);
+    strictEqual(text, 'Container: 2 báo cáo · RoRo: 1 báo cáo, chỉ xem');
+  });
+  it('Nhân sự ghi kèm phạm vi', () => {
+    strictEqual(describePermissions(['hr.wf_summary.view', 'hr.wf_headcount.export', 'hr.scope.own']), 'Nhân sự (chỉ phòng mình): 1 báo cáo');
+    strictEqual(describePermissions(['hr.wf_summary.view', 'hr.scope.all']).startsWith('Nhân sự (mọi phòng)'), true);
+  });
+  it('mã cũ và mã lạ không được đếm', () => {
+    strictEqual(describePermissions(['tab:throughput', 'data:sync', 'hr.scope.all']), 'Chưa có quyền nào');
+  });
+  it('parseLeaf chỉ nhận mã lá view/export, đúng hoa thường', () => {
+    strictEqual(parseLeaf('container.tp_mix.export')?.report, 'tp_mix');
+    strictEqual(parseLeaf('hr.scope.own'), null);
+    strictEqual(parseLeaf('Container.tp_mix.view'), null);
+    strictEqual(parseLeaf('container.tp_mix.detail'), null);
   });
   it('nhật ký có nhãn cho sync.tos và vessel.period', () => {
     strictEqual(AUDIT_LABELS['sync.tos'], 'Đồng bộ TOS');

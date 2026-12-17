@@ -1,0 +1,99 @@
+@for (m of tree().modules; track m.code) {
+  @let soon = m.status !== 'active' || !moduleLeaves(m).length;
+  <section class="mod" [class.mod--soon]="soon" [attr.aria-labelledby]="'pm-' + m.code">
+    <div class="mod__head">
+      <label class="pick">
+        @let mt = tri(moduleLeaves(m));
+        <input type="checkbox" [checked]="mt === 'all'" [indeterminate]="mt === 'some'" [disabled]="disabled() || soon"
+          (change)="group(moduleLeaves(m))" [attr.aria-describedby]="soon ? null : 'pm-count-' + m.code" />
+        <span class="mod__name" [id]="'pm-' + m.code">{{ m.name }}</span>
+      </label>
+      @if (soon) {
+        <span class="tag">Đang phát triển</span>
+      } @else {
+        <span class="mod__count" [id]="'pm-count-' + m.code"><span class="sr-only">Đã chọn </span>{{ count(m) }}<span class="sr-only"> quyền</span></span>
+      }
+    </div>
+
+    @if (soon) {
+      <p class="mod__soon">Chưa có báo cáo nên chưa có quyền để chọn.</p>
+    } @else {
+      @if (m.scope?.length) {
+        <fieldset class="scope" [attr.aria-describedby]="missing().has(m.code) && showErrors() ? 'pm-scope-err-' + m.code : null">
+          <legend>Phạm vi {{ m.name }}</legend>
+          <label class="pick pick--radio">
+            <input type="radio" [name]="'pm-scope-' + m.code" [checked]="!scope(m)" [disabled]="disabled()" (change)="pickScope(m, null)" />Không
+          </label>
+          @for (s of m.scope; track s.code) {
+            <label class="pick pick--radio">
+              <input type="radio" [name]="'pm-scope-' + m.code" [checked]="scope(m) === s.code" [disabled]="disabled()" (change)="pickScope(m, s.code)" />{{ s.name }}
+            </label>
+          }
+          @if (missing().has(m.code) && showErrors()) {
+            <p class="err" [id]="'pm-scope-err-' + m.code"><app-icon name="critical" [size]="14" />Đã chọn báo cáo {{ m.name }}: cần chọn phạm vi.</p>
+          }
+        </fieldset>
+      }
+
+      <table class="grid">
+        <caption class="sr-only">Quyền theo báo cáo của module {{ m.name }}</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="grid__name">Báo cáo</th>
+            @for (a of actions(); track a.code) {
+              <th scope="col" class="grid__act" [class.grid__act--soon]="a.status !== 'active'">
+                @if (a.status === 'active') {
+                  @let ct = tri(columnLeaves(m, a.code));
+                  <label class="col-pick">
+                    <span>{{ a.name }}</span>
+                    <input type="checkbox" [checked]="ct === 'all'" [indeterminate]="ct === 'some'" [disabled]="disabled()"
+                      (change)="group(columnLeaves(m, a.code))" [attr.aria-label]="a.name + ': cả module ' + m.name" />
+                  </label>
+                } @else {
+                  <span>{{ a.name }}</span>
+                  <span class="soon">Đang phát triển</span>
+                }
+              </th>
+            }
+          </tr>
+        </thead>
+        @for (s of m.screens; track s.code) {
+          <tbody>
+            @if (m.screens.length > 1) {
+              @let st = tri(leavesOf(s.reports));
+              <tr class="screen">
+                <th scope="rowgroup" [attr.colspan]="actions().length + 1">
+                  <label class="pick">
+                    <input type="checkbox" [checked]="st === 'all'" [indeterminate]="st === 'some'" [disabled]="disabled()" (change)="group(leavesOf(s.reports))" />
+                    {{ s.name }}
+                  </label>
+                </th>
+              </tr>
+            }
+            @for (r of s.reports; track r.code) {
+              <tr>
+                <th scope="row" class="grid__name">{{ r.name }}</th>
+                @for (a of actions(); track a.code) {
+                  @let code = leaf(r, a.code);
+                  <td class="grid__act" [class.grid__act--soon]="a.status !== 'active'">
+                    @if (a.status !== 'active') {
+                      <input type="checkbox" disabled [attr.aria-label]="a.name + ': ' + r.name + ' (đang phát triển)'" />
+                    } @else if (code) {
+                      <!-- Cả ô là vùng bấm, không chỉ ô vuông 18px (điện thoại). -->
+                      <label class="cell">
+                        <input type="checkbox" [checked]="perms().has(code)" [disabled]="disabled()" (change)="one(code, $any($event.target).checked)"
+                          [attr.aria-label]="a.name + ': ' + r.name" />
+                      </label>
+                    } @else {
+                      <span class="na" aria-hidden="true">–</span><span class="sr-only">Không áp dụng</span>
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+    }
+  </section>
+}

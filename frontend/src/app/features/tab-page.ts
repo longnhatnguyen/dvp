@@ -7,13 +7,14 @@ import { Direction, Report, TabId } from '../core/models';
 import { CONTAINER_TABS, TABS } from '../core/tabs';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
+import { AccessEmpty } from '../shared/access-empty';
 import { PeriodEmpty } from '../shared/period-empty';
 import { ReportCard } from '../shared/report-card';
 
 /** Trang chi tiết dùng chung cho các tab con của module Container và màn RoRo: hàng KPI + lưới báo cáo. Tab lấy từ route data. */
 @Component({
   selector: 'app-tab-page',
-  imports: [KpiTile, ReportCard, PageState, PeriodEmpty, RouterLink, RouterLinkActive],
+  imports: [AccessEmpty, KpiTile, ReportCard, PageState, PeriodEmpty, RouterLink, RouterLinkActive],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (subTabs().length > 1) {
@@ -26,10 +27,14 @@ import { ReportCard } from '../shared/report-card';
     <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" [title]="title()" [periodLabel]="dash.data()?.period?.label ?? null"
       [syncLine]="syncLine()">
       @if (dash.data(); as d) {
-        @if (empty() && !loading()) {
+        @if (noBlocks()) {
+          <app-access-empty [screen]="title()" />
+        } @else if (empty() && !loading()) {
           <app-period-empty [periodLabel]="d.period.label" [whole]="true" />
         } @else {
-        @if (kpisEmpty() && !loading()) {
+        @if (!d.kpis.length) {
+          <!-- Không có nút "Chỉ tiêu" (contract v1.9 mục 8): chỉ có báo cáo, không có hàng ô KPI. -->
+        } @else if (kpisEmpty() && !loading()) {
           <app-period-empty [periodLabel]="d.period.label" />
         } @else {
         <section class="kpi-grid kpi-grid--fixed" aria-label="Chỉ số chính"
@@ -117,6 +122,11 @@ export class TabPage {
   protected readonly empty = computed(() => {
     const d = this.dash.data();
     return !!d && periodIsEmpty({ kpis: d.kpis, reports: this.reports() });
+  });
+  /** Màn xem được nhưng vai trò không có chỉ tiêu hay báo cáo nào ở đây (contract v1.9 mục 8). */
+  protected readonly noBlocks = computed(() => {
+    const d = this.dash.data();
+    return !!d && d.kpis.length === 0 && d.reports.length === 0;
   });
   protected readonly kpisEmpty = computed(() => {
     const k = this.dash.data()?.kpis ?? [];
