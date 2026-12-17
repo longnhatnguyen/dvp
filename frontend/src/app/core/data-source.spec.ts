@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { exportSourceText, lastSyncText, periodIsEmpty } from './data-source';
+import { canExport, exportSourceText, lastSyncText, periodIsEmpty } from './data-source';
 import type { KpiValue, Report } from './models';
 
 const kpi = (over: Partial<KpiValue>): KpiValue => ({
@@ -41,4 +41,18 @@ test('dòng nguồn số liệu của file Excel', () => {
   assert.equal(exportSourceText({ dataAsOf: '2026-12-17', lastSyncAt: '2026-12-17T08:05:00Z' }),
     'Hệ thống TOS · số liệu đến 17/12/2026 · đồng bộ lúc 17/12/2026 15:05');
   assert.equal(exportSourceText({ dataAsOf: '2026-12-17', lastSyncAt: null }), 'Hệ thống TOS · số liệu đến 17/12/2026 · chưa đồng bộ');
+});
+
+describe('canExport: nút tải Excel theo report.actions (contract v1.9 mục 8)', () => {
+  test('có "export": hiện', () => {
+    assert.equal(canExport({ actions: ['view', 'export'] }), true);
+  });
+  test('chỉ "view" hoặc mảng rỗng: ẩn', () => {
+    assert.equal(canExport({ actions: ['view'] }), false);
+    assert.equal(canExport({ actions: [] }), false);
+  });
+  test('API cũ: null hoặc thiếu trường thì hiện như trước', () => {
+    assert.equal(canExport({ actions: null }), true);
+    assert.equal(canExport({}), true);
+  });
 });

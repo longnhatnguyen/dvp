@@ -238,6 +238,10 @@ describe('menu theo module (contract v1.9 mục 10)', () => {
     assert.deepEqual(keys(['overview', 'roro'], ['roro']), ['overview', 'roro']);
     assert.deepEqual(keys(['overview', 'workforce', 'finance'], ['finance', 'hr']), ['overview', 'finance', 'workforce']);
   });
+  test('modules khác tabs: menu đi theo modules, không theo tabs', () => {
+    // tabs có throughput nhưng modules chỉ có roro: không có Container, Hàng rời; tabs không có finance nhưng modules có: có Tài chính.
+    assert.deepEqual(keys(['overview', 'throughput'], ['roro', 'finance']), ['overview', 'roro', 'finance']);
+  });
   test('modules rỗng: chỉ còn Tổng quan nếu có tab overview', () => {
     assert.deepEqual(keys([], []), []);
   });

@@ -5,7 +5,7 @@
       <label class="pick">
         @let mt = tri(moduleLeaves(m));
         <input type="checkbox" [checked]="mt === 'all'" [indeterminate]="mt === 'some'" [disabled]="disabled() || soon"
-          (change)="group(moduleLeaves(m))" [attr.aria-describedby]="soon ? null : 'pm-count-' + m.code" />
+          (change)="group(moduleLeaves(m), $any($event.target))" [attr.aria-describedby]="soon ? null : 'pm-count-' + m.code" />
         <span class="mod__name" [id]="'pm-' + m.code">{{ m.name }}</span>
       </label>
       @if (soon) {
@@ -47,7 +47,7 @@
                   <label class="col-pick">
                     <span>{{ a.name }}</span>
                     <input type="checkbox" [checked]="ct === 'all'" [indeterminate]="ct === 'some'" [disabled]="disabled()"
-                      (change)="column(m, a.code)" [attr.aria-label]="a.name + ': cả module ' + m.name" />
+                      (change)="column(m, a.code, $any($event.target))" [attr.aria-label]="a.name + ': cả module ' + m.name" />
                   </label>
                 } @else {
                   <span>{{ a.name }}</span>
@@ -64,7 +64,7 @@
               <tr class="screen">
                 <th scope="rowgroup" [attr.colspan]="actions().length + 1">
                   <label class="pick">
-                    <input type="checkbox" [checked]="st === 'all'" [indeterminate]="st === 'some'" [disabled]="disabled()" (change)="group(leavesOf(s.reports))" />
+                    <input type="checkbox" [checked]="st === 'all'" [indeterminate]="st === 'some'" [disabled]="disabled()" (change)="group(leavesOf(s.reports), $any($event.target))" />
                     {{ s.name }}
                   </label>
                 </th>

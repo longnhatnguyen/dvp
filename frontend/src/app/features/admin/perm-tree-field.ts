@@ -52,14 +52,28 @@ export class PermTreeField {
     return scopeOf(this.perms(), m);
   }
 
-  protected group(codes: readonly string[]): void {
-    if (this.disabled() || !codes.length) return;
-    this.permsChange.emit(toggleGroup(this.perms(), codes, this.index()));
+  protected group(codes: readonly string[], el: HTMLInputElement): void {
+    if (this.disabled() || !codes.length) return this.syncBox(el, this.tri(codes));
+    this.emitAndSync(toggleGroup(this.perms(), codes, this.index()), codes, el);
   }
-  protected column(m: PermModule, action: string): void {
+  protected column(m: PermModule, action: string, el: HTMLInputElement): void {
     const codes = this.columnLeaves(m, action);
-    if (this.disabled() || !codes.length) return;
-    this.permsChange.emit(toggleColumn(this.perms(), codes, action, this.index()));
+    if (this.disabled() || !codes.length) return this.syncBox(el, this.tri(codes));
+    this.emitAndSync(toggleColumn(this.perms(), codes, action, this.index()), codes, el);
+  }
+
+  /**
+   * Trình duyệt tự đổi `checked` và xoá `indeterminate` khi bấm. Nếu trạng thái mới tính ra giống trạng thái cũ của binding
+   * (vd cột Xuất "một phần" → bỏ hết: `checked` vẫn false), Angular không ghi lại DOM và ô hiện sai. Nên ghi thẳng DOM
+   * theo trạng thái mới cho mọi ô tri-state.
+   */
+  private emitAndSync(next: Set<string>, codes: readonly string[], el: HTMLInputElement): void {
+    this.permsChange.emit(next);
+    this.syncBox(el, triState(next, codes));
+  }
+  private syncBox(el: HTMLInputElement, state: Tri): void {
+    el.checked = state === 'all';
+    el.indeterminate = state === 'some';
   }
   protected one(code: string, on: boolean): void {
     if (this.disabled()) return;
