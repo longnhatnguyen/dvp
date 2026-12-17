@@ -1,6 +1,13 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.3)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.4)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.4 (17/12/2026), phase 2 plan 261217-1500: đồng bộ TOS.** Chỉ thêm, không bỏ trường nào:
+- Quyền mới `data:sync` (mục 4), seed cho vai trò hệ thống. `MeDto.canSyncData` (mục 5).
+- Mục 12 mới: API đồng bộ TOS, lịch sử đồng bộ, kỳ ghi nhận chuyến tàu; định nghĩa số liệu.
+- `MetaDto.lastSyncAt`; `DashboardDto.lastSyncAt`; `KpiValueDto.source`, `KpiValueDto.targetSource`; `ReportDto.source` (mục 8). `simulated` đổi nghĩa: `true` khi response còn ít nhất 1 khối mock.
+- Màn Sản lượng và KPI sản lượng ở Tổng quan đọc số TOS đã đồng bộ. Báo cáo `tp_mix` đổi nhóm; thêm `tp_roro_units`, `tp_roro_tonnes` (mục 8, 12).
+- Nhật ký thêm `sync.tos`, `vessel.period` (mục 7).
 
 **v1.3 (17/12/2026), sau review VAN_DIJK I1-bis.** Không thêm mã hay trường nào, chỉ đổi điều kiện của 409 `temporary_password` (mục 6):
 - Chặn theo *người cấp* mật khẩu hiện tại, không theo `mustChangePassword`. Trước đây trợ lý (chỉ có `admin:users`) tự đăng nhập bằng mật khẩu tạm, đổi sang mật khẩu của mình là `mustChangePassword = false` và vượt được chặn.
@@ -42,6 +49,8 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 | 403 | `forbidden_tab` | Không có quyền xem màn này |
 | 404 | `not_found` | |
 | 409 | `username_taken`, `role_name_taken`, `role_in_use`, `system_role`, `last_admin`, `self_action`, `concurrency_conflict`, `temporary_password` | Xem mục 6 |
+| 409 | `sync_running` | (v1.4) Đang có một lần đồng bộ TOS chạy. Xem mục 12 |
+| 502 | `sync_failed` | (v1.4) Đọc TOS hoặc ghi số đồng bộ lỗi; lần chạy được ghi `failed`. Xem mục 12 |
 | 415 | `unsupported_media_type` | Body không phải `application/json` |
 | 429 | `rate_limited` | Một IP gửi quá nhiều lần đăng nhập trong 1 phút, hoặc một người dùng gọi `/api/dashboard/*` và `/api/meta` quá `RateLimit:ApiPerMinute` (mặc định 300) trong 1 phút. Có `retryAfterSeconds` và header `Retry-After`. |
 
@@ -97,6 +106,9 @@ Quyền lưu dưới dạng role claim, type `perm`.
 | `admin:users` | Quản trị | Quản lý tài khoản |
 | `admin:roles` | Quản trị | Quản lý vai trò |
 | `admin:audit` | Quản trị | Xem nhật ký |
+| `data:sync` | Dữ liệu | Đồng bộ TOS, sửa kỳ ghi nhận (v1.4, tạm thời: phase 3 map sang mô hình 3 cấp) |
+
+`data:sync` không phải quyền `admin:*`: không chịu các luật riêng của quyền quản trị ở mục 6, không mở thêm tab nào.
 
 Quyền hiệu lực của một tài khoản là hợp quyền của mọi vai trò nó có:
 - `workforceScope`:
@@ -108,11 +120,13 @@ Quyền hiệu lực của một tài khoản là hợp quyền của mọi vai 
   - `workforce` có khi `workforceScope` khác null.
 - `admin`: tập con của `["users","roles","audit"]`, lấy từ các quyền `admin:*`.
 
+DB đã có từ trước v1.4: migration thêm `data:sync` một lần cho mọi vai trò hệ thống. Admin gỡ đi thì không tự thêm lại.
+
 Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò còn rỗng. Sau đó admin sửa quyền, đổi tên hay xoá vai trò thì lần khởi động sau không tạo lại, để vai trò quyền rộng không tự sống lại. Tài khoản admin và demo vẫn seed theo `userName`.
 
 | Vai trò | Quyền | Hệ thống |
 |---|---|---|
-| Quản trị hệ thống | admin:users, admin:roles, admin:audit | ✓ |
+| Quản trị hệ thống | admin:users, admin:roles, admin:audit, data:sync | ✓ |
 | Ban Giám đốc | tab:throughput, tab:operations, tab:finance, tab:workforce:all | |
 | Khai thác | tab:throughput, tab:operations | |
 | Kỹ thuật – Cơ giới | tab:operations | |
@@ -138,10 +152,12 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
   "mustChangePassword": false,
   "tabs": ["overview", "operations", "workforce"],
   "workforceScope": "own",
-  "admin": []
+  "admin": [],
+  "canSyncData": false
 }
 ```
 - `department` là `null` khi tài khoản không thuộc phòng nào.
+- `canSyncData` (v1.4): có quyền `data:sync`. FE hiện nút "Đồng bộ" và màn kỳ ghi nhận khi là `true`.
 - **Mật khẩu**
   - Dài ≥ 10 ký tự, có ít nhất 1 chữ cái và 1 chữ số.
   - Mật khẩu mới phải khác mật khẩu hiện tại.
@@ -270,9 +286,11 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 | role.delete | Xoá vai trò |
 | view.workforce | Xem Nhân sự & Lương |
 | view.finance | Xem Tài chính |
+| sync.tos | Đồng bộ TOS (v1.4) |
+| vessel.period | Sửa kỳ ghi nhận chuyến tàu (v1.4) |
 
 ## 8. Dashboard theo quyền
-- `GET /api/meta`: cần đăng nhập, shape không đổi.
+- `GET /api/meta`: cần đăng nhập. v1.4 thêm `lastSyncAt` (mục 12), các trường cũ không đổi.
 - `GET /api/dashboard/{tab}` kiểm tra theo thứ tự sau:
   1. 401;
   2. 403 `must_change_password`;
@@ -291,6 +309,18 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 | Trường | Ý nghĩa |
 |---|---|
 | `scope: { departmentCode, departmentName } \| null` | Khác null khi `workforceScope = "own"` và response có số nhân sự hoặc lương. Đó là tab workforce, và tab overview nếu còn KPI payroll. |
+
+**Nguồn số (v1.4).** Phase 2 chỉ màn Sản lượng và KPI sản lượng ở Tổng quan đọc số TOS; Khai thác, Tài chính, Nhân sự, kế hoạch vẫn là mock. FE gắn nhãn "Số mock" cho mọi khối có `source = "mock"`.
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `DashboardDto.simulated` | bool | `true` khi response còn ít nhất 1 KPI hoặc báo cáo `source = "mock"` |
+| `DashboardDto.lastSyncAt` | string \| null | Giờ (UTC) lần đồng bộ TOS thành công gần nhất. Chỉ có ở màn dùng số TOS (overview, throughput); null nếu chưa đồng bộ lần nào |
+| `KpiValueDto.source` | `"tos"` \| `"mock"` | Nguồn của `value`, `previous`, `sparkline`. KPI TOS: `teu`, `vessel_calls`, `boxes`, `teu_per_call`, `empty_ratio`. Các KPI tính theo TEU ở màn khác (`payroll_per_teu`, `teu_per_worker`, `revenue_per_teu`, `cost_per_teu`) vẫn dùng TEU mock để cùng nguồn với tử số |
+| `KpiValueDto.targetSource` | `"mock"` \| `"fixed"` \| null | `"mock"`: kế hoạch (chưa có nguồn kế hoạch thật). `"fixed"`: chỉ tiêu cố định trong cấu hình. null khi không có mục tiêu |
+| `ReportDto.source` | `"tos"` \| `"mock"` | Nguồn của chuỗi thực hiện. Đường so sánh theo kế hoạch vẫn là mock (xem `targetSource` của KPI cùng `kpiCode`) |
+
+KPI TOS trả `value = null` (không phải 0) cho khoảng chưa có lần đồng bộ thành công nào phủ tới.
 
 **`AlertDto`** (v1.1). Giữ nguyên 4 trường cũ `severity, title, detail, tab`; các trường mới thêm ở cuối record, đều có thể null:
 
@@ -413,3 +443,81 @@ Tất cả đều làm ở server, trước khi tính.
 - Mục đích: hai số khác nhau không được hiện giống nhau. Trước v1.1, 1.041.499 và 1.046.261 đ/TEU cùng hiện "1,0 triệu".
 - FE ghép đơn vị của KPI sau "tỷ"/"triệu", ví dụ "triệu đ/TEU". `detail` ở BE chỉ ghi "tỷ"/"triệu", vì câu đã nói rõ chỉ tiêu.
 - Số đếm (TEU, lượt tàu, người) và số % không theo mục này; chúng dùng `decimals` của KPI.
+
+## 12. Đồng bộ TOS (v1.4)
+Số sản lượng lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng hợp trong DB dashboard. **Chỉ chạy khi người có quyền bấm**, chưa có lịch tự động. Mọi endpoint mục này cần `data:sync` (403 `forbidden` nếu thiếu).
+
+### 12.1 Endpoints
+| Method, path | Request | Response | Lỗi |
+|---|---|---|---|
+| `POST /api/sync/tos` | `{ "from"?: "2025-01-01", "to"?: "2026-12-17" }` | 200 `SyncRunDto` (`status = "succeeded"`), sau khi chạy xong | 400 `validation` (`errors.from`/`errors.to`); 409 `sync_running`; 502 `sync_failed` |
+| `GET /api/sync/runs?limit=20` | `limit` 1–100, mặc định 20 | 200 `SyncStatusDto` | 400 `validation` |
+| `GET /api/sync/vessels?month=2026-11` | `month` bắt buộc, `yyyy-MM` | 200 `VesselVisitDto[]` | 400 `validation` |
+| `PUT /api/sync/vessels/{shipKey}/period` | `{ "period": "2026-12" \| null, "reason": "…" }` | 200 `VesselVisitDto` | 400 `validation` (`errors.period`/`errors.reason`); 404 `not_found` |
+
+**POST `/api/sync/tos`**
+- `from`, `to`: `yyyy-MM-dd`, theo ngày tác nghiệp ở cảng (giờ Việt Nam), lấy cả hai đầu.
+  - Thiếu `from`: chưa có lần thành công nào thì `2025-01-01`; có rồi thì ngày đầu của tháng **trước** tháng chứa `to` lớn nhất đã đồng bộ thành công (lấy lại 1 tháng để bắt số TOS sửa muộn).
+  - Thiếu `to`: hôm nay.
+  - Lỗi khi: sai định dạng; `from > to`; `to` sau hôm nay; `from` trước `2015-01-01`; khoảng dài hơn 1.096 ngày.
+- Chạy đồng bộ trong request (2 năm số liệu mất vài giây), trả kết quả khi xong.
+- **Idempotent:** mọi số tổng hợp có ngày tác nghiệp trong `[from, to]` bị thay bằng số mới đọc từ TOS, trong 1 transaction. Chạy lại cùng khoảng không nhân đôi. Lỗi giữa chừng thì số cũ giữ nguyên, không có số dở dang.
+- **Không chạy song song:** đang có lần chạy thì 409 `sync_running`, kể cả từ máy chủ khác cùng DB.
+- Kỳ ghi nhận đã sửa tay (12.3) không bao giờ bị đồng bộ ghi đè.
+- Mỗi lần chạy, thành công hay lỗi, đều có 1 dòng lịch sử và 1 dòng nhật ký `sync.tos`.
+- FE: gọi xong (200, 409 hay 502) thì tải lại màn đang xem và lịch sử đồng bộ.
+
+```json
+// SyncRunDto
+{ "id": 12, "startedAt": "2026-12-17T08:00:01Z", "finishedAt": "2026-12-17T08:00:04Z",
+  "from": "2025-01-01", "to": "2026-12-17", "status": "succeeded", "requestedBy": "admin",
+  "containerRows": 8232, "roroRows": 1210, "vesselRows": 812, "error": null }
+// SyncStatusDto
+{ "lastSuccessAt": "2026-12-17T08:00:04Z", "items": [ SyncRunDto, … ] }
+```
+- `status`: `running` | `succeeded` | `failed`. Lần chạy bị ngắt (máy chủ tắt giữa chừng) được đổi thành `failed` ở lần chạy sau.
+- `containerRows`, `roroRows`: số dòng tổng hợp đã ghi; `vesselRows`: số chuyến tàu đã cập nhật.
+- `error`: mô tả lỗi khi `failed`, ≤ 1.000 ký tự. Không chứa chuỗi kết nối.
+- `items` sắp mới nhất trước. `lastSuccessAt` là `finishedAt` của lần thành công gần nhất, null nếu chưa có.
+
+### 12.2 Định nghĩa số liệu
+Định nghĩa nằm ở 1 chỗ trong code (`Data/Tos/TosRules.cs`), có test.
+
+| Số | Định nghĩa |
+|---|---|
+| Container: nguồn | `QUAYJOB` có `Job_Status = 'C'`, gom theo ngày `Fdate` × `ShipKey` × hãng khai thác (`OprID`) × tác nghiệp (`Job_Type_RF`) × `CntrClass` × hàng/rỗng (`Status`) × cỡ (ký tự đầu `ISO_SZTP`). Không chép từng container |
+| TEU | Cỡ `2` = 1 TEU; `4` và `L` (45') = 2 TEU; mã cỡ lạ = 1 TEU |
+| Sản lượng thông qua (`teu`, `boxes`) | Chỉ dỡ (`DS`) và xếp (`LD`). Đảo chuyển (`SD`, `SL`, `SS`) lưu riêng, không cộng vào sản lượng |
+| Lượt tàu (`vessel_calls`) | Số `ShipKey` có dỡ hoặc xếp container, theo kỳ ghi nhận |
+| Rỗng (`empty_ratio`) | `Status = 'E'` |
+| RoRo: nguồn | `RORO_QUAYJOB` (`Job_Status = 'C'`) nối `RORO_CARGO_DETAILS` qua `MASTER_ROWGUID = rowguid`; gom theo ngày `Fdate` × `ShipKey` × hãng × tác nghiệp × `CargoClass`. Dòng không nối được vẫn đếm xe, mã loại để trống |
+| RoRo: số xe | Số dòng tác nghiệp |
+| RoRo: tấn | `Weight` tính bằng tấn; dòng có `Weight` > 100 coi là nhập theo kg, chia 1.000. Trống là 0 |
+| RoRo `CargoClass` | `1` và `3`. Nhãn hiển thị tạm: xem câu hỏi mở trong bàn giao phase 2 |
+| Ngày tác nghiệp | Ngày của `Fdate` theo giờ TOS (giờ Việt Nam). Dùng cho báo cáo theo ngày (`tp_calendar`) |
+
+### 12.3 Kỳ ghi nhận chuyến tàu
+Mỗi chuyến (`ShipKey`) có 1 kỳ ghi nhận (tháng). **Số theo tháng, quý, năm (KPI, `tp_monthly`, `tp_calls`, `tp_mix`, `tp_lines`, RoRo) gom theo kỳ ghi nhận của chuyến, không theo ngày tác nghiệp.** Riêng `tp_calendar` theo ngày tác nghiệp, nên tổng lịch của 1 tháng có thể lệch tổng tháng ở chuyến giáp tháng.
+- Mặc định: tháng của ngày tàu rời cầu (`ATD`). Chưa có `ATD` thì tháng của lần tác nghiệp cuối (container hoặc RoRo). Mỗi lần đồng bộ tính lại mặc định.
+- Sửa tay: `PUT …/period`. `period` là `yyyy-MM`, cách kỳ mặc định không quá 3 tháng; `null` để bỏ sửa tay, quay về mặc định. `reason` bắt buộc, 5–500 ký tự sau trim, kể cả khi bỏ sửa tay. Ghi nhật ký `vessel.period`.
+- Chuyến không có trong `VESSEL_SCHEDULE`: kỳ ghi nhận theo tháng của ngày tác nghiệp.
+
+```json
+// VesselVisitDto
+{ "shipKey": "ASTL20261215120622", "shipId": "ASTL", "voyage": "2026/0123", "operator": "MSC", "berth": "BERTH1",
+  "ata": "2026-11-29T01:00:00Z", "berthDate": "2026-11-29T03:00:00Z", "atd": "2026-12-01T05:00:00Z",
+  "lastWorkAt": "2026-12-01T03:40:00Z", "defaultPeriod": "2026-12", "period": "2026-11", "isManual": true,
+  "manualReason": "Tàu làm hàng chủ yếu trong tháng 11", "manualBy": "admin", "manualAt": "2026-12-17T08:10:00Z",
+  "teu": 1520, "boxes": 980, "roroUnits": 0 }
+```
+- `GET …/vessels?month=`: chuyến có kỳ ghi nhận hoặc kỳ mặc định bằng `month`, để thấy cả chuyến đã bị chuyển sang tháng khác. Sắp theo `atd`, rồi `lastWorkAt`.
+- Giờ trong DTO là UTC (TOS lưu giờ Việt Nam, đổi bằng trừ 7 giờ). Trường không có ở TOS là null.
+- `teu`, `boxes`: sản lượng thông qua (12.2) của chuyến, mọi ngày đã đồng bộ. `roroUnits`: số xe RoRo.
+
+### 12.4 Màn Sản lượng (đổi ở v1.4)
+| Báo cáo | Thay đổi |
+|---|---|
+| `tp_mix` | Nhóm "Tác nghiệp": Dỡ / Xếp (TEU). "Tình trạng": Có hàng / Rỗng (TEU). "Kích cỡ": 20' / 40' / 45' (cont). Bỏ "Nội địa" vì TOS không có |
+| `tp_lines` | Theo hãng khai thác (`OprID`), cột "Lượt tàu" đếm `ShipKey` |
+| `tp_roro_units` (mới) | Cột chồng theo tháng, số xe RoRo theo `CargoClass`, unit "xe" |
+| `tp_roro_tonnes` (mới) | Như trên, tính bằng tấn, unit "tấn" |
