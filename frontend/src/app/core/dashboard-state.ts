@@ -122,6 +122,11 @@ export class DashboardState {
     this.navigate({ compare: mode === 'yoy' ? null : mode });
   }
 
+  /** Đổi kỳ và kiểu so sánh trong một lần điều hướng (bảng chọn kỳ trên điện thoại, áp khi bấm "Áp dụng"). */
+  apply(sel: PeriodSel, compare: CompareMode): void {
+    this.navigate({ ...periodUrl(sel), compare: effectiveCompare(sel.type, compare) === 'prev' ? 'prev' : null });
+  }
+
   /**
    * Dữ liệu 1 tab theo bộ lọc hiện tại. Khi đổi bộ lọc, giữ dữ liệu cũ hiển thị mờ cho tới khi có dữ liệu mới.
    * Nếu tải lỗi mạng hoặc 5xx: dữ liệu cũ vẫn hiển thị mờ, còn PageState báo lỗi và cho thử lại, để số của kỳ cũ
