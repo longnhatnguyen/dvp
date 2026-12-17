@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { Icon } from '../../shared/icon';
 import {
   PermModule, PermReport, PermissionTree, TreeIndex, Tri, applyToggle, leavesOf, missingScope, moduleCount, reportsOf, scopeOf,
-  setScope, toggleGroup, triState,
+  setScope, toggleColumn, toggleGroup, triState,
 } from './permission-tree';
 
 /**
@@ -55,6 +55,11 @@ export class PermTreeField {
   protected group(codes: readonly string[]): void {
     if (this.disabled() || !codes.length) return;
     this.permsChange.emit(toggleGroup(this.perms(), codes, this.index()));
+  }
+  protected column(m: PermModule, action: string): void {
+    const codes = this.columnLeaves(m, action);
+    if (this.disabled() || !codes.length) return;
+    this.permsChange.emit(toggleColumn(this.perms(), codes, action, this.index()));
   }
   protected one(code: string, on: boolean): void {
     if (this.disabled()) return;

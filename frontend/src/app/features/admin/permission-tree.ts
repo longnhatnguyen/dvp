@@ -121,6 +121,16 @@ export function toggleGroup(perms: ReadonlySet<string>, codes: readonly string[]
   return applyToggle(perms, codes, triState(perms, codes) !== 'all', idx);
 }
 
+/**
+ * Ô đầu cột của một thao tác. Cột Xem như ô nhóm (một phần → chọn hết). Cột Xuất Excel: chỉ khi chưa có mã nào mới chọn hết
+ * (kéo theo Xem); đang một phần hay đủ thì bỏ hết Xuất. Lý do: bấm ô Xuất không bao giờ được âm thầm cấp thêm Xem khi người
+ * dùng đang có ý gỡ (CR7 chốt 17/12/2026).
+ */
+export function toggleColumn(perms: ReadonlySet<string>, codes: readonly string[], action: string, idx: TreeIndex): Set<string> {
+  if (action !== 'export') return toggleGroup(perms, codes, idx);
+  return applyToggle(perms, codes, triState(perms, codes) === 'none', idx);
+}
+
 /** Chọn phạm vi Nhân sự: radio, nên không bao giờ có cả hai. `null` là không chọn phạm vi nào. */
 export function setScope(perms: ReadonlySet<string>, m: PermModule, code: string | null): Set<string> {
   const next = new Set(perms);

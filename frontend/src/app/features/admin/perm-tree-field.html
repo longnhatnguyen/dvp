@@ -47,7 +47,7 @@
                   <label class="col-pick">
                     <span>{{ a.name }}</span>
                     <input type="checkbox" [checked]="ct === 'all'" [indeterminate]="ct === 'some'" [disabled]="disabled()"
-                      (change)="group(columnLeaves(m, a.code))" [attr.aria-label]="a.name + ': cả module ' + m.name" />
+                      (change)="column(m, a.code)" [attr.aria-label]="a.name + ': cả module ' + m.name" />
                   </label>
                 } @else {
                   <span>{{ a.name }}</span>

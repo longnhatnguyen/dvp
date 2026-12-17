@@ -5,7 +5,7 @@ import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   PermModule, PermReport, PermissionTree, applyToggle, indexTree, leavesOf, missingScope, moduleCount, reportsOf, scopeOf, setScope,
-  toPayload, toggleGroup, treeChanges, triState, unknownCodes,
+  toPayload, toggleColumn, toggleGroup, treeChanges, triState, unknownCodes,
 } from './permission-tree';
 
 const report = (code: string, name: string, exportable = true): PermReport => ({
@@ -102,6 +102,32 @@ describe('Xem và Xuất Excel', () => {
     for (const c of IDX.order) p = applyToggle(p, [c], true, IDX);
     for (const c of IDX.order.filter(x => x.endsWith('.view'))) p = applyToggle(p, [c], false, IDX);
     strictEqual([...p].some(c => c.endsWith('.export')), false);
+  });
+});
+
+describe('ô đầu cột Xuất Excel: một phần hoặc đủ thì bỏ hết, không bao giờ thêm Xem (CR7 chốt 17/12)', () => {
+  const col = leavesOf(reportsOf(CONTAINER), 'export');
+  // Kỹ thuật – Cơ giới: chỉ có màn Khai thác, đủ Xem và Xuất.
+  const ktcg = S('container.op_summary.view', 'container.op_dwell.view', 'container.op_dwell.export');
+  it('đang một phần: bấm là bỏ hết Xuất, giữ Xem, không thêm Xem màn khác', () => {
+    strictEqual(triState(ktcg, col), 'some');
+    deepStrictEqual(sorted(toggleColumn(ktcg, col, 'export', IDX)), ['container.op_dwell.view', 'container.op_summary.view']);
+  });
+  it('ca Kỹ thuật – Cơ giới (trước đây bấm 2 lần để gỡ Xuất thì bị thêm Xem 5 báo cáo Sản lượng): không mã mới nào, hết Xuất', () => {
+    const once = toggleColumn(ktcg, col, 'export', IDX);
+    strictEqual([...once].every(c => ktcg.has(c)), true);
+    strictEqual([...once].some(c => c.endsWith('.export') || c.startsWith('container.tp_')), false);
+  });
+  it('đang không có gì: bấm chọn hết Xuất, kéo theo Xem', () => {
+    deepStrictEqual(sorted(toggleColumn(S(), col, 'export', IDX)), sorted(toggleGroup(S(), col, IDX)));
+  });
+  it('đang đủ: bấm bỏ hết Xuất', () => {
+    const full = new Set(leavesOf(reportsOf(CONTAINER)));
+    strictEqual([...toggleColumn(full, col, 'export', IDX)].some(c => c.endsWith('.export')), false);
+  });
+  it('cột Xem giữ như cũ: một phần thì chọn hết Xem', () => {
+    const view = leavesOf(reportsOf(CONTAINER), 'view');
+    deepStrictEqual(sorted(toggleColumn(ktcg, view, 'view', IDX)).filter(c => c.endsWith('.view')), [...view].sort());
   });
 });
 
