@@ -90,17 +90,17 @@ internal static class RoleAdmin
             // Vai trò có quyền admin:* trước hoặc sau khi sửa: chỉ người giữ vai trò hệ thống được sửa.
             if ((oldPermissions.Any(IsAdminPermission) || input.Permissions.Any(IsAdminPermission)) && !await ActorIsSystemAsync(http, users, db))
                 return AdminProblems.AdminRoleNeedsSystem();
-            // Vai trò nhận thêm quyền admin:* thì mọi tài khoản đang giữ nó cũng nhận: không cho khi có tài khoản còn mật khẩu tạm
-            // (người cấp mật khẩu đó đăng nhập thay được). Tính cả tài khoản bị khoá, vì mở khoá không đi qua bước kiểm này.
+            // Vai trò nhận thêm quyền admin:* thì mọi tài khoản đang giữ nó cũng nhận: không cho khi có tài khoản mà mật khẩu do người
+            // không giữ vai trò hệ thống cấp (người đó đăng nhập thay được, I1-bis). Tính cả tài khoản bị khoá, vì mở khoá không đi qua bước kiểm này.
             if (input.Permissions.Any(p => IsAdminPermission(p) && !oldPermissions.Contains(p)))
             {
                 var pending = await (from ur in db.UserRoles
                                      join u in db.Users on ur.UserId equals u.Id
-                                     where ur.RoleId == role.Id && u.MustChangePassword
+                                     where ur.RoleId == role.Id && u.PasswordIssuedByNonSystemAdmin
                                      select u.Id).CountAsync();
                 if (pending > 0)
                     return AdminProblems.TemporaryPassword(
-                        $"Có {pending} tài khoản giữ vai trò này đang dùng mật khẩu tạm. Họ cần đăng nhập và tự đổi mật khẩu trước khi vai trò được thêm quyền quản trị.");
+                        $"Có {pending} tài khoản giữ vai trò này có mật khẩu do người không giữ vai trò hệ thống cấp. Quản trị hệ thống cần đặt lại mật khẩu các tài khoản đó trước khi thêm quyền quản trị cho vai trò.");
             }
 
             role.Name = input.Name;

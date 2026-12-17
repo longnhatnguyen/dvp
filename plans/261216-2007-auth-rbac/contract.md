@@ -1,6 +1,10 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.2)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.3)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.3 (17/12/2026), sau review VAN_DIJK I1-bis.** Không thêm mã hay trường nào, chỉ đổi điều kiện của 409 `temporary_password` (mục 6):
+- Chặn theo *người cấp* mật khẩu hiện tại, không theo `mustChangePassword`. Trước đây trợ lý (chỉ có `admin:users`) tự đăng nhập bằng mật khẩu tạm, đổi sang mật khẩu của mình là `mustChangePassword = false` và vượt được chặn.
+- Ngược lại, mật khẩu tạm do người giữ vai trò hệ thống cấp không còn bị chặn.
 
 **v1.2 (17/12/2026), sau review VAN_DIJK I1.** Chỉ thêm 1 mã lỗi:
 - 409 `temporary_password`: không cấp quyền `admin:*` cho tài khoản còn dùng mật khẩu tạm, qua gán vai trò hay qua thêm quyền vào vai trò (mục 1, 6).
@@ -215,7 +219,7 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 | `role_in_use` | Xoá vai trò vẫn còn người dùng |
 | `system_role` | Xoá vai trò hệ thống, hoặc bỏ `admin:users` hay `admin:roles` khỏi nó |
 | `last_admin` | Thao tác làm hệ thống không còn tài khoản đang hoạt động nào giữ vai trò hệ thống, như khoá tài khoản hoặc gỡ vai trò |
-| `temporary_password` | (v1.2) Cấp quyền `admin:*` cho tài khoản còn phải đổi mật khẩu (`mustChangePassword = true`): gán vai trò có quyền `admin:*` cho tài khoản đó (PUT tài khoản), hoặc thêm quyền `admin:*` mới vào vai trò mà ít nhất 1 tài khoản đang giữ còn mật khẩu tạm, tính cả tài khoản bị khoá (PUT vai trò). Lý do: người cấp mật khẩu tạm (tạo tài khoản hoặc đặt lại mật khẩu) biết mật khẩu đó; cấp quyền quản trị trước khi người dùng tự đổi thì người cấp đăng nhập thay được (VAN_DIJK I1). Không chặn khi tạo tài khoản kèm vai trò quản trị: đường đó chỉ người giữ vai trò hệ thống làm được, và chỉ người đó biết mật khẩu tạm. FE báo title, người dùng đăng nhập và tự đổi mật khẩu rồi làm lại. |
+| `temporary_password` | (v1.2, đổi điều kiện ở v1.3) Cấp quyền `admin:*` cho tài khoản có mật khẩu do người **không** giữ vai trò hệ thống cấp: gán vai trò có quyền `admin:*` cho tài khoản đó (PUT tài khoản), hoặc thêm quyền `admin:*` mới vào vai trò mà ít nhất 1 tài khoản đang giữ ở tình trạng này, tính cả tài khoản bị khoá (PUT vai trò). Mật khẩu "do người không giữ vai trò hệ thống cấp" khi lần tạo tài khoản hoặc lần đặt lại mật khẩu gần nhất do người đó làm. Người dùng tự đổi mật khẩu **không** gỡ tình trạng này: người cấp vẫn có thể chính là người đã đăng nhập và đổi. Gỡ bằng cách để người giữ vai trò hệ thống đặt lại mật khẩu tài khoản đó; sau đó cấp quyền được ngay, kể cả khi người dùng chưa đổi mật khẩu tạm. Tài khoản seed và tài khoản do người giữ vai trò hệ thống tạo không bị chặn. Lý do: người cấp mật khẩu biết mật khẩu đó; cấp quyền quản trị lúc này thì người cấp đăng nhập thay được (VAN_DIJK I1, I1-bis). FE hiện title: title nói rõ cần quản trị hệ thống đặt lại mật khẩu trước. `mustChangePassword` không đổi ý nghĩa. |
 | `self_action` | Admin tự khoá mình, tự mở khoá mình, hoặc tự đặt lại mật khẩu của mình. Đổi mật khẩu của mình thì dùng change-password. |
 | `concurrency_conflict` | `concurrencyStamp` gửi lên khác bản đang lưu, tức tài khoản hoặc vai trò đã bị người khác sửa sau khi form được mở; hoặc hai lần lưu chồng nhau. PUT thiếu `concurrencyStamp` trả 400 `validation`. Lý do: không có trường này, admin A lưu form cũ sẽ âm thầm cấp lại quyền mà admin B vừa gỡ. FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
 

@@ -79,9 +79,10 @@ internal static partial class UserAdmin
         {
             // Đọc lại vai trò trong transaction: vai trò có thể vừa bị xoá hoặc đổi tên sau bước validate.
             if (await FreshRolesAsync(db, profile.Roles) is not { } roleNames) return RoleGone();
-            if (await AdminProblems.AnyRoleHasAdminPermissionAsync(db, roleNames)
-                && !await AdminProblems.HoldsSystemRoleAsync(db, users.GetUserId(http.User) ?? ""))
+            var actorIsSystem = await AdminProblems.HoldsSystemRoleAsync(db, users.GetUserId(http.User) ?? "");
+            if (!actorIsSystem && await AdminProblems.AnyRoleHasAdminPermissionAsync(db, roleNames))
                 return AdminProblems.AdminRoleNeedsSystem();
+            user.PasswordIssuedByNonSystemAdmin = !actorIsSystem;
             IdentityResult result;
             try
             {
@@ -150,13 +151,14 @@ internal static partial class UserAdmin
             if (await AdminProblems.AnyRoleHasAdminPermissionAsync(db, toRemove.Concat(toAdd))
                 && !await AdminProblems.HoldsSystemRoleAsync(db, users.GetUserId(http.User) ?? ""))
                 return AdminProblems.AdminRoleNeedsSystem();
-            // Mật khẩu tạm đã lộ cho người cấp (tạo hoặc đặt lại, có thể chỉ có admin:users): cấp quyền quản trị lúc này thì người đó
-            // đăng nhập thay được. Đọc lại trong transaction; lần ghi dưới còn so ConcurrencyStamp nên reset chen ngang cũng bị 409.
+            // Người không giữ vai trò hệ thống đã cấp mật khẩu cho tài khoản này và biết nó, kể cả khi sau đó mật khẩu đã được đổi
+            // (người đổi có thể chính là người cấp): cấp quyền quản trị lúc này thì người đó đăng nhập thay được (I1, I1-bis).
+            // Đọc lại trong transaction; lần ghi dưới còn so ConcurrencyStamp nên reset chen ngang cũng bị 409.
             if (toAdd.Count > 0
-                && await db.Users.AsNoTracking().AnyAsync(u => u.Id == user.Id && u.MustChangePassword)
+                && await db.Users.AsNoTracking().AnyAsync(u => u.Id == user.Id && u.PasswordIssuedByNonSystemAdmin)
                 && await AdminProblems.AnyRoleHasAdminPermissionAsync(db, toAdd))
                 return AdminProblems.TemporaryPassword(
-                    "Tài khoản đang dùng mật khẩu tạm. Người dùng cần đăng nhập và tự đổi mật khẩu trước khi được cấp quyền quản trị.");
+                    "Mật khẩu của tài khoản này do người không giữ vai trò hệ thống cấp. Quản trị hệ thống cần đặt lại mật khẩu tài khoản trước khi cấp quyền quản trị.");
 
             user.FullName = profile.FullName;
             user.DepartmentCode = profile.DepartmentCode;
@@ -200,11 +202,14 @@ internal static partial class UserAdmin
             if (user is null) return UserNotFound();
             // Kiểm lại GuardPrivilegedTarget trong transaction: filter chạy trước, tài khoản có thể vừa được cấp admin:* ở giữa,
             // khi đó người chỉ có admin:users lại cầm mật khẩu tạm của tài khoản quản trị.
-            if (await AdminProblems.UserHasAdminPermissionAsync(db, user.Id) && !await AdminProblems.HoldsSystemRoleAsync(db, actorId))
+            var actorIsSystem = await AdminProblems.HoldsSystemRoleAsync(db, actorId);
+            if (!actorIsSystem && await AdminProblems.UserHasAdminPermissionAsync(db, user.Id))
                 return AdminProblems.PrivilegedTargetNeedsSystem();
 
             user.PasswordHash = users.PasswordHasher.HashPassword(user, temporaryPassword);
             user.MustChangePassword = true;
+            // Người cấp biết mật khẩu tạm: ghi lại để chặn cấp quyền quản trị nếu người cấp không giữ vai trò hệ thống (I1-bis).
+            user.PasswordIssuedByNonSystemAdmin = !actorIsSystem;
             user.LockoutEnd = null;
             user.AccessFailedCount = 0;
             // Đổi security stamp và lưu mọi thay đổi trên trong 1 lần ghi.
