@@ -29,7 +29,7 @@ export interface LoadState {
     <div class="page-head">
       <h1>{{ title() }}</h1>
       @if (hasData() && periodLabel()) { <span class="page-head__period">{{ periodLabel() }}</span> }
-      @if (refreshing()) { <span class="page-head__busy" role="status">Đang cập nhật…</span> }
+      @if (refreshing()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>Đang tải số liệu {{ pendingLabel() }}…</span> }
       @if (meta(); as m) {
         <span class="page-head__meta">
           @if (mockLabel(); as l) {
@@ -94,6 +94,7 @@ export interface LoadState {
       </div>
     } @else {
       <div class="page-body" [class.stale]="refreshing() || !!error()" [attr.aria-busy]="refreshing()">
+        @if (refreshing()) { <div class="loading-bar" aria-hidden="true"></div> }
         <ng-content />
       </div>
     }
@@ -120,6 +121,8 @@ export class PageState {
   protected readonly meta = computed(() => (this.state.meta.hasValue() ? this.state.meta.value() : undefined));
   protected readonly asOf = formatDate;
   protected readonly refreshing = computed(() => this.hasData() && this.resource().isLoading());
+  /** Kỳ đang được tải (lấy từ bộ lọc), để người xem biết số đang hiện là kỳ cũ. */
+  protected readonly pendingLabel = computed(() => this.state.selected()?.label ?? '');
   protected readonly error = computed(() => this.resource().error());
   private readonly problem = computed(() => (this.error() ? toProblem(this.error()) : null));
   private readonly kind = computed(() => {
