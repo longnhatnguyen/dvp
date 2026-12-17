@@ -36,6 +36,8 @@ public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFa
 
         var to = toInput ?? today;
         var from = fromInput ?? await DefaultFromAsync(cancellationToken);
+        // Chỉ gửi `to`, và `to` cũ hơn lần đồng bộ gần nhất: `from` mặc định sẽ sau `to`. Lấy đầu tháng của `to` (contract v1.5).
+        if (fromInput is null && from > to) from = TosRules.MonthOf(to);
         if (to > today) return ApiError.Validation("to", "Ngày kết thúc không được sau hôm nay.");
         if (from < Earliest) return ApiError.Validation("from", $"Ngày bắt đầu không được trước {Earliest:dd/MM/yyyy}.");
         if (from > to) return ApiError.Validation("from", "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");

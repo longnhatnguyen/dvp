@@ -39,6 +39,7 @@ public sealed record VesselVisitDto(
     string? ManualReason,
     string? ManualBy,
     string? ManualAt,
-    int Teu,
-    int Boxes,
-    int RoroUnits);
+    int? Teu,
+    int? Boxes,
+    int? RoroUnits,
+    double? RoroTonnes);

@@ -115,7 +115,7 @@ public sealed class SqlTosSource(IConfiguration config) : ITosSource
     {
         var raw = config.GetConnectionString(ConnectionName);
         if (string.IsNullOrWhiteSpace(raw))
-            throw new InvalidOperationException(
+            throw new TosNotConfiguredException(
                 $"Chưa cấu hình kết nối TOS (ConnectionStrings:{ConnectionName}). Khi phát triển đặt bằng dotnet user-secrets.");
         // Báo cho SQL Server biết đây là phiên chỉ đọc (có tác dụng khi TOS chạy Availability Group; không hại khi không có).
         return new SqlConnectionStringBuilder(raw) { ApplicationIntent = ApplicationIntent.ReadOnly }.ConnectionString;
@@ -125,3 +125,6 @@ public sealed class SqlTosSource(IConfiguration config) : ITosSource
 
     private static DateTime? NullableDate(SqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetDateTime(i);
 }
+
+/// <summary>Thiếu chuỗi kết nối TOS. Kiểu riêng để lịch sử đồng bộ ghi được lỗi an toàn mà không phải đọc message.</summary>
+public sealed class TosNotConfiguredException(string message) : InvalidOperationException(message);

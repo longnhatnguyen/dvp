@@ -106,6 +106,8 @@ api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? ye
 
 // Tạo/nâng cấp DB số liệu cảng; DB trống thì seed từ bộ sinh mock; nạp danh mục.
 await PortDatabase.InitializeAsync(app.Services);
+// Ngày cuối đã đồng bộ TOS: giới hạn cuối của kỳ báo cáo (contract v1.5, mục 8).
+await app.Services.GetRequiredService<ThroughputSource>().RefreshSyncedEndAsync(CancellationToken.None);
 // Tạo/nâng cấp DB tài khoản rồi seed. Ngoài Development mà chưa có tài khoản và thiếu Seed__AdminPassword thì dừng ở đây.
 await AuthSeeder.InitializeAsync(app);
 

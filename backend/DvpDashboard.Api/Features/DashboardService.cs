@@ -37,11 +37,17 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
         .GroupBy(x => x.k)
         .ToDictionary(g => g.Key, g => g.First().Key);
 
-    public bool HasYear(int year) => year >= data.DataStart.Year && year <= data.DataEnd.Year;
+    /// <summary>
+    /// Ngày cuối của kỳ báo cáo = max(ngày cuối của số mock, ngày cuối đã đồng bộ TOS) (contract v1.5, mục 8).
+    /// Màn mock xem kỳ sau ngày cuối của mock thì có số rỗng, không bị từ chối.
+    /// </summary>
+    public DateOnly ReportingEnd => throughput.SyncedEnd is { } synced && synced > data.DataEnd ? synced : data.DataEnd;
+
+    public bool HasYear(int year) => year >= data.DataStart.Year && year <= ReportingEnd.Year;
 
     public async Task<MetaDto> GetMetaAsync(CancellationToken ct)
     {
-        var end = data.DataEnd;
+        var end = ReportingEnd;
         var period = Period.Resolve(PeriodType.Month, end.Year, end.Month, data.DataStart, end)!;
         // Simulated: các màn Khai thác, Tài chính, Nhân sự và kế hoạch còn là mock.
         return new MetaDto(Iso(data.DataStart), Iso(end), ToDto(period), Simulated: true,
@@ -50,7 +56,7 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
 
     public Period? ResolvePeriod(string? type, int? year, int? index)
     {
-        var end = data.DataEnd;
+        var end = ReportingEnd;
         var periodType = type switch
         {
             null or "month" => PeriodType.Month,
@@ -92,7 +98,7 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
         PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportDto>> reports, CancellationToken ct)
     {
         var kpiCodes = Tabs[tab];
-        var snapshot = await PortSnapshot.LoadAsync(data, throughput, PortSnapshot.WindowFor(period), needs, scope, ct);
+        var snapshot = await PortSnapshot.LoadAsync(data, throughput, PortSnapshot.WindowFor(period), ReportingEnd, needs, scope, ct);
         var metrics = new PortMetrics(snapshot, scope);
         var ctx = new ReportContext(metrics, period, yoy, scope);
         var kpis = kpiCodes.Where(c => IsKpiVisible(c, scope)).Select(c => Kpi(metrics, c, period)).ToList();
@@ -102,7 +108,7 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
             ToDto(period),
             yoy ? "yoy" : "plan",
             yoy ? $"Cùng kỳ {period.Year - 1}" : "Kế hoạch",
-            Iso(data.DataEnd),
+            Iso(snapshot.ReportingEnd),
             Simulated: kpis.Any(k => k.Source == PortMetrics.SourceMock) || built.Any(r => r.Source == PortMetrics.SourceMock),
             kpis,
             built,
@@ -166,6 +172,10 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
         foreach (var def in KpiRegistry.All)
         {
             if (!IsKpiVisible(def.Code, scope)) continue;
+            // Số thật so với kế hoạch mock thì lệch là do mock, không phải do cảng: không cảnh báo (contract v1.5, mục 8).
+            // Khác KPI TOS có chỉ tiêu cố định (empty_ratio): chỉ tiêu đó không phải mock, vẫn cảnh báo.
+            var source = metrics.SourceOf(def.Code);
+            if (source == PortMetrics.SourceTos && def.TargetKind == TargetKind.Plan) continue;
             var value = metrics.Value(def.Code, period.Range);
             var target = metrics.Target(def.Code, period.Range);
             var status = KpiRegistry.Status(def, value, target);
@@ -177,7 +187,7 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
                 KpiCode: def.Code,
                 Value: Round(value), Reference: Round(target),
                 ReferenceKind: def.TargetKind == TargetKind.Plan ? "plan" : "threshold",
-                Unit: def.Unit, Format: def.Format, Decimals: def.Decimals), Math.Abs(gap ?? 0)));
+                Unit: def.Unit, Format: def.Format, Decimals: def.Decimals, Source: source), Math.Abs(gap ?? 0)));
         }
 
         // Cảnh báo khu bãi và cẩu lấy từ số liệu khai thác: chỉ người xem được màn Hiệu suất khai thác.
@@ -193,7 +203,7 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
                 $"Chiếm dụng {ValueFormat.Number(occupancy, 1)}% · ngưỡng {YardCriticalPct:0}%", "operations",
                 ReportId: "op_yard",
                 Value: Round(occupancy), Reference: YardCriticalPct, ReferenceKind: "threshold",
-                Unit: "%", Format: KpiRegistry.Percent, Decimals: 1),
+                Unit: "%", Format: KpiRegistry.Percent, Decimals: 1, Source: PortMetrics.SourceMock),
                 (occupancy - YardCriticalPct) / YardCriticalPct * 100));
         }
 
@@ -206,7 +216,7 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
                 $"{ValueFormat.Number(gcr, 1)} moves/giờ · chỉ tiêu {gcrTarget:0}", "operations",
                 ReportId: "op_cranes",
                 Value: Round(gcr), Reference: gcrTarget, ReferenceKind: "threshold",
-                Unit: "moves/giờ", Format: KpiRegistry.Number, Decimals: 1),
+                Unit: "moves/giờ", Format: KpiRegistry.Number, Decimals: 1, Source: PortMetrics.SourceMock),
                 (gcrTarget - gcr) / gcrTarget * 100));
         }
 

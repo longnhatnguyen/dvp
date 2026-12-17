@@ -26,7 +26,8 @@ public static class TosRules
 
     /// <summary>
     /// TEU của 1 container theo ký tự đầu mã ISO cỡ-loại: <c>2</c> (20') = 1; <c>4</c> (40') và <c>L</c> (45') = 2.
-    /// Mã lạ tính 1 để không thổi phồng sản lượng; năm 2025–2026 TOS chỉ có 3 mã trên.
+    /// Mã khác tính 1 để không thổi phồng sản lượng. Dữ liệu thật 2025–2026 gần như chỉ có 3 mã trên, cộng 1 cont mã <c>5</c>
+    /// (tính 1 TEU theo luật này).
     /// </summary>
     public static int TeuPerBox(string sizeCode) => sizeCode is "4" or "L" ? 2 : 1;
 
@@ -77,8 +78,9 @@ public static class TosRules
     public static DateOnly MonthOf(DateOnly date) => new(date.Year, date.Month, 1);
 
     /// <summary>
-    /// Kỳ ghi nhận mặc định của 1 chuyến: tháng tàu rời cầu (ATD); chưa rời thì tháng của lần tác nghiệp cuối; không có cả hai thì
-    /// tháng của ngày tác nghiệp đang gom (chuyến không có trong VESSEL_SCHEDULE). Giờ theo giờ TOS (Việt Nam).
+    /// Kỳ ghi nhận mặc định của 1 chuyến: tháng tàu rời cầu (ATD); chưa rời, hoặc không có trong VESSEL_SCHEDULE (không có ATD),
+    /// thì tháng của lần tác nghiệp cuối mà TOS ghi. Không có cả hai thì tháng của ngày tác nghiệp cuối của chuyến trong số vừa
+    /// đồng bộ (<paramref name="fallbackWorkDate"/>). Giờ theo giờ TOS (Việt Nam).
     /// </summary>
     public static DateOnly DefaultPeriod(DateTime? atd, DateTime? lastWork, DateOnly fallbackWorkDate) =>
         MonthOf(atd is { } a ? DateOnly.FromDateTime(a) : lastWork is { } w ? DateOnly.FromDateTime(w) : fallbackWorkDate);

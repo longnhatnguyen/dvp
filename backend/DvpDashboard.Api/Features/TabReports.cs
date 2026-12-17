@@ -89,7 +89,8 @@ public static class TabReports
                 (Func<DateRange, double?>)(m => ctx.Metrics.SyncCovers(m)
                     ? ctx.Metrics.Roro(m).Where(x => x.CargoClass == cls).Sum(value)
                     : null)))
-                .ToList());
+                .ToList(),
+            synced: true);
     }
 
     /// <summary>Báo cáo có chuỗi thực hiện lấy từ số TOS khi màn đã nạp số TOS (contract mục 8, nguồn số).</summary>
@@ -200,11 +201,12 @@ public static class TabReports
         var totalRevenue = revenue.Sum(r => r.Value);
         var costItems = cost.OrderByDescending(c => c.Value).ToList();
 
+        // Kỳ chưa có số tài chính (sau ngày cuối của mock, contract v1.5) thì báo cáo trống như các bảng xếp hạng, không phải 0 → 0.
         var waterfall = new ReportDto(
             "fn_waterfall", "Từ doanh thu đến lợi nhuận", $"{ctx.Period.Label} · VND", "waterfall", "VND", KpiRegistry.Currency, 1,
-            ["Doanh thu", .. costItems.Select(c => c.Name), "Lợi nhuận"],
-            [new SeriesDto("Giá trị", "actual",
-                [totalRevenue, .. costItems.Select(c => (double?)-c.Value), totalRevenue - cost.Sum(c => c.Value)])]);
+            finance.Count == 0 ? [] : ["Doanh thu", .. costItems.Select(c => c.Name), "Lợi nhuận"],
+            [new SeriesDto("Giá trị", "actual", finance.Count == 0 ? []
+                : [totalRevenue, .. costItems.Select(c => (double?)-c.Value), totalRevenue - cost.Sum(c => c.Value)])]);
 
         return
         [

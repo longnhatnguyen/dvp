@@ -20,12 +20,51 @@ public sealed record RoroFact(DateOnly WorkDate, DateOnly Month, string ShipKey,
 public sealed record ThroughputData(
     IReadOnlyList<ContainerFact> Containers, IReadOnlyList<RoroFact> Roro, IReadOnlyList<DateRange> Coverage, DateTime? LastSyncAtUtc)
 {
-    public bool Covers(DateRange r) => Coverage.Any(c => c.Start <= r.End && c.End >= r.Start);
+    /// <summary>
+    /// Hợp các khoảng đã đồng bộ phủ trọn <paramref name="r"/> (contract v1.5, mục 8). Phủ một phần là chưa phủ:
+    /// số của nửa tháng trả ra như số cả tháng sẽ bị đọc nhầm. Người gọi tự cắt <paramref name="r"/> tới ngày cuối có dữ liệu.
+    /// </summary>
+    public bool Covers(DateRange r)
+    {
+        var next = r.Start;
+        foreach (var c in Coverage.OrderBy(c => c.Start))
+        {
+            if (c.Start > next) break;
+            if (c.End >= next) next = c.End.AddDays(1);
+            if (next > r.End) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Ngày cuối mà các lần đồng bộ thành công đã phủ, null nếu chưa đồng bộ lần nào.</summary>
+    public DateOnly? SyncedEnd => Coverage.Count == 0 ? null : Coverage.Max(c => c.End);
 }
 
 /// <summary>Đọc số TOS đã đồng bộ cho dashboard. Singleton, mỗi lần đọc mở 1 context ngắn hạn.</summary>
 public sealed class ThroughputSource(IDbContextFactory<PortDbContext> factory)
 {
+    // DayNumber của ngày cuối đã đồng bộ; -1 = chưa có. int để đọc/ghi nguyên tử giữa các request.
+    private int _syncedEndDay = -1;
+
+    /// <summary>
+    /// Ngày cuối mà các lần đồng bộ thành công đã phủ (giữ trong bộ nhớ). Kiểm tham số kỳ chạy đồng bộ và rẻ nên không truy vấn DB:
+    /// nạp lúc khởi động và sau mỗi lần đồng bộ thành công (<see cref="RefreshSyncedEndAsync"/>).
+    /// Chỉ tăng: lần đồng bộ thành công không bao giờ bị xoá, nên kỳ đã hợp lệ thì vẫn hợp lệ ở bước handler dựng lại.
+    /// </summary>
+    public DateOnly? SyncedEnd => Volatile.Read(ref _syncedEndDay) is var day and >= 0 ? DateOnly.FromDayNumber(day) : null;
+
+    public async Task RefreshSyncedEndAsync(CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var end = await db.SyncRuns.Where(r => r.Status == SyncRun.Succeeded).MaxAsync(r => (DateOnly?)r.To, ct);
+        if (end is not { } value) return;
+        // Ghi kiểu "lấy max": 2 lần làm mới chạy chồng nhau không kéo lùi giá trị.
+        var day = value.DayNumber;
+        int current;
+        while ((current = Volatile.Read(ref _syncedEndDay)) < day
+               && Interlocked.CompareExchange(ref _syncedEndDay, day, current) != current) { }
+    }
+
     /// <summary>
     /// Nhóm có kỳ ghi nhận trong cửa sổ (số theo tháng) hoặc ngày tác nghiệp trong cửa sổ (lịch theo ngày).
     /// Kỳ ghi nhận = kỳ sửa tay, không có thì kỳ mặc định của chuyến, không có chuyến thì tháng của ngày tác nghiệp.

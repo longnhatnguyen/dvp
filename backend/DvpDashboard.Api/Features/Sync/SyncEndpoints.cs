@@ -20,12 +20,16 @@ public static class SyncEndpoints
             (await sender.Send(new RunTosSyncCommand(body, actor))).ToResult(run => Results.Ok(run)));
         sync.MapGet("/runs", async (string? limit, ISender sender, CancellationToken ct) =>
             (await sender.Send(new ListSyncRunsQuery(limit), ct)).ToResult(status => Results.Ok(status)));
-        sync.MapGet("/vessels", async (string? month, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new ListVesselsQuery(month), ct)).ToResult(list => Results.Ok(list)));
-        sync.MapPut("/vessels/{shipKey}/period", async (string shipKey, VesselPeriodRequest? body, AdminActor actor, ISender sender) =>
-            (await sender.Send(new UpdateVesselPeriodCommand(shipKey, body, actor))).ToResult(visit => Results.Ok(visit)));
+        // Số sản lượng của chuyến chỉ trả cho người được xem màn Sản lượng (contract v1.5, mục 12.3); data:sync không đủ.
+        sync.MapGet("/vessels", async (string? month, HttpContext http, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ListVesselsQuery(month, CanSeeThroughput(http)), ct)).ToResult(list => Results.Ok(list)));
+        sync.MapPut("/vessels/{shipKey}/period", async (string shipKey, VesselPeriodRequest? body, AdminActor actor, HttpContext http, ISender sender) =>
+            (await sender.Send(new UpdateVesselPeriodCommand(shipKey, body, actor, CanSeeThroughput(http))))
+                .ToResult(visit => Results.Ok(visit)));
         return sync;
     }
+
+    private static bool CanSeeThroughput(HttpContext http) => AccessScope.From(http.User).Has(Permissions.Throughput);
 }
 
 /// <summary>Đọc ngày/tháng từ chuỗi theo đúng định dạng contract.</summary>
@@ -62,14 +66,14 @@ internal static class SyncDtos
         r.Id, IsoTime.Utc(r.StartedAtUtc), IsoTime.Utc(r.FinishedAtUtc), SyncDates.Day(r.From), SyncDates.Day(r.To), r.Status,
         r.RequestedBy, r.ContainerRows, r.RoroRows, r.VesselRows, r.Error);
 
-    public static VesselVisitDto Of(VesselVisit v, int teu, int boxes, int roroUnits) => new(
+    public static VesselVisitDto Of(VesselVisit v, int? teu, int? boxes, int? roroUnits, double? roroTonnes) => new(
         v.ShipKey, v.ShipId,
         v.ShipYear is null && v.ShipVoy is null ? null : $"{v.ShipYear}/{v.ShipVoy}",
         v.Operator, v.Berth,
         Tos(v.Ata), Tos(v.BerthDate), Tos(v.Atd), Tos(v.LastWork),
         SyncDates.Month(v.DefaultPeriod), SyncDates.Month(v.Period), v.ManualPeriod is not null,
         v.ManualReason, v.ManualBy, IsoTime.Utc(v.ManualAtUtc),
-        teu, boxes, roroUnits);
+        teu, boxes, roroUnits, roroTonnes);
 
     /// <summary>Giờ TOS (Việt Nam) ra chuỗi UTC.</summary>
     private static string? Tos(DateTime? local) => local is { } t ? IsoTime.Utc(TosRules.ToUtc(t)) : null;
