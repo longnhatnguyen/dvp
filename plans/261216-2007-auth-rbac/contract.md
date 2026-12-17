@@ -9,6 +9,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 - Giới hạn kỳ báo cáo chỉ theo các lần đồng bộ thành công (mục 8).
 - `tab:workforce:own`: nhân sự TOS không có phòng ban, nên màn Nhân sự trả trống cho phạm vi `own` (mục 8).
 - Danh mục phòng ban (mục 3) là danh mục cố định, seed theo mã, không phải số liệu.
+- Nhật ký (mục 7) lọc được nhiều `action` một lúc (cách nhau bằng dấu phẩy). Không phá vỡ: một action như cũ vẫn chạy.
 - Phân trang chung `{ items, total, page, pageSize }` (mục 14) cho nhật ký (mục 7), lịch sử đồng bộ và danh sách chuyến (mục 12.1). `GET /api/sync/runs` và `GET /api/sync/vessels` đổi dạng response.
 - Đồng bộ thêm cổng, lưu bãi, doanh thu, chấm công; `FirstSyncFrom` = 01/12/2024; KPI chỉ có số khi đã đồng bộ phủ từ đầu tháng liền trước kỳ (mục 12).
 
@@ -282,7 +283,7 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
   - lấy cả ngày đầu và ngày cuối;
   - mặc định là 7 ngày gần nhất.
 - `user`: tìm userName có chứa chuỗi này, không phân biệt hoa thường.
-- `action`: khớp đúng, hoặc khớp tiền tố trước dấu chấm. Ví dụ `login` khớp `login.failure`.
+- `action`: khớp đúng, hoặc khớp tiền tố trước dấu chấm. Ví dụ `login` khớp `login.failure`. (v1.6) Nhận nhiều mục cách nhau bằng dấu phẩy, ví dụ `action=login.failure,user.create`: kết quả là hợp các mục, mỗi mục khớp như trên. Mục rỗng (sau khi bỏ khoảng trắng) bỏ qua; tối đa 20 mục, quá thì 400 `validation`, `errors.action`. Một mục như trước vẫn chạy.
 - `page`, `pageSize` (mặc định 50), `sort`, `dir` theo mục 14 (v1.6). `sort`: `at` (mặc định, `dir` mặc định `desc`), `userName`, `action`. Cùng giá trị sắp thì mới nhất trước.
 
 **Kết quả** (v1.6): `{ items: AuditDto[], total, page, pageSize }` (mục 14); trước v1.6 chỉ có `items`, `total`. `AuditDto = { "at", "userName", "action", "detail", "ip" }`.
