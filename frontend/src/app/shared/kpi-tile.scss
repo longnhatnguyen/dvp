@@ -91,4 +91,5 @@
 @media (max-width: 600px) {
   .tile__name, .tile__unit, .tile__cmp, .tile__formula, .tile__nodata, .badge { font-size: 14px; }
 }
+// Bố cục ô trên điện thoại nằm ở styles.scss (mục "Ô KPI trên điện thoại") vì ngân sách style 4 kB của component.
 @media (pointer: coarse) { .icon-btn--sm { flex: none; width: 44px; height: 44px; margin: -12px -14px -12px 0; } }
