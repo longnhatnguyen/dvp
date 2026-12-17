@@ -21,7 +21,7 @@ Dashboard tổng quan cho Ban giám đốc. Màn hình cho xem nhanh sản lư�
 
 ## Công nghệ
 
-- **Backend:** .NET 9, ASP.NET Core Minimal API (`backend/DvpDashboard.Api`).
+- **Backend:** .NET 10 (LTS), ASP.NET Core Minimal API (`backend/DvpDashboard.Api`).
 - **Frontend:** Angular 21 (standalone, signals, zoneless) và ECharts 6 (`frontend`).
 
 ## Chạy thử
@@ -90,9 +90,7 @@ Mock không có các tình huống dưới đây, nhưng dữ liệu thật sẽ
 ## Lưu ý trước khi dùng thật
 
 - **Chưa có đăng nhập và phân quyền.** Phải bổ sung trước khi nối dữ liệu lương và tài chính thật.
-- **.NET 9 đã hết hỗ trợ từ tháng 11/2026.**
-  - Để nâng lên .NET 10, đổi `TargetFramework` trong file `.csproj` thành `net10.0`.
-  - Nếu tạm giữ .NET 9, máy chủ phải chạy runtime **9.0.10 trở lên**. Bản 9.0.0–9.0.9 dính lỗi request smuggling của Kestrel (CVE-2025-55315, CVSS 9.9).
+- **Máy chủ cần ASP.NET Core Runtime 10.0** (bản vá mới nhất). Backend đã chuyển từ .NET 9 (hết hỗ trợ 11/2026) lên .NET 10 LTS ngày 17/12/2026.
 - **Không chạy production với `ASPNETCORE_ENVIRONMENT=Development`.** Cả hai profile trong `launchSettings.json` đều là Development, chỉ dùng khi phát triển.
 - **Toolchain frontend:** `npm audit` báo một số lỗ hổng ở gói dùng khi build (bản build gửi tới người dùng không bị ảnh hưởng). Chạy `npm audit fix` rồi build lại.
 - Lương hiện chỉ có số tổng hợp theo phòng/đội, chưa có chi tiết từng người.
