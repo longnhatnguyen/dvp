@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { toProblem } from '../../core/auth-rules';
 import { DashboardState } from '../../core/dashboard-state';
 import { SyncFailure, SyncRun, VesselVisit, syncFailure } from './sync-rules';
+import { SyncSchedule, SyncScheduleInput } from './sync-schedule-rules';
 
 const BASE = '/api/sync';
 
@@ -50,6 +51,17 @@ export class SyncService {
       this.changedState.update(n => n + 1);
     }
     return outcome;
+  }
+
+  /** Tăng sau mỗi lần lưu lịch tự động, để nơi khác đang hiện lịch tải lại. */
+  private readonly scheduleSavedState = signal(0);
+  readonly scheduleSaved = this.scheduleSavedState.asReadonly();
+
+  /** Contract v1.11 mục 12.5. Trả lịch mới (đã tính lại `nextRunAt`). */
+  async saveSchedule(input: SyncScheduleInput): Promise<SyncSchedule> {
+    const saved = await firstValueFrom(this.http.put<SyncSchedule>(`${BASE}/schedule`, input));
+    this.scheduleSavedState.update(n => n + 1);
+    return saved;
   }
 
   clearOutcome(): void {

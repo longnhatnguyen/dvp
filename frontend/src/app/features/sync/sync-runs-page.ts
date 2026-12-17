@@ -2,7 +2,6 @@ import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ComingSoon } from '../../shared/coming-soon';
 import { Pager } from '../../shared/pager';
 import { DEFAULT_PAGE_SIZE, parsePaging } from '../../shared/pager-rules';
 import { vnDateTime } from '../../core/data-source';
@@ -10,6 +9,8 @@ import { Icon, IconName } from '../../shared/icon';
 import { loadError } from '../admin/admin-api';
 import { SyncService } from './sync-api';
 import { STATUS_LABEL, SyncStatus, SyncStatusDto, displayDay, runDuration } from './sync-rules';
+import { SyncSchedule, requesterLabel, scheduleSummary } from './sync-schedule-rules';
+import { toProblem } from '../../core/auth-rules';
 
 /** Contract 12.1: mặc định 20 dòng. */
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
@@ -19,7 +20,7 @@ const STATUS_ICON: Record<SyncStatus, IconName> = { running: 'refresh', succeede
 /** Lịch sử đồng bộ TOS (contract v1.4 mục 12.1, `GET /api/sync/runs`). Mới nhất trước. */
 @Component({
   selector: 'app-sync-runs-page',
-  imports: [Icon, RouterLink, Pager, ComingSoon],
+  imports: [Icon, RouterLink, Pager],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page-head">
@@ -29,7 +30,17 @@ const STATUS_ICON: Record<SyncStatus, IconName> = { running: 'refresh', succeede
       }
       @if (runs.isLoading() && data()) { <span class="page-head__busy" role="status">Đang cập nhật…</span> }
     </div>
-    <app-coming-soon class="auto" variant="inline" heading="Đồng bộ tự động" text="Hiện chỉ đồng bộ khi bấm tay." />
+    <p class="auto" aria-live="polite">
+      <span class="auto__label">Đồng bộ tự động:</span>
+      @if (schedule.hasValue()) {
+        <span>{{ scheduleText(schedule.value()) }}</span>
+      } @else if (scheduleFailure(); as f) {
+        <span class="auto__error"><app-icon name="critical" [size]="14" />{{ f.text }}</span>
+        @if (f.retry) { <button type="button" class="btn btn--link auto__retry" (click)="schedule.reload()">Thử lại</button> }
+      } @else {
+        <span class="auto__muted">đang tải…</span>
+      }
+    </p>
 
     @if (!data() && failure(); as f) {
       <div class="card error-box" role="alert">
@@ -81,7 +92,7 @@ const STATUS_ICON: Record<SyncStatus, IconName> = { running: 'refresh', succeede
               @for (r of data()!.items; track r.id) {
                 <tr [class.has-error]="!!r.error">
                   <td class="nowrap">{{ time(r.startedAt) }}</td>
-                  <td translate="no">{{ r.requestedBy }}</td>
+                  <td translate="no">{{ requester(r.requestedBy) }}</td>
                   <td class="nowrap">{{ day(r.from) }} – {{ day(r.to) }}</td>
                   <td><span class="st" [class]="'st st--' + r.status"><app-icon [name]="icon[r.status]" [size]="14" />{{ label[r.status] }}</span></td>
                   <td class="num">{{ n(r.containerRows) }}</td>
@@ -109,7 +120,11 @@ const STATUS_ICON: Record<SyncStatus, IconName> = { running: 'refresh', succeede
   styleUrls: ['../admin/admin-shared.scss'],
   styles: `
     :host { display: block; }
-    .auto { margin: -6px 0 16px; }
+    .auto { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: -6px 0 16px; min-height: 22px; font-size: 13px; color: var(--text-2); }
+    .auto__label { font-weight: 600; color: var(--text-1); }
+    .auto__muted { color: var(--text-3); }
+    .auto__error { display: inline-flex; align-items: center; gap: 4px; color: var(--critical-text); }
+    .auto__retry { min-height: 0; font-size: 13px; }
     .skel-row td { padding: 14px 12px; }
     .table-wrap { overflow-x: auto; }
     .runs th, .runs td { vertical-align: top; }
@@ -141,6 +156,16 @@ export class SyncRunsPage {
   protected readonly failure = computed(() => (this.runs.error() ? loadError(this.runs.error()) : null));
   protected readonly skelRows = computed(() => Array.from({ length: Math.min(20, Math.max(5, this.data()?.items.length ?? 5)) }, (_, i) => i));
 
+  /** Lịch tự động (contract v1.11 mục 12.5): một dòng trạng thái trên bảng. */
+  protected readonly schedule = httpResource<SyncSchedule>(() => '/api/sync/schedule');
+  protected readonly scheduleFailure = computed(() => {
+    const err = this.schedule.error();
+    if (!err) return null;
+    return toProblem(err).status === 403 ? { text: 'không có quyền xem lịch.', retry: false } : { text: 'không tải được lịch.', retry: true };
+  });
+  protected readonly scheduleText = scheduleSummary;
+  protected readonly requester = requesterLabel;
+
   protected readonly label = STATUS_LABEL;
   protected readonly icon = STATUS_ICON;
   protected readonly time = vnDateTime;
@@ -169,6 +194,11 @@ export class SyncRunsPage {
     const start = this.sync.changed();
     effect(() => {
       if (this.sync.changed() !== start) this.runs.reload();
+    });
+    // Lưu lịch hoặc vừa có lần chạy: "Lần tới" đổi.
+    const saved = this.sync.scheduleSaved();
+    effect(() => {
+      if (this.sync.changed() !== start || this.sync.scheduleSaved() !== saved) this.schedule.reload();
     });
   }
 }

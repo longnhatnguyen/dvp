@@ -6,8 +6,8 @@ import { vnDateTime } from '../../core/data-source';
 import { DateInput } from '../../shared/date-input';
 import { Icon } from '../../shared/icon';
 import { vnDay } from '../admin/audit-time';
-import { ComingSoon } from '../../shared/coming-soon';
 import { SyncService } from './sync-api';
+import { SyncScheduleForm } from './sync-schedule-form';
 import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, validateSyncRange } from './sync-rules';
 
 /**
@@ -17,7 +17,7 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
  */
 @Component({
   selector: 'app-sync-button',
-  imports: [Icon, RouterLink, DateInput, ComingSoon],
+  imports: [Icon, RouterLink, DateInput, SyncScheduleForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(keydown.escape)': 'close(true)',
@@ -35,7 +35,8 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
       <section class="panel" id="sync-panel" aria-labelledby="sync-title">
         <h2 id="sync-title">Đồng bộ số liệu từ TOS</h2>
         <p class="muted">{{ lastSuccess() }}</p>
-        <app-coming-soon class="auto" variant="inline" heading="Đồng bộ tự động" text="Hiện chỉ đồng bộ khi bấm tay." />
+        <app-sync-schedule-form />
+        <h3 class="sub">Đồng bộ ngay</h3>
 
         <form class="form" novalidate (submit)="$event.preventDefault(); submit()">
           <div class="dates">
@@ -96,7 +97,7 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
     }
     h2 { margin: 0; font-size: 15px; font-weight: 650; }
     .muted { margin: 2px 0 8px; font-size: 13px; color: var(--text-2); }
-    .auto { margin-bottom: 12px; }
+    .sub { margin: 10px 0 6px; font-size: 14px; font-weight: 600; }
     .form { display: grid; gap: 10px; }
     .dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .field { display: grid; gap: 4px; margin: 0; min-width: 0; align-content: start; }
