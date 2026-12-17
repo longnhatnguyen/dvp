@@ -1,8 +1,8 @@
 // Kiểu dữ liệu khớp với DvpDashboard.Api/Contracts/DashboardDtos.cs
 
 export type TabId = 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance';
-/** Contract v1.7 mục 15.1. `realtime`, `shift` chưa làm: FE không gửi. */
-export type PeriodType = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'ytd' | 'custom';
+/** Contract v1.8 mục 15.1. `realtime`, `shift` chưa làm: FE không gửi. */
+export type PeriodType = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'mtd' | 'qtd' | 'ytd' | 'custom';
 /** Contract v1.7 mục 15.2. `plan` chưa có: FE không gửi. */
 export type CompareMode = 'prev' | 'yoy';
 export type ValueFormat = 'number' | 'percent' | 'currency';

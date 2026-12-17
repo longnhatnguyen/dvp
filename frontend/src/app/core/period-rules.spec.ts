@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  basisOf, compareModesFor, effectiveCompare, isDay, isoWeekMonday, isoWeekOf, isoWeeksIn, periodOptions, periodParams, periodUrl,
-  rangeLabel, resolvePeriod,
+  ALL_PERIOD_TYPES, basisOf, compareModesFor, cumulativeStart, effectiveCompare, isDay, isoWeekMonday, isoWeekOf, isoWeeksIn, periodOptions, periodParams, periodUrl,
+  PERIOD_LABEL, rangeLabel, resolvePeriod, selectionLabel,
 } from './period-rules';
 
 const RANGE = { dataStart: '2025-01-01', dataEnd: '2026-12-17' };
@@ -87,4 +87,39 @@ test('cách gom số và nhãn khoảng', () => {
   assert.equal(rangeLabel('2026-11-15', '2026-12-14'), '15/11–14/12/2026');
   assert.equal(rangeLabel('2025-12-15', '2026-01-14'), '15/12/2025–14/01/2026');
   assert.ok(isDay('2024-02-29') && !isDay('2025-02-29') && !isDay('17/12/2026'));
+});
+
+test('v1.8 lũy kế tháng, quý: thứ tự, nhãn, ngày đầu kỳ', () => {
+  assert.deepEqual(ALL_PERIOD_TYPES, ['day', 'week', 'month', 'quarter', 'year', 'mtd', 'qtd', 'ytd', 'custom']);
+  assert.deepEqual([PERIOD_LABEL.mtd, PERIOD_LABEL.qtd, PERIOD_LABEL.ytd], ['Lũy kế tháng', 'Lũy kế quý', 'Lũy kế năm']);
+  assert.equal(cumulativeStart('mtd', '2026-12-17'), '2026-12-01');
+  assert.equal(cumulativeStart('qtd', '2026-12-17'), '2026-10-01');
+  assert.equal(cumulativeStart('qtd', '2026-10-01'), '2026-10-01');
+  assert.equal(cumulativeStart('qtd', '2026-03-31'), '2026-01-01');
+  assert.equal(cumulativeStart('qtd', '2026-08-05'), '2026-07-01');
+  assert.equal(cumulativeStart('ytd', '2026-12-17'), '2026-01-01');
+  // Cắt ở dataStart như API.
+  assert.equal(cumulativeStart('qtd', '2025-02-10', { dataStart: '2025-01-15', dataEnd: '2026-12-17' }), '2025-01-15');
+  assert.equal(selectionLabel({ type: 'mtd', date: '2026-12-17' }), 'lũy kế tháng 01–17/12/2026');
+  assert.equal(selectionLabel({ type: 'qtd', date: '2026-12-17' }), 'lũy kế quý 01/10–17/12/2026');
+  assert.equal(selectionLabel({ type: 'ytd', date: '2026-12-17' }), 'lũy kế năm 01/01–17/12/2026');
+});
+
+test('v1.8 lũy kế tháng, quý: đọc URL, tham số API, URL, so sánh', () => {
+  assert.deepEqual(resolvePeriod(q({ period: 'mtd' }), RANGE), { type: 'mtd', date: '2026-12-17' });
+  assert.deepEqual(resolvePeriod(q({ period: 'qtd', date: '2026-11-05' }), RANGE), { type: 'qtd', date: '2026-11-05' });
+  assert.deepEqual(resolvePeriod(q({ period: 'mtd', date: '2026-13-01' }), RANGE), { type: 'mtd', date: '2026-12-17' });
+  // Ngoài khoảng nhưng đúng định dạng: vẫn gửi để API trả 400 errors.date.
+  assert.deepEqual(resolvePeriod(q({ period: 'qtd', date: '2024-06-30' }), RANGE), { type: 'qtd', date: '2024-06-30' });
+  // Có "kỳ trước", khác lũy kế năm.
+  assert.deepEqual(periodParams({ type: 'mtd', date: '2026-12-17' }, 'prev'), { periodType: 'mtd', compare: 'prev', date: '2026-12-17' });
+  assert.deepEqual(periodParams({ type: 'qtd', date: '2026-12-17' }, 'yoy'), { periodType: 'qtd', compare: 'yoy', date: '2026-12-17' });
+  assert.deepEqual(periodUrl({ type: 'qtd', date: '2026-12-17' }),
+    { period: 'qtd', date: '2026-12-17', year: null, index: null, from: null, to: null });
+  assert.deepEqual(compareModesFor('mtd'), ['prev', 'yoy']);
+  assert.deepEqual(compareModesFor('qtd'), ['prev', 'yoy']);
+  assert.equal(effectiveCompare('mtd', 'prev'), 'prev');
+  assert.equal(effectiveCompare('qtd', 'prev'), 'prev');
+  assert.equal(basisOf('mtd'), 'recording');
+  assert.equal(basisOf('qtd'), 'recording');
 });

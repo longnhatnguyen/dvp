@@ -8,7 +8,7 @@ const COMPARE_LABEL: Record<CompareMode, string> = { prev: 'Kỳ trước', yoy:
 const COMPARE_TITLE: Record<CompareMode, string> = { prev: 'So với kỳ liền trước', yoy: 'So với cùng kỳ năm trước' };
 
 /**
- * Một hàng bộ lọc, áp cho mọi biểu đồ trên trang (contract v1.7 mục 15): kiểu kỳ (ô chọn, vì 7 kiểu + 2 kiểu đang
+ * Một hàng bộ lọc, áp cho mọi biểu đồ trên trang (contract v1.8 mục 15): kiểu kỳ (ô chọn, vì 9 kiểu + 2 kiểu đang
  * phát triển không vừa một nhóm nút), ô giá trị của kỳ, công tắc so sánh. Trạng thái nằm trên URL.
  */
 @Component({

@@ -1,4 +1,4 @@
-// Luật thuần của bộ chọn kỳ (contract v1.7 mục 15): kiểu kỳ, tham số gửi API, tuần ISO, danh sách kỳ, kiểu so sánh.
+// Luật thuần của bộ chọn kỳ (contract v1.8 mục 15): kiểu kỳ, tham số gửi API, tuần ISO, danh sách kỳ, kiểu so sánh.
 // Không phụ thuộc Angular để chạy spec bằng node:test.
 import type { CompareMode, PeriodType } from './models';
 
@@ -6,19 +6,32 @@ import type { CompareMode, PeriodType } from './models';
 export type DevPeriodType = 'realtime' | 'shift';
 
 export const PERIOD_LABEL: Record<PeriodType, string> = {
-  day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm', ytd: 'Lũy kế', custom: 'Tuỳ chọn',
+  day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm',
+  mtd: 'Lũy kế tháng', qtd: 'Lũy kế quý', ytd: 'Lũy kế năm', custom: 'Tuỳ chọn',
 };
 export const DEV_PERIODS: readonly { id: DevPeriodType; label: string }[] = [
   { id: 'shift', label: 'Theo ca' },
   { id: 'realtime', label: 'Thời gian thực' },
 ];
 /** Thứ tự trong menu khi meta chưa có `periodTypes`. */
-export const ALL_PERIOD_TYPES: readonly PeriodType[] = ['day', 'week', 'month', 'quarter', 'year', 'ytd', 'custom'];
+export const ALL_PERIOD_TYPES: readonly PeriodType[] = ['day', 'week', 'month', 'quarter', 'year', 'mtd', 'qtd', 'ytd', 'custom'];
+
+/** Kiểu kỳ chọn bằng một ngày: ngày và ba kiểu lũy kế (contract 15.1). */
+export type DatedPeriodType = 'day' | CumulativePeriodType;
+/** Kỳ lũy kế: từ đầu tháng/quý/năm của `date` tới `date`. */
+export type CumulativePeriodType = 'mtd' | 'qtd' | 'ytd';
+
+export function isDated(type: PeriodType): type is DatedPeriodType {
+  return type === 'day' || isCumulative(type);
+}
+export function isCumulative(type: PeriodType): type is CumulativePeriodType {
+  return type === 'mtd' || type === 'qtd' || type === 'ytd';
+}
 
 /** Kỳ chọn theo danh sách (năm + số thứ tự), theo ngày, hay theo khoảng. */
 export type PeriodSel =
   | { type: 'month' | 'quarter' | 'year' | 'week'; year: number; index: number }
-  | { type: 'day' | 'ytd'; date: string }
+  | { type: DatedPeriodType; date: string }
   | { type: 'custom'; from: string; to: string };
 
 export interface DataRange {
@@ -99,9 +112,20 @@ export function isPeriodType(s: string | null | undefined): s is PeriodType {
   return !!s && (ALL_PERIOD_TYPES as readonly string[]).includes(s);
 }
 
-/** Kiểu so sánh được phép theo kiểu kỳ (contract 15.2): lũy kế không có "kỳ trước". */
+/** Kiểu so sánh được phép theo kiểu kỳ (contract 15.2): lũy kế năm không có "kỳ trước"; lũy kế tháng, quý có. */
 export function compareModesFor(type: PeriodType, modes: readonly CompareMode[] = ['prev', 'yoy']): CompareMode[] {
   return modes.filter(m => !(type === 'ytd' && m === 'prev'));
+}
+
+/**
+ * Ngày đầu của kỳ lũy kế (contract 15.1): ngày 01 tháng (`mtd`), ngày đầu quý (`qtd`), 01/01 (`ytd`) của `date`,
+ * cắt ở `dataStart` như API.
+ */
+export function cumulativeStart(type: CumulativePeriodType, date: string, range?: DataRange): string {
+  const y = date.slice(0, 4), m = +date.slice(5, 7);
+  const month = type === 'mtd' ? m : type === 'qtd' ? m - ((m - 1) % 3) : 1;
+  const start = `${y}-${String(month).padStart(2, '0')}-01`;
+  return range && start < range.dataStart ? range.dataStart : start;
 }
 
 /** Kiểu so sánh gửi đi: lựa chọn trên URL nếu hợp lệ với kiểu kỳ, không thì cùng kỳ. */
@@ -178,6 +202,8 @@ export function resolvePeriod(q: PeriodQuery, range: DataRange): PeriodSel {
   const type: PeriodType = isPeriodType(raw) ? raw : 'month';
   switch (type) {
     case 'day':
+    case 'mtd':
+    case 'qtd':
     case 'ytd': {
       const date = q.get('date');
       return { type, date: isDay(date) ? date : range.dataEnd };
@@ -201,6 +227,8 @@ export function periodParams(sel: PeriodSel, compare: CompareMode): Record<strin
   const base = { periodType: sel.type, compare: effectiveCompare(sel.type, compare) };
   switch (sel.type) {
     case 'day':
+    case 'mtd':
+    case 'qtd':
     case 'ytd':
       return { ...base, date: sel.date };
     case 'custom':
@@ -215,6 +243,8 @@ export function periodUrl(sel: PeriodSel): Record<string, string | number | null
   const none = { year: null, index: null, date: null, from: null, to: null };
   switch (sel.type) {
     case 'day':
+    case 'mtd':
+    case 'qtd':
     case 'ytd':
       return { ...none, period: sel.type, date: sel.date };
     case 'custom':
@@ -228,7 +258,9 @@ export function periodUrl(sel: PeriodSel): Record<string, string | number | null
 export function selectionLabel(sel: PeriodSel): string {
   switch (sel.type) {
     case 'day': return `ngày ${dmy(sel.date)}`;
-    case 'ytd': return `lũy kế đến ${dmy(sel.date)}`;
+    case 'mtd':
+    case 'qtd':
+    case 'ytd': return `${PERIOD_LABEL[sel.type].toLowerCase()} ${rangeLabel(cumulativeStart(sel.type, sel.date), sel.date)}`;
     case 'custom': return rangeLabel(sel.from, sel.to);
     case 'week': return `tuần ${sel.index}/${sel.year}`;
     case 'year': return `năm ${sel.year}`;

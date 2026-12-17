@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { DashboardState, PeriodOption } from '../core/dashboard-state';
-import { addDays } from '../core/period-rules';
+import { addDays, cumulativeStart, dmy, isCumulative, isDated } from '../core/period-rules';
 import { DateInput } from '../shared/date-input';
 import { Icon } from '../shared/icon';
 
 /**
- * Ô giá trị của kỳ theo kiểu đang chọn (contract v1.7 mục 15.1):
+ * Ô giá trị của kỳ theo kiểu đang chọn (contract v1.8 mục 15.1):
  * tháng, quý, năm, tuần: ô chọn kèm nút kỳ trước/sau; ngày: ô ngày kèm nút ngày trước/sau;
- * lũy kế: "đến ngày"; tuỳ chọn: từ ngày – đến ngày. Lỗi 400 theo trường của API hiện ngay dưới ô.
+ * lũy kế tháng, quý, năm: "01/12 đến" + ô ngày; tuỳ chọn: từ ngày – đến ngày. Lỗi 400 theo trường của API hiện ngay dưới ô.
  */
 @Component({
   selector: 'app-period-picker',
@@ -18,7 +18,7 @@ import { Icon } from '../shared/icon';
     @let r = state.range();
     @let err = state.fieldErrors();
     <div class="pp">
-      @switch (sel?.type) {
+      @switch (sel && isCumulative(sel.type) ? 'cumulative' : sel?.type) {
         @case ('day') {
           @if (dated(); as sel) {
             <div class="pp__step">
@@ -33,9 +33,9 @@ import { Icon } from '../shared/icon';
             </div>
           }
         }
-        @case ('ytd') {
+        @case ('cumulative') {
           @if (dated(); as sel) {
-            <label class="pp__lbl" for="pp-date">01/01 đến</label>
+            <label class="pp__lbl" for="pp-date">{{ cumulativeFrom() }} đến</label>
             <app-date-input class="pp__date" inputId="pp-date" [value]="sel.date" [min]="r?.dataStart ?? ''" [max]="r?.dataEnd ?? ''"
               [invalid]="!!err['date']" [describedBy]="err['date'] ? 'pp-err' : ''" (valueChange)="setDate($event)" />
           }
@@ -101,7 +101,6 @@ import { Icon } from '../shared/icon';
       :host, .pp, .pp__step, .pp__select { flex: 1; }
       .pp__select select { width: 100%; }
       .pp__date { width: auto; flex: 1; min-width: 118px; }
-      .pp__lbl { display: none; }
     }
   `,
 })
@@ -117,10 +116,18 @@ export class PeriodPicker {
     return e['date'] ?? e['from'] ?? e['to'] ?? e['year'] ?? e['index'] ?? e['periodType'] ?? e['compare'] ?? null;
   });
 
+  protected readonly isCumulative = isCumulative;
+
   /** Kỳ theo ngày (ngày, lũy kế) và kỳ tuỳ chọn, đã thu hẹp kiểu cho template. */
   protected readonly dated = computed(() => {
     const sel = this.state.selection();
-    return sel?.type === 'day' || sel?.type === 'ytd' ? sel : null;
+    return sel && 'date' in sel ? sel : null;
+  });
+  /** Ngày đầu kỳ lũy kế, "01/12" (lũy kế tháng), "01/10" (quý), "01/01" (năm); cắt ở ngày đầu có dữ liệu. */
+  protected readonly cumulativeFrom = computed(() => {
+    const sel = this.dated();
+    const range = this.state.range();
+    return sel && isCumulative(sel.type) ? dmy(cumulativeStart(sel.type, sel.date, range ?? undefined)).slice(0, 5) : '';
   });
   protected readonly range = computed(() => {
     const sel = this.state.selection();
@@ -159,7 +166,7 @@ export class PeriodPicker {
 
   protected setDate(date: string): void {
     const type = this.state.periodType();
-    if (date && (type === 'day' || type === 'ytd')) this.state.setSelection({ type, date });
+    if (date && isDated(type)) this.state.setSelection({ type, date });
   }
 
   protected shiftDay(n: number): void {
