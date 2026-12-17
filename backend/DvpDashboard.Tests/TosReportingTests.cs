@@ -36,6 +36,35 @@ public sealed class TosReportingTests
     }
 
     [Fact]
+    public async Task Synced_kpis_compared_with_the_mock_plan_have_no_status()
+    {
+        await using var factory = new TosSyncFactory();
+        factory.Tos
+            .Move("2026-11-10", "SHIPA2026", "DS", "2", 10)
+            .Move("2026-11-10", "SHIPA2026", "LD", "2", 10, fullEmpty: "E")
+            .Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        var (admin, bgd) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-11-01", "2026-11-30");
+
+        var throughput = await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}");
+        foreach (var code in new[] { "teu", "vessel_calls" })
+        {
+            var kpi = Json.Kpi(throughput, code);
+            Assert.Equal("tos", (string?)kpi["source"]);
+            Assert.Equal("mock", (string?)kpi["targetSource"]);
+            Assert.NotNull((double?)kpi["target"]); // vẫn trả kế hoạch để hiện kèm nhãn mock
+            Assert.True(kpi.ContainsKey("status"));
+            Assert.Null(kpi["status"]);
+        }
+        // Chỉ tiêu cố định không phải mock: KPI TOS vẫn được đánh giá (50% rỗng, khác "none").
+        var empty = Json.Kpi(throughput, "empty_ratio");
+        Assert.Equal("fixed", (string?)empty["targetSource"]);
+        Assert.NotNull((string?)empty["status"]);
+        // KPI mock so với kế hoạch mock vẫn có status như cũ.
+        Assert.NotNull((string?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/finance?{Nov}"), "revenue")["status"]);
+    }
+
+    [Fact]
     public async Task Reporting_period_reaches_the_last_synced_day_and_mock_tabs_return_empty()
     {
         await using var factory = new TosSyncFactory();

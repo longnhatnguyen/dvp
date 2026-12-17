@@ -17,7 +17,7 @@ public sealed record KpiValueDto(
     double? Target,
     string TargetLabel,
     double? Previous,
-    string Status,
+    string? Status,
     IReadOnlyList<double?> Sparkline,
     IReadOnlyList<string> SparklineLabels,
     string Formula,
