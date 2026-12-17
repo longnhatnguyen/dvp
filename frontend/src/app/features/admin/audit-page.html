@@ -1,6 +1,6 @@
 <div class="page-head">
   <h1>Nhật ký</h1>
-  @if (pageInfo(); as p) { <span class="page-head__period">{{ p.total }} hoạt động · {{ rangeLabel() }}</span> }
+  @if (total()) { <span class="page-head__period">{{ total() }} hoạt động · {{ rangeLabel() }}</span> }
   @if (audit.isLoading() && result()) { <span class="page-head__busy" role="status">Đang cập nhật…</span> }
 </div>
 
@@ -32,16 +32,8 @@
   </div>
   <div class="field">
     <label for="af-action">Hành động</label>
-    <select id="af-action" name="action" class="input" (change)="setAction($any($event.target).value)">
-      <option value="" [selected]="!filters().action">Mọi hành động</option>
-      @for (g of groups; track g.label) {
-        <optgroup [label]="g.label">
-          @for (o of g.options; track o.value) {
-            <option [value]="o.value" [selected]="filters().action === o.value">{{ o.label }}</option>
-          }
-        </optgroup>
-      }
-    </select>
+    <app-multi-select inputId="af-action" [groups]="groups" [value]="filters().action" allLabel="Mọi hành động" noun="hành động"
+      dialogLabel="Chọn hành động" (valueChange)="setAction($event)" />
   </div>
   @if (rangeError(); as e) {
     <p class="field__error range-err" id="af-range-err" role="alert"><app-icon name="critical" [size]="16" />{{ e }}</p>
@@ -82,7 +74,7 @@
     </div>
   </div>
 } @else {
-  <section class="card" [class.stale]="audit.isLoading()" aria-labelledby="audit-title">
+  <section class="card" [attr.aria-busy]="audit.isLoading()" aria-labelledby="audit-title">
     <h2 id="audit-title" class="sr-only" tabindex="-1">Danh sách hoạt động</h2>
     @if (audit.error()) {
       <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>Không tải được trang này của nhật ký. Danh sách dưới đây là kết quả trước đó.</p></div>
@@ -97,6 +89,14 @@
           <th scope="col">IP</th>
         </tr>
       </thead>
+      @if (audit.isLoading()) {
+        <!-- Đổi trang hoặc bộ lọc: khung xương thay cho dòng cũ, đúng số dòng đang hiện để không nhảy layout. -->
+        <tbody aria-hidden="true">
+          @for (i of skelRows(); track i) {
+            <tr class="skel-row"><td colspan="5"><span class="skel-line"></span></td></tr>
+          }
+        </tbody>
+      } @else {
       @for (g of days(); track g.day) {
         <tbody>
           <tr class="day"><th scope="rowgroup" colspan="5">{{ g.heading }}</th></tr>
@@ -116,20 +116,9 @@
           }
         </tbody>
       }
+      }
     </table>
-    @if (pageInfo(); as p) {
-      <nav class="pager" aria-label="Phân trang nhật ký">
-        <span class="muted">{{ p.first }}–{{ p.last }} trên {{ p.total }}</span>
-        @if (p.pages > 1) {
-          <button type="button" class="btn" [disabled]="filters().page <= 1" (click)="goPage(filters().page - 1)">
-            <app-icon name="chevronLeft" [size]="16" />Mới hơn
-          </button>
-          <span class="muted">Trang {{ filters().page }}/{{ p.pages }}</span>
-          <button type="button" class="btn" [disabled]="filters().page >= p.pages" (click)="goPage(filters().page + 1)">
-            Cũ hơn<app-icon name="chevron" [size]="16" />
-          </button>
-        }
-      </nav>
-    }
+    <app-pager label="Phân trang nhật ký" [total]="total()" [page]="filters().page" [pageSize]="filters().pageSize"
+      (pageChange)="goPage($event)" (pageSizeChange)="setPageSize($event)" />
   </section>
 }
