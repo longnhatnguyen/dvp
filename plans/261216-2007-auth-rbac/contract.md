@@ -5,7 +5,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 **v1.5 (17/12/2026), sau review VAN_DIJK phase 2.** Các thay đổi:
 - `AlertDto.source`. Không sinh cảnh báo "so với kế hoạch" cho KPI có số TOS, vì kế hoạch còn là mock (mục 8).
 - Giới hạn cuối của kỳ báo cáo = max(ngày cuối của số mock, ngày cuối đã đồng bộ TOS). Màn mock xem kỳ vượt quá số mock thì trả 200 với số rỗng, không trả 400 (mục 8).
-- KPI TOS chỉ có số khi các lần đồng bộ thành công phủ **toàn bộ** khoảng ngày của kỳ, tính tới hôm nay (mục 8).
+- KPI TOS chỉ có số khi các lần đồng bộ thành công phủ **toàn bộ** khoảng ngày của kỳ, tính tới ngày cuối có dữ liệu (mục 8).
 - `VesselVisitDto`: `teu`, `boxes`, `roroUnits` thành nullable; thêm `roroTonnes`. Các trường số null khi người gọi không có `tab:throughput` (mục 12.3).
 - Kỳ sửa tay: chấp nhận thêm mọi tháng nằm trong khoảng từ tháng tác nghiệp đầu tới tháng tác nghiệp cuối của chuyến (mục 12.3).
 - `SyncRunDto.error` chỉ còn loại lỗi và mã lỗi (mục 12.1).
@@ -334,7 +334,7 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 | `KpiValueDto.targetSource` | `"mock"` \| `"fixed"` \| null | `"mock"`: kế hoạch (chưa có nguồn kế hoạch thật). `"fixed"`: chỉ tiêu cố định trong cấu hình. null khi không có mục tiêu |
 | `ReportDto.source` | `"tos"` \| `"mock"` | Nguồn của chuỗi thực hiện. Đường so sánh theo kế hoạch vẫn là mock (xem `targetSource` của KPI cùng `kpiCode`) |
 
-KPI TOS chỉ có số khi hợp các khoảng của mọi lần đồng bộ thành công phủ **toàn bộ** khoảng ngày của kỳ (v1.5). Phần sau hôm nay không cần phủ. Chưa phủ hết thì `value = null` (không phải 0); số theo một phần kỳ dễ bị đọc nhầm là số cả kỳ.
+KPI TOS chỉ có số khi hợp các khoảng của mọi lần đồng bộ thành công phủ **toàn bộ** khoảng ngày của kỳ (v1.5). Phần sau ngày cuối có dữ liệu (giới hạn kỳ báo cáo ở trên) không cần phủ: tháng đang chạy chỉ cần phủ tới ngày đó. Chưa phủ hết thì `value = null` (không phải 0); số theo một phần kỳ dễ bị đọc nhầm là số cả kỳ.
 
 **`AlertDto`** (v1.1). Giữ nguyên 4 trường cũ `severity, title, detail, tab`; các trường mới thêm ở cuối record, đều có thể null:
 
