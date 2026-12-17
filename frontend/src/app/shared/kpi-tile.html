@@ -17,7 +17,7 @@
         @if (statusView(); as s) {
           <span class="badge" [class]="'badge badge--' + status()"><app-icon [name]="s.icon" [size]="13" />{{ s.label }}</span>
         } @else if (yoyBadge(); as b) {
-          <span class="badge badge--neutral" [title]="'So với cùng kỳ'"><span aria-hidden="true">{{ b.up ? '▲' : '▼' }}</span>{{ b.text }}<span class="sr-only"> so với cùng kỳ</span></span>
+          <span class="badge badge--neutral" [class.badge--trend-good]="b.tone === 'up-good'" [class.badge--trend-bad]="b.tone === 'up-bad'" [title]="'So với cùng kỳ'"><span aria-hidden="true">{{ b.up ? '▲' : '▼' }}</span>{{ b.text }}<span class="sr-only"> so với cùng kỳ</span></span>
         }
       }
       @if (link()) {

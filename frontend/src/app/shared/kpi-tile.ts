@@ -68,14 +68,20 @@ export class KpiTile {
     return s ? STATUS[s] : null;
   });
 
-  /** Huy hiệu trung tính của KPI không có ngưỡng: % so cùng kỳ, mũi tên chỉ chiều, không màu tốt/xấu. */
+  /**
+   * Huy hiệu của KPI không có ngưỡng: % so cùng kỳ, mũi tên chỉ chiều. Màu theo `direction`: tăng ở chỉ số
+   * "càng cao càng tốt" là xanh, giảm là đỏ (ngược lại với "càng thấp càng tốt"); chỉ số Neutral giữ xám.
+   */
   protected readonly yoyBadge = computed(() => {
     const k = this.kpi();
     if (this.status() || k.value == null) return null;
     const line = kpiComparisons(k).find(l => l.kind === 'yoy');
     if (!line || line.gap.sign === 0) return null;
     const text = k.format === 'percent' ? line.gap.abs : line.gap.pct;
-    return text ? { up: line.gap.sign > 0, text: keepUnit(text) } : null;
+    if (!text) return null;
+    const up = line.gap.sign > 0;
+    const tone = k.direction === 'Neutral' ? 'neutral' : up === (k.direction === 'HigherBetter') ? 'up-good' : 'up-bad';
+    return { up, text: keepUnit(text), tone };
   });
 
   protected readonly lines = computed<LineView[]>(() => {

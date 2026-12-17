@@ -34,6 +34,8 @@
 .tile__chevron { color: var(--text-3); transition: color 0.15s; }
 .badge { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .badge--neutral { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); padding: 1px 7px; span[aria-hidden] { font-size: 9px; } }
+.badge--trend-good { background: var(--good-soft); color: var(--good-text); border-color: transparent; }
+.badge--trend-bad { background: var(--critical-soft); color: var(--critical-text); border-color: transparent; }
 
 .tile__value { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; min-width: 0; }
 .tile__number { font-size: 26px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; color: var(--text-1); font-variant-numeric: tabular-nums; }
