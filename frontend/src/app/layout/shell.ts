@@ -47,8 +47,22 @@ export class Shell {
   /** Trang dữ liệu và quản trị: trên điện thoại nằm trong menu tài khoản khi thanh đáy đã dành cho module. */
   protected readonly extraLinks = computed(() => [...this.dataPages(), ...this.adminPages()]);
   protected readonly canSync = computed(() => !!this.auth.me()?.canSyncData);
-  /** Thanh đáy trên điện thoại: các module; tài khoản không có module nào thì là các trang dữ liệu, quản trị. */
-  protected readonly mobileCount = computed(() => this.modules().length || this.extraLinks().length);
+  /**
+   * Thanh đáy trên điện thoại chỉ gồm module đã có số; module "Đang phát triển" chuyển vào menu tài khoản.
+   * Tài khoản chỉ có module chưa có số thì giữ nguyên các module đó.
+   */
+  protected readonly barModules = computed(() => {
+    const live = this.modules().filter(m => !m.soon);
+    return new Set((live.length ? live : this.modules()).map(m => m.key));
+  });
+  /** Menu tài khoản trên điện thoại: module không có trên thanh đáy, rồi trang dữ liệu, quản trị. */
+  protected readonly menuLinks = computed<MenuLink[]>(() => {
+    if (!this.modules().length) return [];
+    const more = this.modules().filter(m => !this.barModules().has(m.key));
+    return [...more.map(m => ({ key: m.key, path: m.path, navLabel: m.soon ? `${m.label} (đang phát triển)` : m.label, icon: m.icon })), ...this.extraLinks()];
+  });
+  /** Số cột của thanh đáy; tài khoản không có module nào thì là các trang dữ liệu, quản trị. */
+  protected readonly mobileCount = computed(() => this.barModules().size || this.extraLinks().length);
 
   /** Màn số liệu đang mở; bộ lọc kỳ chỉ có ở màn đã có số (Tổng quan, Container). */
   protected readonly dataTab = computed(() => {
