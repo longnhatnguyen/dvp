@@ -2,6 +2,11 @@
 // Không phụ thuộc Angular để chạy spec bằng node:test.
 import type { Alert, CompareMode, KpiValue, Report } from './models';
 
+/** v1.5.1: số TOS so với kế hoạch còn là mock. Không tô tốt/xấu cho phép so này (API cũng trả `status = null`). */
+export function planIsMockForTos(k: Pick<KpiValue, 'source' | 'targetSource'>): boolean {
+  return k.source === 'tos' && k.targetSource === 'mock';
+}
+
 /**
  * - `none`: mọi khối là số TOS, kế hoạch không phải mock: không gắn nhãn gì.
  * - `all`: mọi khối là số mock: một nhãn ở hàng tiêu đề trang, không gắn từng khối (tránh lặp 8 ô, 6 thẻ cùng một nhãn).

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { alertMockLabel, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, reportMockLabel } from './data-source';
+import { alertMockLabel, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, planIsMockForTos, reportMockLabel } from './data-source';
 import type { Alert, KpiValue, Report } from './models';
 
 const kpi = (over: Partial<KpiValue>): KpiValue => ({
@@ -76,5 +76,14 @@ describe('periodIsEmpty: kỳ chưa có số (API trả 200 rỗng)', () => {
   test('còn một số bất kỳ thì không rỗng', () => {
     assert.equal(periodIsEmpty({ kpis: [kpi({ value: null })], reports: [report({})] }), false);
     assert.equal(periodIsEmpty({ kpis: [kpi({})], reports: [] }), false);
+  });
+});
+
+describe('planIsMockForTos (contract v1.5.1)', () => {
+  test('chỉ đúng khi số là TOS và kế hoạch là mock', () => {
+    assert.equal(planIsMockForTos({ source: 'tos', targetSource: 'mock' }), true);
+    assert.equal(planIsMockForTos({ source: 'tos', targetSource: 'fixed' }), false);
+    assert.equal(planIsMockForTos({ source: 'mock', targetSource: 'mock' }), false);
+    assert.equal(planIsMockForTos({}), false);
   });
 });

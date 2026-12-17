@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Tone, formatParts, formatValue, gapTone, kpiComparisons, targetShort } from '../core/format';
-import { MockLabel } from '../core/data-source';
+import { MockLabel, planIsMockForTos } from '../core/data-source';
 import { CompareMode, KpiValue } from '../core/models';
 import { Icon, IconName } from './icon';
 
@@ -85,7 +85,7 @@ export class KpiTile {
       .sort((a, b) => Number(b.kind === mode) - Number(a.kind === mode))
       .map(c => {
         const primary = c.kind === mode;
-        const effect = gapTone(c.gap, k.direction);
+        const effect: Tone = c.kind === 'plan' && planIsMockForTos(k) ? 'neutral' : gapTone(c.gap, k.direction);
         return {
           kind: c.kind, label: c.label, reference: keepUnit(c.reference), delta: keepUnit(c.gap.text), primary,
           tone: primary ? effect : 'neutral', effect,

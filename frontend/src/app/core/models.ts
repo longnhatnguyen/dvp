@@ -28,7 +28,8 @@ export interface KpiValue {
   target: number | null;
   targetLabel: string;
   previous: number | null;
-  status: Status;
+  /** v1.5.1: null khi số TOS so với kế hoạch mock (không tô tốt/xấu). */
+  status: Status | null;
   sparkline: (number | null)[];
   sparklineLabels: string[];
   formula: string;

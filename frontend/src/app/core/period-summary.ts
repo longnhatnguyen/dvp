@@ -1,4 +1,5 @@
 import { formatShort, formatValue, gap, Gap } from './format';
+import { planIsMockForTos } from './data-source';
 import { Alert, Dashboard, KpiValue } from './models';
 
 /**
@@ -78,8 +79,11 @@ function clause(k: KpiValue, name: string, yoy: boolean): Clause | null {
     return { text: `${name} ${g.sign > 0 ? 'tăng' : 'giảm'} ${m}`, polarity: p };
   }
   const ref = k.targetLabel === 'Kế hoạch' ? 'KH' : k.targetLabel.toLowerCase();
-  if (g.met) return { text: `${name} đạt ${ref}`, polarity: 0 };
-  return { text: `${name} ${g.sign > 0 ? 'vượt' : 'thấp hơn'} ${ref} ${m}`, polarity: p };
+  // v1.5.1: số TOS so với KH mock thì ghi rõ "KH mock" và không xếp vào vế tốt/xấu.
+  const mockPlan = planIsMockForTos(k);
+  const refText = mockPlan ? `${ref} mock` : ref;
+  if (g.met) return { text: `${name} đạt ${refText}`, polarity: 0 };
+  return { text: `${name} ${g.sign > 0 ? 'vượt' : 'thấp hơn'} ${refText} ${m}`, polarity: mockPlan ? 0 : p };
 }
 
 /** Nối các vế; nếu tốt và xấu tách thành đúng hai nhóm liền nhau thì nối chỗ đổi chiều bằng "nhưng". */
@@ -100,7 +104,7 @@ function exceptions(d: Dashboard): string {
   const critical = d.alerts.filter(a => a.severity === 'critical');
   const warning = d.alerts.filter(a => a.severity === 'warning');
   if (d.alerts.length === 0) {
-    return d.kpis.some(k => k.status !== 'none') ? 'Tất cả chỉ tiêu đạt kế hoạch' : 'Kỳ này không có chỉ tiêu kế hoạch để so sánh';
+    return d.kpis.some(k => k.status != null && k.status !== 'none') ? 'Tất cả chỉ tiêu đạt kế hoạch' : 'Kỳ này không có chỉ tiêu kế hoạch để so sánh';
   }
   const named = (list: Alert[]) => {
     const names = list.slice(0, MAX_NAMED).map(a => lowerFirst(a.title)).join(', ');
