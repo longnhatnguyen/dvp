@@ -4,6 +4,7 @@ import { DashboardState } from '../core/dashboard-state';
 import { exportSourceText, lastSyncText, periodIsEmpty } from '../core/data-source';
 import { Report } from '../core/models';
 import { alertDetail, periodSummary } from '../core/period-summary';
+import { rangeLabel } from '../core/period-rules';
 import { tabPath } from '../core/tabs';
 import { Icon } from '../shared/icon';
 import { KpiTile } from '../shared/kpi-tile';
@@ -86,10 +87,16 @@ export class OverviewPage {
     const d = this.dash.data();
     return !!d && d.kpis.length === 0 && d.reports.length === 0;
   });
-  /** "kỳ trước 01–17/11/2026", "cùng kỳ 2025": nhãn so sánh của API, viết thường chữ đầu để ghép giữa câu. */
+  /**
+   * "kỳ trước 01–17/11/2026", "cùng kỳ 2025 (01/01–17/12/2025)": nhãn so sánh của API, viết thường chữ đầu để ghép giữa
+   * câu. Nhãn chưa ghi ngày (cùng kỳ tháng, quý, năm, lũy kế) thì thêm khoảng `compareStart`–`compareEnd`, để người xem
+   * biết kỳ so sánh dừng ở ngày nào.
+   */
   protected readonly compareText = computed(() => {
-    const l = this.dash.data()?.compareLabel ?? '';
-    return l.charAt(0).toLowerCase() + l.slice(1);
+    const d = this.dash.data();
+    const l = d?.compareLabel ?? '';
+    const span = d?.compareStart && d.compareEnd && !/\d\/\d/.test(l) ? ` (${rangeLabel(d.compareStart, d.compareEnd)})` : '';
+    return l.charAt(0).toLowerCase() + l.slice(1) + span;
   });
 
   protected formulaOf(r: Report): string | null {

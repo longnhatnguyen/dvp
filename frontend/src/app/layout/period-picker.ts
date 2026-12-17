@@ -89,7 +89,7 @@ import { Icon } from '../shared/icon';
   styles: `
     :host { display: flex; flex-direction: column; gap: 4px; min-width: 0; position: relative; }
     .pp, .pp__step { display: flex; align-items: center; gap: 4px; min-width: 0; }
-    .pp__date { width: 148px; }
+    .pp__date { width: 164px; }
     .pp__lbl, .pp__dash { font-size: 13px; color: var(--text-2); white-space: nowrap; }
     .pp__err {
       position: absolute; top: 100%; left: 0; z-index: 1; margin: 2px 0 0; padding: 4px 8px; display: flex; gap: 6px; align-items: center;
@@ -106,7 +106,7 @@ import { Icon } from '../shared/icon';
   `,
 })
 export class PeriodPicker {
-  /** Màn hẹp: nhãn kỳ ngắn ("11/26", "Q4/26", "T51/26"). */
+  /** Màn hẹp: nhãn kỳ ngắn ("11/26", "Q4/26", "Tuần 51/26"). */
   readonly compact = input(false);
 
   protected readonly state = inject(DashboardState);

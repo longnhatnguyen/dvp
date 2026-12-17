@@ -132,7 +132,7 @@ export function periodOptions(type: 'month' | 'quarter' | 'year' | 'week', range
         const sun = addDays(mon, 6);
         const partial = sun > end;
         const span = partial ? `đến ${dmy(end).slice(0, 5)}` : rangeLabel(mon, sun).replace(/\/\d{4}$/, '');
-        out.push({ value: `${y}-${w}`, year: y, index: w, label: `Tuần ${w}/${y} (${span})`, short: `T${w}/${String(y).slice(2)}` });
+        out.push({ value: `${y}-${w}`, year: y, index: w, label: `Tuần ${w}/${y} (${span})`, short: `Tuần ${w}/${String(y).slice(2)}` });
       }
     }
     return out;

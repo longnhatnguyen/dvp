@@ -48,10 +48,10 @@ const BASIS_NOTE = 'Ngày, tuần, tuỳ chọn: theo ngày tác nghiệp; thán
     .filters__soon { opacity: 0.55; cursor: not-allowed; }
     .filters__basis { font-size: 12px; color: var(--text-3); white-space: nowrap; cursor: help; }
     @media (pointer: coarse) { .filters__cmp button { min-height: 38px; } }
-    /* Điện thoại: hàng kỳ chiếm trọn chiều ngang, công tắc so sánh xuống dòng. */
+    /* Điện thoại: hàng 1 kiểu kỳ + công tắc so sánh, hàng 2 ô kỳ chiếm trọn chiều ngang (đủ chỗ cho 2 ô ngày). */
     @media (max-width: 600px) {
-      .filters { gap: 6px 4px; }
-      .filters__period { flex: 1; min-width: 0; }
+      .filters { gap: 6px 8px; justify-content: space-between; }
+      .filters__period { order: 2; flex: 1 1 100%; min-width: 0; }
       .seg button { padding: 0 10px; }
       .filters__basis, .filters__soon { display: none; }
     }
