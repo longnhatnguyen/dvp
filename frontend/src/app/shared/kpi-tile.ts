@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { formatParts, formatValue, kpiComparisons } from '../core/format';
 import { KpiValue } from '../core/models';
 import { Icon, IconName } from './icon';
-import { sparkPath } from './kpi-spark';
+import { dotAt, nearestIndex, sparkPath } from './kpi-spark';
 import { TrendTone, trendLevel, trendTone } from './kpi-trend';
 
 type StatusKey = 'good' | 'warning' | 'critical';
@@ -126,14 +126,32 @@ export class KpiTile {
     return [head, this.statusView()?.label ?? null, ...lines].filter(Boolean).join('. ');
   });
 
-  /** Sparkline 12 tháng: đứt nét ở tháng không có số (không nối qua, không vẽ như 0); điểm cuối là kỳ đang xem. */
+  /** Tháng đang rê chuột trên sparkline; null = chấm ở kỳ đang xem (điểm cuối). */
+  protected readonly hoverIdx = signal<number | null>(null);
+
+  /**
+   * Sparkline 12 tháng: đứt nét ở tháng không có số (không nối qua, không vẽ như 0); chấm mặc định ở kỳ đang xem.
+   * Rê chuột thì chấm chạy theo tháng có số gần nhất và nhãn hiện số của tháng đó.
+   */
   protected readonly spark = computed(() => {
     const k = this.kpi();
     const p = sparkPath(k.sparkline, 120, 24, 4);
     if (!p) return null;
+    const h = this.hoverIdx();
+    const pt = h != null ? p.pts[h] : null;
+    if (pt && h != null) {
+      const xPct = (pt.x / 120) * 100;
+      const label = `${k.sparklineLabels[h] ?? ''}: ${formatValue(k.sparkline[h], k.format, k.decimals, k.unit)}`;
+      return { line: p.line, dot: dotAt(pt.x, pt.y), label, xPct, shift: xPct > 70 ? -100 : xPct < 30 ? 0 : -50 };
+    }
     const raw = k.sparklineLabels[k.sparkline.length - 1] ?? '';
-    return { ...p, label: raw.replace(/\/\d+$/, ''), xPct: (p.lastX / 120) * 100 };
+    return { line: p.line, dot: p.dot, label: raw.replace(/\/\d+$/, ''), xPct: (p.lastX / 120) * 100, shift: -50 };
   });
+
+  protected onSparkMove(e: PointerEvent): void {
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    this.hoverIdx.set(r.width ? nearestIndex(this.kpi().sparkline, (e.clientX - r.left) / r.width) : null);
+  }
 
   protected toggleFormula(event: Event): void {
     event.preventDefault();

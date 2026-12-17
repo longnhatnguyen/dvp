@@ -62,13 +62,15 @@
     }
 
     @if (spark(); as sp) {
-      <div class="tile__spark-wrap">
+      <div class="tile__spark-wrap" (pointermove)="onSparkMove($event)" (pointerleave)="hoverIdx.set(null)">
         <svg class="tile__spark" viewBox="0 0 120 24" preserveAspectRatio="none" role="img"
           [attr.aria-label]="'Xu hướng 12 tháng, ' + kpi().sparklineLabels[0] + ' đến ' + kpi().sparklineLabels[kpi().sparklineLabels.length - 1]">
           <path [attr.d]="sp.line" class="tile__spark-line" vector-effect="non-scaling-stroke" />
           @if (sp.dot) { <path [attr.d]="sp.dot" class="tile__spark-dot" vector-effect="non-scaling-stroke" /> }
         </svg>
-        @if (sp.dot && sp.label) { <span class="tile__spark-label" [style.left.%]="sp.xPct" aria-hidden="true">{{ sp.label }}</span> }
+        @if (sp.dot && sp.label) {
+          <span class="tile__spark-label" [style.left.%]="sp.xPct" [style.transform]="'translateX(' + sp.shift + '%)'" aria-hidden="true">{{ sp.label }}</span>
+        }
       </div>
     }
   }

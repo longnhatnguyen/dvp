@@ -81,7 +81,7 @@
 .tile--critical .tile__spark-dot { stroke: var(--critical-text); }
 [class*='tile--trend-'] .tile__spark-dot { stroke: var(--tile-accent); }
 .tile__spark-label {
-  position: absolute; bottom: 0; transform: translateX(-50%);
+  position: absolute; bottom: 0; white-space: nowrap;
   font-size: 10px; font-weight: 600; line-height: 1; color: var(--text-2);
 }
 

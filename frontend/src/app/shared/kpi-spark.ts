@@ -6,6 +6,8 @@ export interface SparkPath {
   /** Chấm ở điểm cuối (đoạn dài 0, đầu tròn); null khi kỳ đang xem không có số. */
   dot: string | null;
   lastX: number;
+  /** Toạ độ từng tháng (null khi tháng không có số), để di chấm theo chuột. */
+  pts: ({ x: number; y: number } | null)[];
 }
 
 /**
@@ -28,5 +30,22 @@ export function sparkPath(data: readonly (number | null)[], w: number, h: number
   });
   const last = data.length - 1;
   const lv = data[last];
-  return { line, dot: lv == null ? null : `M${x(last).toFixed(1)},${y(lv).toFixed(1)}h0`, lastX: x(last) };
+  const pts = data.map((v, i) => (v == null ? null : { x: x(i), y: y(v) }));
+  return { line, dot: lv == null ? null : dotAt(x(last), y(lv)), lastX: x(last), pts };
+}
+
+/** Chấm tròn tại (x, y): đoạn dài 0, đầu tròn. */
+export function dotAt(x: number, y: number): string {
+  return `M${x.toFixed(1)},${y.toFixed(1)}h0`;
+}
+
+/** Tháng có số gần vị trí chuột nhất; `frac` là vị trí ngang 0–1 trong khung. Không tháng nào có số thì null. */
+export function nearestIndex(data: readonly (number | null)[], frac: number): number | null {
+  if (!data.length) return null;
+  const target = Math.min(1, Math.max(0, frac)) * (data.length - 1);
+  let best: number | null = null;
+  data.forEach((v, i) => {
+    if (v != null && (best == null || Math.abs(i - target) < Math.abs(best - target))) best = i;
+  });
+  return best;
 }
