@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.5.1)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.5.2)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.5.2 (17/12/2026, CR7 chốt sau FE phase 2).** (a) Nhãn mock: cả màn là mock thì một chip "Số mock" ở đầu trang; màn lẫn số TOS và mock thì chip "Có số mock" ở đầu trang cộng nhãn nhỏ trên đúng khối còn mock (kể cả cảnh báo `source = "mock"` và kế hoạch `targetSource = "mock"`). (b) Mục 10 thêm route `/quan-tri/dong-bo`, `/quan-tri/ky-ghi-nhan` và quy tắc trang đầu cho người chỉ có `data:sync`. (c) Dòng "Cập nhật lúc" ở Tổng quan chỉ hiện khi màn có KPI nguồn TOS.
 
 **v1.5.1 (17/12/2026).** KPI có `source = "tos"` mà `targetSource = "mock"` trả `status = "none"` (không đánh giá): không tô màu tốt/xấu so với kế hoạch giả. `target` vẫn trả để giao diện hiện kèm nhãn mock. Kiểu của `status` không đổi (mục 8).
 
@@ -326,7 +328,7 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 |---|---|
 | `scope: { departmentCode, departmentName } \| null` | Khác null khi `workforceScope = "own"` và response có số nhân sự hoặc lương. Đó là tab workforce, và tab overview nếu còn KPI payroll. |
 
-**Nguồn số (v1.4).** Phase 2 chỉ màn Sản lượng và KPI sản lượng ở Tổng quan đọc số TOS; Khai thác, Tài chính, Nhân sự, kế hoạch vẫn là mock. FE gắn nhãn "Số mock" cho mọi khối có `source = "mock"`.
+**Nguồn số (v1.4).** Phase 2 chỉ màn Sản lượng và KPI sản lượng ở Tổng quan đọc số TOS; Khai thác, Tài chính, Nhân sự, kế hoạch vẫn là mock. FE gắn nhãn mock theo v1.5.2 (a): chip cấp trang khi cả màn là mock, nhãn từng khối khi màn lẫn nguồn.
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
@@ -426,12 +428,13 @@ Tất cả đều làm ở server, trước khi tính.
 | `/doi-mat-khau` | Đổi mật khẩu (không có khung) | Đã đăng nhập. Khi bị bắt đổi thì không có nút huỷ. |
 | `/tong-quan`, `/san-luong`, `/khai-thac`, `/nhan-su`, `/tai-chinh` | 5 màn số liệu | Có quyền với tab tương ứng |
 | `/quan-tri/tai-khoan`, `/quan-tri/vai-tro`, `/quan-tri/nhat-ky` | Quản trị | Lần lượt cần `admin` users, roles, audit |
+| `/quan-tri/dong-bo`, `/quan-tri/ky-ghi-nhan` | Lịch sử đồng bộ, kỳ ghi nhận chuyến tàu (v1.5.2) | Cần `data:sync` (`me.canSyncData`) |
 | `/khong-co-quyen` | "Bạn không có quyền xem màn này" | |
 | `''` và `**` | Chuyển về trang đầu | |
 
 **Trang đầu** chọn theo thứ tự sau:
 1. Tab đầu tiên trong `me.tabs`.
-2. Nếu không có tab nào: trang quản trị đầu tiên được phép.
+2. Nếu không có tab nào: trang quản trị đầu tiên được phép (thứ tự tài khoản, vai trò, nhật ký, rồi `/quan-tri/dong-bo` nếu có `data:sync`).
 3. Nếu cũng không có quyền quản trị: `/khong-co-quyen`.
 
 **Chuyển trang và giữ trạng thái**
