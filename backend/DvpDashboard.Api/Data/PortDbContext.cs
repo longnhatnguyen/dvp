@@ -25,6 +25,7 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
     public DbSet<RevenueDaily> RevenueDaily => Set<RevenueDaily>();
     public DbSet<StaffMonthly> StaffMonthly => Set<StaffMonthly>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
+    public DbSet<SyncSchedule> SyncSchedules => Set<SyncSchedule>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -104,6 +105,13 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
             e.Property(x => x.RequestedBy).HasMaxLength(64);
             e.Property(x => x.Error).HasMaxLength(SyncRun.ErrorMaxLength);
             e.HasIndex(x => x.Status);
+        });
+        b.Entity<SyncSchedule>(e =>
+        {
+            e.ToTable("SyncSchedule");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.UpdatedBy).HasMaxLength(64);
+            e.HasData(new SyncSchedule { Id = SyncSchedule.SingletonId, Enabled = false, IntervalHours = SyncSchedule.DefaultIntervalHours });
         });
     }
 }

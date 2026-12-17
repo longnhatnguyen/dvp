@@ -27,13 +27,19 @@ public sealed class TosSynchronizer(
 {
     private const string LockResource = "DvpDashboard.TosSync";
 
-    public async Task<SyncOutcome> RunAsync(DateOnly from, DateOnly to, string requestedBy, CancellationToken ct)
+    /// <param name="stillDue">
+    /// Kiểm lại sau khi đã giữ khoá; false thì không chạy, trả <see cref="SyncOutcome.Busy"/>. Lịch tự động dùng để 2 máy chủ cùng thấy
+    /// "đến hạn" không chạy 2 lần liên tiếp: máy sau lấy được khoá khi máy trước đã xong, nhưng lúc đó lần chạy mới đã làm hết hạn.
+    /// </param>
+    public async Task<SyncOutcome> RunAsync(DateOnly from, DateOnly to, string requestedBy, CancellationToken ct,
+        Func<CancellationToken, Task<bool>>? stillDue = null)
     {
         await using var lockConnection = new SqlConnection(DashboardConnection.Get(config));
         await lockConnection.OpenAsync(ct);
         if (!await TryLockAsync(lockConnection, ct)) return SyncOutcome.Busy;
         try
         {
+            if (stillDue is not null && !await stillDue(ct)) return SyncOutcome.Busy;
             var run = await RunLockedAsync(from, to, requestedBy, ct);
             if (run.Status == SyncRun.Succeeded) await RefreshReportingEndAsync();
             return new SyncOutcome(run);

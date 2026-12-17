@@ -8,8 +8,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DvpDashboard.Api.Features.Sync;
 
-/// <summary>Chạy đồng bộ TOS cho 1 khoảng ngày (contract mục 12.1).</summary>
-public sealed record RunTosSyncCommand(SyncRequest? Body, AdminActor Actor) : ICommand<Result<SyncRunDto>>;
+/// <summary>Chạy đồng bộ TOS cho 1 khoảng ngày (contract mục 12.1). Lịch tự động gửi đúng command này (contract v1.11 mục 12.5).</summary>
+public sealed record RunTosSyncCommand(SyncRequest? Body, AdminActor Actor) : ICommand<Result<SyncRunDto>>
+{
+    /// <summary>Chỉ lịch tự động đặt: điều kiện kiểm lại khi đã giữ khoá (<see cref="TosSynchronizer.RunAsync"/>). Bấm tay để null.</summary>
+    public Func<CancellationToken, Task<bool>>? StillDue { get; init; }
+}
 
 public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFactory<PortDbContext> factory, AuditLog audit, TimeProvider time)
     : ICommandHandler<RunTosSyncCommand, Result<SyncRunDto>>
@@ -41,7 +45,7 @@ public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFa
         if (to.DayNumber - from.DayNumber + 1 > MaxDays) return ApiError.Validation("to", $"Mỗi lần chỉ đồng bộ tối đa {MaxDays} ngày.");
 
         using var timeout = new CancellationTokenSource(Timeout);
-        var outcome = await synchronizer.RunAsync(from, to, command.Actor.UserName, timeout.Token);
+        var outcome = await synchronizer.RunAsync(from, to, command.Actor.UserName, timeout.Token, command.StillDue);
         if (outcome.IsBusy)
             return ApiError.Conflict("sync_running", "Đang có một lần đồng bộ TOS chạy. Vui lòng chờ xong rồi thử lại.");
 

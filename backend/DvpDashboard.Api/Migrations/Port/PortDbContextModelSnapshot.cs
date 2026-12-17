@@ -318,6 +318,37 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("SyncRuns", "port");
                 });
 
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.SyncSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("IntervalHours")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SyncSchedule", "port");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Enabled = false,
+                            IntervalHours = 2
+                        });
+                });
+
             modelBuilder.Entity("DvpDashboard.Api.Data.Tos.VesselVisit", b =>
                 {
                     b.Property<string>("ShipKey")

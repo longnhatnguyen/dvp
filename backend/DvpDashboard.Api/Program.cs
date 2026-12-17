@@ -17,6 +17,9 @@ builder.Services.AddSingleton<DashboardService>();
 // Đồng bộ TOS: nguồn đọc TOS chỉ đọc (test thay bằng bản giả) và bộ đồng bộ. Nguồn đọc số đã đồng bộ đăng ký trong AddPortDatabase.
 builder.Services.AddSingleton<ITosSource, SqlTosSource>();
 builder.Services.AddSingleton<TosSynchronizer>();
+// Đồng bộ tự động theo lịch (contract v1.11 mục 12.5): kiểm mỗi phút trong tiến trình API. Tắt được bằng SyncScheduler:Enabled=false (test).
+builder.Services.AddSingleton<SyncScheduler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SyncScheduler>());
 // Mediator (source generator): mỗi màn số liệu và mỗi thao tác quản trị 1 query/command + handler. Log ngoài cùng, rồi kiểm tham số kỳ.
 // Scoped: handler quản trị cần UserManager/AuthDbContext của chính request (cùng unit of work với filter GuardPrivilegedTarget);
 // Singleton sẽ giữ chúng từ root (captive dependency). Lifetime được sinh lúc biên dịch: đổi ở đây là đổi code sinh ra.
