@@ -9,7 +9,8 @@ import { Icon } from './icon';
 import { RANK_NOUN, ReportRank } from './report-rank';
 import { ReportSegments } from './report-segments';
 import { TOP_N, collapseRanked, isRanked, missingLabel, rankWithOther } from './report-rules';
-import { DEPT_REPORT_ID, TableModel, buildTable, toCsv } from './report-table';
+import { DEPT_REPORT_ID, TableModel, buildTable, toSheet } from './report-table';
+import { toXlsx } from './xlsx';
 
 
 /**
@@ -127,11 +128,12 @@ export class ReportCard {
   }
 
   protected download(): void {
-    const blob = new Blob([toCsv(this.table())], { type: 'text/csv;charset=utf-8' });
+    const bytes = toXlsx(toSheet(this.table(), this.report().title));
+    const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${this.report().id}.csv`;
+    a.download = `${this.report().id}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   }

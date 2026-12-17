@@ -1,18 +1,19 @@
 import { formatDate, formatNumber, formatSignedPercent, formatValue } from '../core/format';
 import { CompareMode, Report, Series, ValueFormat } from '../core/models';
+import type { XlsxSheet } from './xlsx';
 
 export interface TableColumn {
   label: string;
   numeric: boolean;
   /** Đơn vị chung của cả cột, ghi ở tiêu đề (bảng theo phòng): "tỷ đ". */
   unit?: string;
-  /** Tiêu đề trong file CSV khi khác tiêu đề hiển thị (CSV giữ số gốc, không quy đổi). */
+  /** Tiêu đề trong file Excel tải về khi khác tiêu đề hiển thị (file giữ số gốc, không quy đổi). */
   csv?: string;
 }
 
 export interface TableModel {
   columns: TableColumn[];
-  /** text = hiển thị; raw = giá trị gốc cho file CSV và để sắp xếp. */
+  /** text = hiển thị; raw = giá trị gốc cho file Excel và để sắp xếp. */
   rows: { text: string; raw: string | number | null }[][];
   /** Dòng Tổng, đứng cuối và không tham gia sắp xếp. */
   footer?: { text: string; raw: string | number | null }[];
@@ -163,18 +164,12 @@ export function buildTable(report: Report, compare: CompareMode): TableModel {
   }
 }
 
-/** CSV có BOM để Excel đọc đúng tiếng Việt; số giữ nguyên giá trị gốc. */
-export function toCsv(model: TableModel): string {
-  const escape = (v: string | number | null) => {
-    if (v == null) return '';
-    let s = typeof v === 'number' ? String(Math.round(v * 100) / 100) : v;
-    // Chặn CSV injection: Excel coi ô chữ bắt đầu bằng = + - @, tab hoặc CR là công thức.
-    // Số âm vẫn giữ nguyên vì là kiểu number.
-    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+/** Bảng → trang tính Excel: tiêu đề cột kèm đơn vị, số giữ nguyên giá trị gốc (không làm tròn theo hiển thị). */
+export function toSheet(model: TableModel, name: string): XlsxSheet {
+  return {
+    name,
+    header: model.columns.map(c => c.csv ?? (c.unit ? `${c.label} (${c.unit})` : c.label)),
+    rows: model.rows.map(r => r.map(c => c.raw)),
+    footer: model.footer?.map(c => c.raw),
   };
-  const header = model.columns.map(c => escape(c.csv ?? c.label)).join(',');
-  const body = [...model.rows, ...(model.footer ? [model.footer] : [])].map(r => r.map(c => escape(c.raw)).join(','));
-  const lines = [header, ...body];
-  return '﻿' + lines.join('\r\n');
 }
