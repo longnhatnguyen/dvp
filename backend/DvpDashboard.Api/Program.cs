@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.HttpLogging;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Số liệu cảng đọc từ SQLite (tách khỏi DB tài khoản).
+// Số liệu cảng đọc từ SQL Server, schema port (tách khỏi schema auth của tài khoản).
 builder.Services.AddPortDatabase();
 // PortMetrics không là singleton: mỗi request tạo 1 bản trên số liệu đã nạp theo kỳ và quyền của người xem (DashboardService).
 builder.Services.AddSingleton<DashboardService>();
@@ -34,7 +34,7 @@ builder.Services.AddHttpLogging(o =>
         | HttpLoggingFields.ResponseStatusCode | HttpLoggingFields.Duration;
     o.CombineLogs = true;
 });
-// Identity + cookie, SQLite, Data Protection, XSRF, giới hạn tần suất đăng nhập, mặc định mọi endpoint cần đăng nhập.
+// Identity + cookie, SQL Server, Data Protection, XSRF, giới hạn tần suất đăng nhập, mặc định mọi endpoint cần đăng nhập.
 builder.AddDvpAuth();
 
 var app = builder.Build();

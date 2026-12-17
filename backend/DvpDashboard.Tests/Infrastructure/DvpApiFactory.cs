@@ -12,24 +12,26 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DvpDashboard.Tests.Infrastructure;
 
 /// <summary>
-/// API thật chạy trên TestServer, không mở cổng. Mỗi instance có thư mục tạm riêng (DB SQLite, khoá Data Protection,
-/// file mật khẩu nếu có) và mật khẩu demo sinh ngẫu nhiên, nên không ghi gì vào thư mục project.
+/// API thật chạy trên TestServer, không mở cổng. Mỗi instance có thư mục tạm riêng (khoá Data Protection, file mật khẩu
+/// nếu có), DB SQL Server riêng (<see cref="TestDatabase"/>) và mật khẩu demo sinh ngẫu nhiên, nên không ghi gì vào thư mục project.
 /// </summary>
 public class DvpApiFactory : WebApplicationFactory<Program>
 {
     private readonly bool _ownsDirectory;
 
-    public DvpApiFactory() : this(TestPaths.NewDirectory(), Secrets.NewPassword(), ownsDirectory: true) { }
+    public DvpApiFactory() : this(TestPaths.NewDirectory(), TestDatabase.NewName(), Secrets.NewPassword(), ownsDirectory: true) { }
 
-    /// <summary>Dùng chung thư mục giữa nhiều lần khởi động (test khởi động lại trên cùng DB).</summary>
-    internal DvpApiFactory(string rootDirectory, string demoPassword, bool ownsDirectory = false)
+    /// <summary>Dùng chung thư mục và DB giữa nhiều lần khởi động (test khởi động lại trên cùng DB). Người gọi tự xoá.</summary>
+    internal DvpApiFactory(string rootDirectory, string databaseName, string demoPassword, bool ownsDirectory = false)
     {
         RootDirectory = rootDirectory;
+        DatabaseName = databaseName;
         DemoPassword = demoPassword;
         _ownsDirectory = ownsDirectory;
     }
 
     public string RootDirectory { get; }
+    public string DatabaseName { get; }
     public string DemoPassword { get; }
     public string? AdminPassword { get; init; }
     public string Environment { get; init; } = "Development";
@@ -47,18 +49,13 @@ public class DvpApiFactory : WebApplicationFactory<Program>
     /// <summary>Đọc số liệu từ bộ sinh mock trong bộ nhớ thay vì DB (bản đối chứng cho test so số).</summary>
     public bool UseMockPortData { get; init; }
 
-    public string DatabasePath => Path.Combine(RootDirectory, "auth.db");
-    public string PortDatabasePath => Path.Combine(RootDirectory, "port.db");
-
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // UseSetting đi vào host qua tham số dòng lệnh, nên Program.cs đọc được ngay từ lúc tạo builder.
         builder.UseEnvironment(Environment);
         builder.UseContentRoot(RootDirectory);
         builder.UseSetting("AppData:Path", RootDirectory);
-        // Pooling=False để file DB được nhả khi host dừng: xoá được thư mục tạm, khởi động lại được trên cùng file.
-        builder.UseSetting("ConnectionStrings:Auth", $"Data Source={DatabasePath};Pooling=False");
-        builder.UseSetting("ConnectionStrings:Port", $"Data Source={PortDatabasePath};Pooling=False");
+        builder.UseSetting("ConnectionStrings:Dashboard", TestDatabase.ConnectionString(DatabaseName));
         builder.UseSetting("Seed:DemoPassword", DemoPassword);
         if (AdminPassword is not null) builder.UseSetting("Seed:AdminPassword", AdminPassword);
         if (SeedDemoUsers) builder.UseSetting("Seed:DemoUsers", "true");
@@ -74,7 +71,11 @@ public class DvpApiFactory : WebApplicationFactory<Program>
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
-        if (_ownsDirectory) TestPaths.TryDelete(RootDirectory);
+        if (_ownsDirectory)
+        {
+            TestPaths.TryDelete(RootDirectory);
+            await TestDatabase.DropAsync(DatabaseName);
+        }
         GC.SuppressFinalize(this);
     }
 }

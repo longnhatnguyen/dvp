@@ -26,6 +26,9 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
 {
     public const string IdColumn = "Id";
 
+    /// <summary>Schema riêng trong DB chung (cùng DB với schema auth của tài khoản).</summary>
+    public const string Schema = "port";
+
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Berth> Berths => Set<Berth>();
     public DbSet<VesselCall> VesselCalls => Set<VesselCall>();
@@ -39,6 +42,16 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.HasDefaultSchema(Schema);
+        // SQL Server không lập chỉ mục được cột nvarchar(max): mọi chuỗi nằm trong chỉ mục cần độ dài cố định.
+        b.Entity<Department>().Property(d => d.Code).HasMaxLength(16);
+        b.Entity<Berth>().Property(x => x.Name).HasMaxLength(64);
+        b.Entity<YardDay>().Property(y => y.Block).HasMaxLength(32);
+        b.Entity<EquipmentMonth>().Property(x => x.Type).HasMaxLength(64);
+        b.Entity<WorkforceMonth>().Property(w => w.DepartmentCode).HasMaxLength(16);
+        b.Entity<FinanceLine>().Property(f => f.Item).HasMaxLength(128);
+        // Khoá do seed gán theo thứ tự ghi, không để SQL Server sinh IDENTITY (chèn giá trị khoá tường minh sẽ lỗi).
+        b.Entity<FinanceLine>().Property(f => f.Id).ValueGeneratedNever();
         b.Entity<Department>(e =>
         {
             WithShadowId(e);
@@ -94,7 +107,7 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
 
     private static void WithShadowId<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> e) where T : class
     {
-        e.Property<long>(IdColumn);
+        e.Property<long>(IdColumn).ValueGeneratedNever();
         e.HasKey(IdColumn);
     }
 }

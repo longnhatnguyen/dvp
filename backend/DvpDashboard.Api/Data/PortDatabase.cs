@@ -1,12 +1,10 @@
-using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Data.Mock;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace DvpDashboard.Api.Data;
 
 /// <summary>
-/// Đăng ký và khởi tạo DB số liệu cảng (<c>App_Data/port.db</c>, đổi bằng <c>ConnectionStrings:Port</c>).
+/// Đăng ký và khởi tạo số liệu cảng (schema <c>port</c> trong DB SQL Server <see cref="DashboardConnection"/>).
 /// Lần chạy đầu (DB trống) seed bằng chính bộ sinh mock, nên số liệu trùng y bản trong bộ nhớ.
 /// </summary>
 public static class PortDatabase
@@ -16,22 +14,12 @@ public static class PortDatabase
         // Factory (pool) thay vì DbContext scoped: nguồn dữ liệu là singleton, mỗi truy vấn mở 1 context ngắn hạn.
         // Đọc chuỗi kết nối lúc tạo context đầu tiên, không lúc đăng ký, để cấu hình ghi đè của test có hiệu lực.
         services.AddPooledDbContextFactory<PortDbContext>((sp, o) =>
-            o.UseSqlite(ConnectionString(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()))
+            o.UseSqlServer(DashboardConnection.Get(sp.GetRequiredService<IConfiguration>()),
+                    sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", PortDbContext.Schema))
              .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         services.AddSingleton<EfPortDataSource>();
         services.AddSingleton<IPortDataSource>(sp => sp.GetRequiredService<EfPortDataSource>());
         return services;
-    }
-
-    public static string ConnectionString(IConfiguration config, IHostEnvironment env)
-    {
-        var dataDirectory = AppPaths.From(config, env).DataDirectory;
-        var connection = new SqliteConnectionStringBuilder(
-            config.GetConnectionString("Port") ?? $"Data Source={Path.Combine(dataDirectory, "port.db")}");
-        // Cùng quy tắc với DB tài khoản: đường dẫn tương đối tính từ thư mục project.
-        if (connection.DataSource is { Length: > 0 } source && source != ":memory:" && !Path.IsPathRooted(source))
-            connection.DataSource = Path.GetFullPath(Path.Combine(env.ContentRootPath, source));
-        return connection.ToString();
     }
 
     /// <summary>Migrate, seed nếu DB chưa có số liệu (chạy lại không sinh trùng), rồi nạp danh mục cho nguồn dữ liệu.</summary>
@@ -39,8 +27,6 @@ public static class PortDatabase
     {
         var factory = services.GetRequiredService<IDbContextFactory<PortDbContext>>();
         await using var db = await factory.CreateDbContextAsync(ct);
-        if (Path.GetDirectoryName(db.Database.GetDbConnection().DataSource) is { Length: > 0 } directory)
-            Directory.CreateDirectory(directory);
         await db.Database.MigrateAsync(ct);
         await SeedAsync(db, ct);
         await services.GetRequiredService<EfPortDataSource>().LoadCatalogAsync(ct);
@@ -78,8 +64,8 @@ public static class PortDatabase
     }
 
     /// <summary>
-    /// Gán khoá 1..n theo thứ tự list. Không để SQLite tự tăng: EF có thể sắp lại lệnh INSERT trong 1 lô,
-    /// khi đó thứ tự khoá không còn là thứ tự sinh.
+    /// Gán khoá 1..n theo thứ tự list. Không để DB tự tăng (cột khoá là ValueGeneratedNever): EF có thể sắp lại lệnh
+    /// INSERT trong 1 lô, khi đó thứ tự khoá không còn là thứ tự sinh.
     /// </summary>
     private static void AddInOrder<T>(PortDbContext db, IEnumerable<T> rows) where T : class
     {

@@ -1,4 +1,3 @@
-using System.Data;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using Mediator;
@@ -24,7 +23,7 @@ public sealed class DisableUserHandler(UserManager<AppUser> users, AuthDbContext
         for (var attempt = 1; ; attempt++)
         {
             if (user.IsDisabled) return Unit.Value;
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await using var tx = await AdminWriteLock.BeginAsync(db, cancellationToken);
             if (await AdminProblems.HoldsSystemRoleAsync(db, user.Id) && !await AdminProblems.OtherActiveSystemAdminExistsAsync(db, user.Id))
                 return AdminProblems.LastAdmin();
             user.IsDisabled = true;

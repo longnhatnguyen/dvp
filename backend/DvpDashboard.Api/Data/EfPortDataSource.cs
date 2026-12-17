@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DvpDashboard.Api.Data;
 
 /// <summary>
-/// Đọc số liệu cảng từ SQLite. Singleton: mỗi truy vấn mở 1 context ngắn hạn từ pool, không giữ context giữa các request.
+/// Đọc số liệu cảng từ SQL Server (schema port). Singleton: mỗi truy vấn mở 1 context ngắn hạn từ pool, không giữ context giữa các request.
 /// Danh mục nạp 1 lần lúc khởi động (<see cref="LoadCatalogAsync"/>), sau khi seed.
 /// </summary>
 public sealed class EfPortDataSource(IDbContextFactory<PortDbContext> factory) : IPortDataSource

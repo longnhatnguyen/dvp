@@ -4,7 +4,7 @@ using DvpDashboard.Api.Kpi;
 namespace DvpDashboard.Api.Data;
 
 /// <summary>
-/// Nguồn dữ liệu cảng. Mặc định là SQLite (<see cref="EfPortDataSource"/>); bản mock trong bộ nhớ cùng interface để so đối chứng.
+/// Nguồn dữ liệu cảng. Mặc định là SQL Server (<see cref="EfPortDataSource"/>); bản mock trong bộ nhớ cùng interface để so đối chứng.
 /// Khi nối dữ liệu thật (TOS/HRM/ERP) chỉ thay phần triển khai interface này, lớp tính KPI và API giữ nguyên.
 /// Danh mục (khoảng dữ liệu, số cầu, phòng ban) nhỏ và ít đổi nên đọc đồng bộ; số liệu đọc theo khoảng ngày.
 /// Mọi list trả về theo thứ tự ghi nhận: lớp tính KPI cộng số thực theo thứ tự này.

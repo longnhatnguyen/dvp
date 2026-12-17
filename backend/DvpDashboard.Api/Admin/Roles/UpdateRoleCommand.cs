@@ -1,4 +1,3 @@
-using System.Data;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using Mediator;
@@ -29,7 +28,7 @@ public sealed class UpdateRoleHandler(RoleManager<AppRole> roles, AuthDbContext 
 
         var oldName = role.Name;
         List<string> oldPermissions;
-        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        await using (var tx = await AdminWriteLock.BeginAsync(db, cancellationToken))
         {
             var claims = await db.RoleClaims.Where(c => c.RoleId == role.Id && c.ClaimType == AppClaims.Permission).ToListAsync();
             oldPermissions = claims.Select(c => c.ClaimValue ?? "").ToList();

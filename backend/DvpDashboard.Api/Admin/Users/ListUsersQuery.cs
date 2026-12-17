@@ -14,7 +14,7 @@ public sealed class ListUsersHandler(AuthDbContext db, IPortDataSource data) : I
     public async ValueTask<List<UserSummaryDto>> Handle(ListUsersQuery query, CancellationToken cancellationToken)
     {
         var users = await db.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync();
-        // Lọc trong bộ nhớ: SQLite chỉ so không phân biệt hoa thường với chữ ASCII, còn họ tên có dấu.
+        // Lọc trong bộ nhớ: so khớp không phân biệt hoa thường của DB phụ thuộc collation, còn họ tên có dấu.
         if (query.Search?.Trim() is { Length: > 0 } term)
             users = users.Where(u => (u.UserName ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
                 || u.FullName.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();

@@ -47,8 +47,6 @@ public static class AuthSeeder
         await using var scope = app.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var db = services.GetRequiredService<AuthDbContext>();
-        if (Path.GetDirectoryName(db.Database.GetDbConnection().DataSource) is { Length: > 0 } dbDirectory)
-            Directory.CreateDirectory(dbDirectory);
         await db.Database.MigrateAsync();
 
         var generated = await SeedAsync(services, db, app.Environment, app.Configuration);

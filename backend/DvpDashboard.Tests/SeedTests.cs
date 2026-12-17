@@ -10,10 +10,11 @@ public sealed class SeedTests
     public async Task Deleted_renamed_or_edited_sample_roles_stay_that_way_after_restart()
     {
         var directory = TestPaths.NewDirectory();
+        var database = TestDatabase.NewName();
         var password = Secrets.NewPassword();
         try
         {
-            await using (var first = new DvpApiFactory(directory, password))
+            await using (var first = new DvpApiFactory(directory, database, password))
             {
                 var admin = await AdminApi.LoginAsync(first);
                 using var _ = admin.Session;
@@ -26,7 +27,7 @@ public sealed class SeedTests
                     await Expect.Status(rename, HttpStatusCode.OK);
             }
 
-            await using var second = new DvpApiFactory(directory, password);
+            await using var second = new DvpApiFactory(directory, database, password);
             var restarted = await AdminApi.LoginAsync(second);
             using var __ = restarted.Session;
             var names = Json.Objects(await restarted.RolesAsync()).Select(r => (string)r["name"]!).ToList();
@@ -42,6 +43,7 @@ public sealed class SeedTests
         finally
         {
             TestPaths.TryDelete(directory);
+            await TestDatabase.DropAsync(database);
         }
     }
 
