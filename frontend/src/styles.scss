@@ -533,6 +533,8 @@ select.input {
   padding: 24px 16px;
 }
 .auth-page { position: relative; }
+// Nút đổi giao diện định vị tuyệt đối: bỏ thẻ bọc khỏi lưới, nếu không lưới có 2 hàng và thẻ bị đẩy lệch xuống dưới.
+.auth-page > app-theme-toggle { display: contents; }
 .theme-toggle {
   position: absolute;
   top: 16px;
