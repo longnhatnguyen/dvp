@@ -41,9 +41,14 @@ const PAGE_SIZE = 50;
     </p>
 
     <form class="card bar" role="search" aria-label="Lọc chuyến tàu" (submit)="$event.preventDefault()">
-      <button type="button" class="icon-btn" (click)="go(-1)" [attr.aria-label]="'Tháng trước: ' + label(prev())"><app-icon name="chevronLeft" /></button>
-      <app-month-input class="month" label="Tháng ghi nhận" [value]="month()" [max]="current" (valueChange)="setMonth($event)" />
-      <button type="button" class="icon-btn" (click)="go(1)" [disabled]="month() >= current" [attr.aria-label]="'Tháng sau: ' + label(next())"><app-icon name="chevron" /></button>
+      <div class="field">
+        <span class="field__label" aria-hidden="true">Tháng ghi nhận</span>
+        <div class="mnav">
+          <button type="button" class="icon-btn" (click)="go(-1)" [attr.aria-label]="'Tháng trước: ' + label(prev())"><app-icon name="chevronLeft" /></button>
+          <app-month-input class="month" label="Tháng ghi nhận" [value]="month()" [max]="current" (valueChange)="setMonth($event)" />
+          <button type="button" class="icon-btn" (click)="go(1)" [disabled]="month() >= current" [attr.aria-label]="'Tháng sau: ' + label(next())"><app-icon name="chevron" /></button>
+        </div>
+      </div>
       <label class="field">
         <span class="field__label">Hãng</span>
         <input class="input" type="search" name="hang" autocomplete="off" autocapitalize="characters" spellcheck="false" translate="no"
@@ -169,9 +174,11 @@ const PAGE_SIZE = 50;
   styles: `
     :host { display: block; }
     .lead { margin: -8px 0 16px; max-width: 80ch; font-size: 14px; color: var(--text-2); }
-    .bar { display: flex; align-items: flex-end; gap: 8px 4px; flex-wrap: wrap; margin-bottom: 16px; padding: 8px 12px; }
-    .month { width: 180px; }
-    .bar .field { width: 150px; margin-left: 12px; }
+    .bar { display: flex; align-items: flex-end; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px 16px; }
+    .bar .field { margin-bottom: 0; }
+    .mnav { display: flex; align-items: center; gap: 4px; }
+    .month { width: 170px; }
+    .bar label.field { width: 170px; }
     .sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
     .sort__arrow { font-size: 12px; color: var(--text-3); }
     .sort--on .sort__arrow { color: var(--text-1); }
@@ -193,7 +200,7 @@ const PAGE_SIZE = 50;
     .act .btn { white-space: nowrap; }
     .empty { display: grid; gap: 8px; padding: 32px 16px; text-align: center; color: var(--text-2); p { margin: 0; } }
     .skel { height: 44px; margin-top: 8px; border-radius: 8px; background: var(--surface-2); }
-    @media (max-width: 600px) { .month { width: 150px; } .bar .field { margin-left: 0; flex: 1 1 140px; } .done { margin-left: 0; flex-basis: 100%; } }
+    @media (max-width: 600px) { .month { width: 150px; } .bar label.field { flex: 1 1 140px; } .done { margin-left: 0; flex-basis: 100%; } }
   `,
 })
 export class VesselsPage {
