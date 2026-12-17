@@ -46,3 +46,15 @@ export function sameRoleContent(a: RoleContent, b: RoleContent): boolean {
   return a.name === b.name && (a.description ?? '') === (b.description ?? '') && sortedKey(a.permissions) === sortedKey(b.permissions);
 }
 
+
+/** Dự phòng khi 409 temporary_password không kèm title. */
+export const TEMP_PASSWORD_FALLBACK =
+  'Không cấp được quyền quản trị: mật khẩu tài khoản do người không giữ vai trò hệ thống cấp. Quản trị hệ thống cần đặt lại mật khẩu tài khoản đó trước.';
+
+/**
+ * 409 temporary_password (contract mục 6): hiện title của server, vì title nói rõ số tài khoản và việc cần làm.
+ * Không phải xung đột phiên bản: form giữ nguyên dữ liệu đang nhập, không tải lại.
+ */
+export function temporaryPasswordMessage(title: string | null): string {
+  return title?.trim() || TEMP_PASSWORD_FALLBACK;
+}

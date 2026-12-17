@@ -225,7 +225,8 @@ export class RoleForm {
             ? ADMIN_PERM_REASON
             : problemMessage(p, 'Vai trò này không còn tồn tại. Có thể người khác vừa xoá nó.'),
         );
-      if (p.status === 404 || p.status === 409) this.stale.emit();
+      // temporary_password không do bản cũ: không tải lại danh sách.
+      if (p.status === 404 || (p.status === 409 && p.code !== 'temporary_password')) this.stale.emit();
     } finally {
       this.busy.set(false);
     }
