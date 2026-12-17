@@ -6,12 +6,12 @@ import { DateInput } from '../../shared/date-input';
 import { MultiSelect } from '../../shared/multi-select';
 import { MsGroup, parseSelection, serializeSelection } from '../../shared/multi-select-rules';
 import { Pager } from '../../shared/pager';
-import { parsePaging } from '../../shared/pager-rules';
+import { DEFAULT_PAGE_SIZE, parsePaging } from '../../shared/pager-rules';
 import { AdminApi, loadError } from './admin-api';
 import { AUDIT_LABELS, AuditEntry, AuditQuery } from './admin.models';
 import { DATE_RE, PRESET_DAYS, RangePreset, addDays, dayHeading, displayDay, spanDays, vnDay, vnTime } from './audit-time';
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 /** Server từ chối khoảng dài hơn 366 ngày (contract mục 7). */
 const MAX_DAYS = 366;
 

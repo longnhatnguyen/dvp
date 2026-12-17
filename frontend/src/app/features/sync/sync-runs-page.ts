@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ComingSoon } from '../../shared/coming-soon';
 import { Pager } from '../../shared/pager';
-import { parsePaging } from '../../shared/pager-rules';
+import { DEFAULT_PAGE_SIZE, parsePaging } from '../../shared/pager-rules';
 import { vnDateTime } from '../../core/data-source';
 import { Icon, IconName } from '../../shared/icon';
 import { loadError } from '../admin/admin-api';
@@ -12,7 +12,7 @@ import { SyncService } from './sync-api';
 import { STATUS_LABEL, SyncStatus, SyncStatusDto, displayDay, runDuration } from './sync-rules';
 
 /** Contract 12.1: mặc định 20 dòng. */
-const PAGE_SIZE = 20;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 const STATUS_ICON: Record<SyncStatus, IconName> = { running: 'refresh', succeeded: 'good', failed: 'critical' };
 

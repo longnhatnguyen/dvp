@@ -3,6 +3,8 @@
 /** Số dòng/trang cho chọn; server nhận tối đa 100. */
 export const PAGE_SIZES = [20, 50, 100] as const;
 export const MAX_PAGE_SIZE = 100;
+/** Số dòng mặc định của mọi bảng phân trang. */
+export const DEFAULT_PAGE_SIZE = 20;
 
 export type PageItem = number | 'gap';
 

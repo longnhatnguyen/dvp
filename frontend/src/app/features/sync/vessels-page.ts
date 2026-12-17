@@ -8,7 +8,7 @@ import { vnDateTime } from '../../core/data-source';
 import { Icon } from '../../shared/icon';
 import { MonthInput } from '../../shared/month-input';
 import { Pager } from '../../shared/pager';
-import { parsePaging } from '../../shared/pager-rules';
+import { DEFAULT_PAGE_SIZE, parsePaging } from '../../shared/pager-rules';
 import { loadError } from '../admin/admin-api';
 import { PeriodForm } from './period-form';
 import { SyncService } from './sync-api';
@@ -17,7 +17,7 @@ import {
 } from './sync-rules';
 
 /** Contract mục 12.1: mặc định 50 dòng. */
-const PAGE_SIZE = 50;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 /**
  * Kỳ ghi nhận chuyến tàu (contract v1.4 mục 12.3): chuyến có kỳ ghi nhận hoặc kỳ mặc định là tháng đang xem.
