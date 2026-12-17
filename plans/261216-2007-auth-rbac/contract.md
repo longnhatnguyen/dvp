@@ -5,6 +5,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 **v1.8 (17/12/2026, bám Function List "Lũy kế từ đầu tháng, đầu quý, đầu năm").** Chỉ thêm:
 - Kiểu kỳ `mtd` (lũy kế từ đầu tháng) và `qtd` (lũy kế từ đầu quý), tham số `date`, cách làm như `ytd` (mục 15.1–15.5). Khác `ytd`: có `compare=prev`.
 - `MetaDto.periodTypes` thêm `"mtd"`, `"qtd"` (giữa `"year"` và `"ytd"`). FE đổi chữ "Lũy kế" của `ytd` thành "Lũy kế năm".
+- `period.label` của `ytd` đổi thành "Lũy kế năm 01/01–15/12/2026" cho khớp.
 
 **v1.7 (17/12/2026, bám Function List: module Container, RoRo; kỳ ngày/tuần/tuỳ chọn/lũy kế; so kỳ trước).** Chỉ thêm, trừ 3 điểm FE phải sửa (đánh dấu ⚠):
 - Màn mới `roro` (module RoRo): `GET /api/dashboard/roro`, cùng dạng `DashboardDto`. KPI `roro_units`, `roro_tonnes`, `roro_calls`, `roro_units_per_call`; báo cáo `rr_units`, `rr_tonnes`, `rr_calls`, `rr_mix`, `rr_operators` (mục 8, 12.2). Quyền: tạm dùng `tab:throughput`; phân quyền 3 cấp module → báo cáo → thao tác làm ở phase 3. `me.tabs` thêm `"roro"` ngay sau `"throughput"` (mục 4).
@@ -602,7 +603,7 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 - Sắp xếp ổn định: cùng giá trị thì theo khoá phụ cố định của endpoint, để chuyển trang không lặp hay sót dòng.
 - Lọc và sắp xếp chạy trong truy vấn DB, không tải hết rồi cắt.
 
-## 15. Kỳ báo cáo và so sánh (v1.7)
+## 15. Kỳ báo cáo và so sánh (v1.7, v1.8)
 `GET /api/dashboard/{tab}?periodType=&year=&index=&date=&from=&to=&compare=`. Tham số không dùng cho kiểu kỳ đang chọn thì bỏ qua. Mọi ngày là `yyyy-MM-dd`, giờ Việt Nam.
 
 ### 15.1 Kiểu kỳ
@@ -623,7 +624,7 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 - `day`, `mtd`, `qtd`, `ytd`: `date` phải nằm trong `[dataStart, dataEnd]`, không thì 400 `errors.date`. `mtd`, `qtd`, `ytd` cắt đầu ở `dataStart`. `partial = false`.
 - `custom`: thiếu `from` → `errors.from`; thiếu `to`, `from > to` hoặc dài hơn 366 ngày → `errors.to`; `from < dataStart` → `errors.from`; `to > dataEnd` → `errors.to`. `partial = false`.
 - Sai định dạng `date`/`from`/`to` → 400 trường đó. Thứ tự kiểm (chỉ báo 1 trường): `compare` → `periodType` realtime/shift → kiểu `year`, `index`, `date`, `from`, `to` → kỳ → `compare=prev` với `ytd`.
-- Nhãn (`period.label`): "Ngày 16/12/2026"; "Tuần 51/2026 (14–20/12/2026)"; "Tuần 51/2026 (lũy kế đến 17/12)"; "Lũy kế 01/01–15/12/2026"; `mtd` "Lũy kế tháng 12/2026 (01–17/12)"; `qtd` "Lũy kế quý 4/2026 (01/10–17/12)"; tuỳ chọn "01–07/12/2026". Tháng, quý, năm như v1.6.
+- Nhãn (`period.label`): "Ngày 16/12/2026"; "Tuần 51/2026 (14–20/12/2026)"; "Tuần 51/2026 (lũy kế đến 17/12)"; "Lũy kế năm 01/01–15/12/2026" (v1.8, trước là "Lũy kế 01/01–…"); `mtd` "Lũy kế tháng 12/2026 (01–17/12)"; `qtd` "Lũy kế quý 4/2026 (01/10–17/12)"; tuỳ chọn "01–07/12/2026". Tháng, quý, năm như v1.6.
 - `period.basis` (mới): `"recording"` hoặc `"workDate"`, xem 15.3.
 
 ### 15.2 So sánh
