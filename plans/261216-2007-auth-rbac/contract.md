@@ -1,6 +1,16 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.5.2)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.6)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.6 (17/12/2026, phase 2b plan 261217-1500): bỏ hết số mock, mọi số lấy từ TOS đã đồng bộ.** Có thay đổi phá vỡ (FE phải sửa):
+- Mọi KPI và báo cáo đọc số TOS đã đồng bộ (mục 12). KPI và báo cáo không có nguồn trong TOS bị **bỏ khỏi response** (không trả null hay 0); danh sách ở mục 13 "Chờ nguồn dữ liệu". Bảng giữ/bỏ từng KPI, báo cáo: mục 8.
+- Không còn kế hoạch: `compare=plan` vẫn nhận nhưng xử lý như `yoy`, response luôn `compare = "yoy"`. KPI không có kế hoạch; chỉ 2 KPI có ngưỡng cố định (`empty_ratio`, `berth_occupancy`) còn `target` (`targetSource = "fixed"`). Cảnh báo chỉ còn loại vượt ngưỡng cố định (mục 8).
+- `simulated` luôn `false`; `source` luôn `"tos"`. Các trường giữ lại để FE cũ không vỡ, FE nên bỏ nhãn mock.
+- Giới hạn kỳ báo cáo chỉ theo các lần đồng bộ thành công (mục 8).
+- `tab:workforce:own`: nhân sự TOS không có phòng ban, nên màn Nhân sự trả trống cho phạm vi `own` (mục 8).
+- Danh mục phòng ban (mục 3) là danh mục cố định, seed theo mã, không phải số liệu.
+- Phân trang chung `{ items, total, page, pageSize }` (mục 14) cho nhật ký (mục 7), lịch sử đồng bộ và danh sách chuyến (mục 12.1). `GET /api/sync/runs` và `GET /api/sync/vessels` đổi dạng response.
+- Đồng bộ thêm cổng, lưu bãi, doanh thu, chấm công; `FirstSyncFrom` = 01/12/2024; KPI chỉ có số khi đã đồng bộ phủ từ đầu tháng liền trước kỳ (mục 12).
 
 **v1.5.2 (17/12/2026, CR7 chốt sau FE phase 2).** (a) Nhãn mock: cả màn là mock thì một chip "Số mock" ở đầu trang; màn lẫn số TOS và mock thì chip "Có số mock" ở đầu trang cộng nhãn nhỏ trên đúng khối còn mock (kể cả cảnh báo `source = "mock"` và kế hoạch `targetSource = "mock"`). (b) Mục 10 thêm route `/quan-tri/dong-bo`, `/quan-tri/ky-ghi-nhan` và quy tắc trang đầu cho người chỉ có `data:sync`. (c) Dòng "Cập nhật lúc" ở Tổng quan chỉ hiện khi màn có KPI nguồn TOS.
 
@@ -93,7 +103,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
   - `POST /api/auth/logout`
 
 ## 3. Phòng ban
-Nguồn: `IPortDataSource.Departments`. `WorkforceMonth` có thêm `DepartmentCode`.
+(v1.6) Danh mục cố định trong code (`Data/DepartmentCatalog.cs`), seed vào bảng `port.Departments` khi khởi động nếu thiếu mã nào, không bao giờ xoá hay sửa tên đã có. Dùng cho tài khoản (`departmentCode`) và phạm vi `tab:workforce:own`. Không phải số liệu, không lấy từ TOS.
 
 | code | name |
 |---|---|
@@ -273,9 +283,9 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
   - mặc định là 7 ngày gần nhất.
 - `user`: tìm userName có chứa chuỗi này, không phân biệt hoa thường.
 - `action`: khớp đúng, hoặc khớp tiền tố trước dấu chấm. Ví dụ `login` khớp `login.failure`.
-- `page` ≥ 1; `pageSize` từ 1 đến 100, mặc định 50. Kết quả sắp mới nhất trước.
+- `page`, `pageSize` (mặc định 50), `sort`, `dir` theo mục 14 (v1.6). `sort`: `at` (mặc định, `dir` mặc định `desc`), `userName`, `action`. Cùng giá trị sắp thì mới nhất trước.
 
-**Kết quả:** `AuditDto = { "at", "userName", "action", "detail", "ip" }`.
+**Kết quả** (v1.6): `{ items: AuditDto[], total, page, pageSize }` (mục 14); trước v1.6 chỉ có `items`, `total`. `AuditDto = { "at", "userName", "action", "detail", "ip" }`.
 - `detail` viết bằng tiếng Việt và không bao giờ chứa mật khẩu.
 - Đăng nhập sai với userName không tồn tại vẫn được ghi, với `userName` là chuỗi người dùng đã gõ, sau khi bỏ ký tự điều khiển và ký tự định dạng Unicode, cắt còn 64 ký tự.
 - `view.workforce` và `view.finance`: cùng người, cùng IP, cùng kỳ, cùng phạm vi thì chỉ ghi 1 dòng mỗi 10 phút.
@@ -303,12 +313,14 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 | vessel.period | Sửa kỳ ghi nhận chuyến tàu (v1.4) |
 
 ## 8. Dashboard theo quyền
-- `GET /api/meta`: cần đăng nhập. v1.4 thêm `lastSyncAt` (mục 12), các trường cũ không đổi.
-- **Giới hạn kỳ báo cáo (v1.5):**
-  - Ngày cuối có dữ liệu = max(ngày cuối của số mock, ngày `to` lớn nhất của các lần đồng bộ TOS thành công).
-  - `meta.dataEnd`, `meta.defaultPeriod` và `DashboardDto.dataAsOf` theo ngày này. Kỳ chứa ngày này là kỳ lũy kế (`partial`).
-  - Màn mock xem kỳ nằm sau ngày cuối của số mock thì trả 200 với số rỗng: KPI `value = null`, báo cáo trống. Không trả 400.
-  - Ví dụ: đồng bộ tới 17/12/2026 thì xem được tháng 12/2026. Màn Sản lượng có số; Tài chính trả rỗng.
+- `GET /api/meta`: cần đăng nhập. `simulated` luôn `false` (v1.6).
+- **Giới hạn kỳ báo cáo (v1.6):**
+  - Ngày đầu (`meta.dataStart`): đầu tháng đầu tiên có thể có số đủ, tính từ ngày `E` = ngày sớm nhất trong `01/12/2024` và `from` của mọi lần đồng bộ thành công. `E` là ngày 1 thì tháng sau tháng chứa `E`; không thì tháng thứ hai sau tháng chứa `E` (vì một tháng cần cả tháng liền trước, xem "Độ phủ" dưới). Mặc định: `2025-01-01`.
+  - Ngày cuối (`meta.dataEnd`): ngày `to` lớn nhất của các lần đồng bộ thành công; chưa đồng bộ lần nào thì hôm nay (giờ Việt Nam), mọi số là null.
+  - `meta.defaultPeriod` và `DashboardDto.dataAsOf` theo ngày cuối. Kỳ chứa ngày cuối là kỳ lũy kế (`partial`).
+  - Kỳ ngoài khoảng: 400 như cũ.
+- **Độ phủ (v1.6, sửa N2):** số của một khoảng (kỳ, hoặc một tháng của biểu đồ) chỉ có khi hợp các khoảng đồng bộ thành công phủ liền từ **ngày 1 của tháng liền trước** ngày đầu khoảng tới ngày cuối khoảng (cắt ở ngày cuối có dữ liệu). Lý do: số theo tháng gom theo kỳ ghi nhận của chuyến, chuyến rời cầu tháng M có thể làm hàng từ tháng M−1. Thiếu một ngày cũng là chưa phủ: `value = null`, không phải 0. Áp chung cho mọi KPI, kể cả KPI theo ngày (cổng, doanh thu), để một quy tắc cho mọi thẻ.
+- **So sánh (v1.6):** chỉ còn so cùng kỳ năm trước. `compare` nhận `yoy`, `plan` (xử lý như `yoy`) hoặc bỏ trống; giá trị khác là 400. Response luôn `compare = "yoy"`, `compareLabel = "Cùng kỳ <năm trước>"`. Đường so sánh trên biểu đồ theo tháng là năm trước.
 - `GET /api/dashboard/{tab}` kiểm tra theo thứ tự sau:
   1. 401;
   2. 403 `must_change_password`;
@@ -317,87 +329,65 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
   5. 400 nếu kỳ sai.
 
   Gọi tab workforce hoặc finance thành công thì ghi `view.workforce` hoặc `view.finance`, kèm kỳ và phạm vi.
+- Mỗi lần gọi chỉ trả số của kỳ được hỏi, cộng chuỗi cần cho biểu đồ của kỳ đó (12 tháng của năm chứa kỳ, năm trước để so, xu hướng 12 tháng của ô KPI). Đổi kỳ thì gọi lại.
 
 **`DashboardDto`**
 
-- Từ phase 1, `alerts` là **toàn bộ** cảnh báo, không còn bị cắt còn 7. Thứ tự: nghiêm trọng trước, rồi tới mục lệch nhiều theo % so với mục tiêu hoặc ngưỡng.
-- Giao diện tự chọn số mục hiện trước. Từ phase 3b, hàng "Cần chú ý" hiện 4 mục, kèm "+N mục" để mở toàn bộ. Phần bị ẩn có mục nghiêm trọng thì nhãn phải ghi rõ, ví dụ "+3 mục (1 nghiêm trọng)".
-- Phase 2 thêm một trường:
+- `alerts` là toàn bộ cảnh báo, nghiêm trọng trước, rồi tới mục lệch nhiều theo % so với ngưỡng. Hàng "Cần chú ý" hiện 4 mục, kèm "+N mục".
+- `scope: { departmentCode, departmentName } | null`: khác null khi `workforceScope = "own"` và tab là workforce (v1.6: kể cả khi màn trống, để FE giải thích lý do).
+- `simulated`: luôn `false` (v1.6). `lastSyncAt`: giờ (UTC) lần đồng bộ thành công gần nhất, có ở mọi màn; null nếu chưa đồng bộ.
+- `KpiValueDto.source`, `ReportDto.source`, `AlertDto.source`: luôn `"tos"` (v1.6).
+- `KpiValueDto.target`: chỉ có ở KPI có ngưỡng cố định (`empty_ratio`, `berth_occupancy`), `targetSource = "fixed"`, `targetLabel = "Ngưỡng"`. KPI khác: `target = null`, `targetSource = null`, `status = "none"`.
+- `KpiValueDto.previous`: số cùng kỳ năm trước; null khi kỳ năm trước nằm trước `dataStart` hoặc chưa phủ.
 
-| Trường | Ý nghĩa |
-|---|---|
-| `scope: { departmentCode, departmentName } \| null` | Khác null khi `workforceScope = "own"` và response có số nhân sự hoặc lương. Đó là tab workforce, và tab overview nếu còn KPI payroll. |
+**KPI theo màn (v1.6).** Định nghĩa đầy đủ ở mục 12.2.
 
-**Nguồn số (v1.4).** Phase 2 chỉ màn Sản lượng và KPI sản lượng ở Tổng quan đọc số TOS; Khai thác, Tài chính, Nhân sự, kế hoạch vẫn là mock. FE gắn nhãn mock theo v1.5.2 (a): chip cấp trang khi cả màn là mock, nhãn từng khối khi màn lẫn nguồn.
-
-| Trường | Kiểu | Ý nghĩa |
+| Màn | KPI giữ | KPI bỏ (lý do ở mục 13) |
 |---|---|---|
-| `DashboardDto.simulated` | bool | `true` khi response còn ít nhất 1 KPI hoặc báo cáo `source = "mock"` |
-| `DashboardDto.lastSyncAt` | string \| null | Giờ (UTC) lần đồng bộ TOS thành công gần nhất. Chỉ có ở màn dùng số TOS (overview, throughput); null nếu chưa đồng bộ lần nào |
-| `KpiValueDto.source` | `"tos"` \| `"mock"` | Nguồn của `value`, `previous`, `sparkline`. KPI TOS: `teu`, `vessel_calls`, `boxes`, `teu_per_call`, `empty_ratio`. Các KPI tính theo TEU ở màn khác (`payroll_per_teu`, `teu_per_worker`, `revenue_per_teu`, `cost_per_teu`) vẫn dùng TEU mock để cùng nguồn với tử số |
-| `KpiValueDto.targetSource` | `"mock"` \| `"fixed"` \| null | `"mock"`: kế hoạch (chưa có nguồn kế hoạch thật). `"fixed"`: chỉ tiêu cố định trong cấu hình. null khi không có mục tiêu. (v1.5.1) `source = "tos"` và `targetSource = "mock"` thì `status = "none"`; `target` vẫn trả |
-| `ReportDto.source` | `"tos"` \| `"mock"` | Nguồn của chuỗi thực hiện. Đường so sánh theo kế hoạch vẫn là mock (xem `targetSource` của KPI cùng `kpiCode`) |
+| Tổng quan | `teu`, `vessel_calls`, `bph`, `port_stay`, `revenue`, `teu_per_worker` | `gcr` (thay bằng `bph`), `profit`, `payroll` |
+| Sản lượng | `teu`, `vessel_calls`, `boxes`, `teu_per_call`, `empty_ratio` | |
+| Khai thác | `bph`, `port_stay`, `berth_occupancy`, `dwell_time`, `truck_turnaround` | `gcr`, `yard_occupancy`, `equipment_availability` |
+| Nhân sự | `headcount`, `teu_per_worker` | `payroll`, `avg_income`, `payroll_per_teu`, `overtime_hours` |
+| Tài chính | `revenue`, `revenue_per_teu` | `cost`, `profit`, `margin`, `cost_per_teu` |
 
-KPI TOS chỉ có số khi hợp các khoảng của mọi lần đồng bộ thành công phủ **toàn bộ** khoảng ngày của kỳ (v1.5). Phần sau ngày cuối có dữ liệu (giới hạn kỳ báo cáo ở trên) không cần phủ: tháng đang chạy chỉ cần phủ tới ngày đó. Chưa phủ hết thì `value = null` (không phải 0); số theo một phần kỳ dễ bị đọc nhầm là số cả kỳ.
+**Báo cáo theo màn (v1.6).**
 
-**`AlertDto`** (v1.1). Giữ nguyên 4 trường cũ `severity, title, detail, tab`; các trường mới thêm ở cuối record, đều có thể null:
-
-| Trường | Kiểu | Ý nghĩa |
+| Màn | Báo cáo | Thay đổi |
 |---|---|---|
-| `kpiCode` | string | Có ở cảnh báo sinh từ KPI |
-| `reportId` | string | Có ở cảnh báo sinh từ báo cáo (khu bãi, cẩu): `id` của thẻ báo cáo tương ứng |
-| `value` | number | Số thực hiện |
-| `reference` | number | Số đem so |
-| `source` | `"tos"` \| `"mock"` | (v1.5) Nguồn của `value`. Cảnh báo khu bãi và cảnh báo cẩu là `"mock"` |
-| `referenceKind` | `"plan"` \| `"threshold"` | `"plan"`: KPI có `TargetKind.Plan` (so với kế hoạch). `"threshold"`: KPI có `TargetKind.Fixed` (chỉ tiêu cố định), cảnh báo khu bãi và cảnh báo cẩu. FE ghi "KH" cho `plan`, "chỉ tiêu" cho `threshold`. |
-| `unit`, `format`, `decimals` | | Lấy theo KPI, hoặc theo báo cáo nếu là cảnh báo báo cáo |
+| Tổng quan | `ov_teu` → teu | Bỏ `ov_profit` |
+| Sản lượng | `tp_monthly` → teu, `tp_mix`, `tp_lines`, `tp_calendar`, `tp_calls` → vessel_calls, `tp_roro_units`, `tp_roro_tonnes` | Không đổi, chỉ đường so sánh là năm trước |
+| Khai thác | `op_productivity` → bph, `op_vessel_time` → port_stay, `op_occupancy` → berth_occupancy, `op_dwell` → dwell_time (mới), `op_truck` → truck_turnaround (mới) | `op_productivity` thành `bar-vs-line` một KPI (trước là 2 đường gcr, bph). `op_vessel_time` còn 2 phần "Chờ cầu", "Làm hàng tại cầu". `op_occupancy` thành `bar-vs-line` một KPI (trước có thêm bãi). Bỏ `op_cranes`, `op_yard`, `op_equipment` |
+| Nhân sự | `wf_productivity` → teu_per_worker, `wf_headcount` → headcount (mới) | Bỏ `wf_payroll_per_teu`, `wf_structure`, `wf_dept`, `wf_overtime` |
+| Tài chính | `fn_revenue` → revenue, `fn_unit` → revenue_per_teu | `fn_unit` thành `bar-vs-line` một KPI. Bỏ `fn_profit`, `fn_waterfall`, `fn_revenue_mix`, `fn_cost_mix` |
 
-- Áp dụng cho mọi cảnh báo còn lại sau khi lọc theo quyền.
-- **v1.5:** KPI có `source = "tos"` mà mục tiêu là kế hoạch (`TargetKind.Plan`) thì **không** sinh cảnh báo, vì kế hoạch vẫn là mock. Hiện là `teu` và `vessel_calls`. KPI TOS so với chỉ tiêu cố định (`empty_ratio`) vẫn cảnh báo. Cảnh báo chỉ so với mục tiêu, không có cảnh báo so cùng kỳ.
-- **`detail`:** KPI có `format = "percent"` ghi chênh lệch bằng điểm %, ví dụ `"37,6% · kế hoạch 39,9% (−2,3 điểm %)"`. KPI khác giữ % tương đối như v1. Số tiền trong `detail` theo mục 11.
-- **FE:** có `value` và `reference` thì tự định dạng theo mục 11 và tự tính chênh lệch (điểm % với `format = "percent"`). Thiếu thì hiện `detail`.
-- **Liên kết sâu:** FE tìm thẻ trong tab `tab`: theo `reportId` (khớp `report.id`), nếu không có thì theo `kpiCode` (khớp `report.kpiCode`). Không tìm thấy thì chỉ chuyển tab.
+Chưa gán `kpiCode`: `tp_mix`, `tp_lines`, `tp_calendar`, `tp_roro_units`, `tp_roro_tonnes`.
 
-**`ReportDto.kpiCode`** (v1.1): đặt cho mọi báo cáo chi tiết đúng một KPI. Hiện có 6 báo cáo; phase 2 thêm các báo cáo khai thác có ánh xạ rõ ràng, như chiếm dụng bãi theo khu và năng suất từng cẩu. Ánh xạ sau phase 2:
-
-| Màn | Báo cáo → KPI |
-|---|---|
-| Tổng quan | `ov_teu` → teu, `ov_profit` → profit |
-| Sản lượng | `tp_monthly` → teu, `tp_calls` → vessel_calls |
-| Khai thác | `op_cranes` → gcr, `op_yard` → yard_occupancy, `op_equipment` → equipment_availability, `op_vessel_time` → port_stay |
-| Nhân sự & Lương | `wf_productivity` → teu_per_worker, `wf_payroll_per_teu` → payroll_per_teu, `wf_structure` → payroll, `wf_dept` → headcount, `wf_overtime` → overtime_hours |
-| Tài chính | `fn_revenue` → revenue, `fn_profit` → profit, `fn_cost_mix` → cost |
-
-Chưa gán, vì báo cáo gồm nhiều KPI hoặc KPI đã có thẻ chính: `tp_mix`, `tp_lines`, `tp_calendar`, `op_productivity`, `op_occupancy`, `fn_waterfall`, `fn_revenue_mix`, `fn_unit`.
+**`AlertDto`** (v1.1). Giữ nguyên các trường. (v1.6) Chỉ còn cảnh báo KPI vượt ngưỡng cố định: `empty_ratio` (ngưỡng 25%, cảnh báo tới 27%, quá nữa là nghiêm trọng) và `berth_occupancy` (ngưỡng 70%, cảnh báo tới 80%). `referenceKind = "threshold"`, `reportId = null`. Bỏ cảnh báo so kế hoạch, cảnh báo khu bãi, cảnh báo cẩu. Không có cảnh báo so cùng kỳ (chưa có ngưỡng được duyệt, xem câu hỏi mở).
+- `detail`: KPI dạng % ghi chênh lệch bằng điểm %, ví dụ `"31,2% · ngưỡng 25,0% (+6,2 điểm %)"`.
+- **FE:** có `value` và `reference` thì tự định dạng theo mục 11. Liên kết sâu theo `kpiCode` (khớp `report.kpiCode`).
 
 **Lọc theo quyền**
 
 Tất cả đều làm ở server, trước khi tính.
 
-*Overview:*
-- Chỉ giữ KPI nào có màn gốc được phép:
+*Overview:* chỉ giữ KPI nào có màn gốc được phép.
 
-  | Màn gốc | KPI |
-  |---|---|
-  | throughput | teu, vessel_calls |
-  | operations | gcr, port_stay |
-  | finance | revenue, profit |
-  | workforce | payroll, teu_per_worker |
+| Màn gốc | KPI ở Tổng quan |
+|---|---|
+| throughput | teu, vessel_calls |
+| operations | bph, port_stay |
+| finance | revenue |
+| workforce | teu_per_worker |
 
-- Báo cáo `ov_teu` cần quyền throughput; `ov_profit` cần quyền finance.
-- Cảnh báo:
-  - cảnh báo KPI sinh từ mọi KPI trong registry, không chỉ 8 KPI ở ô. Giữ cảnh báo khi màn gốc (`kpi.tab`) của KPI được phép **và** KPI không bị bỏ do phạm vi `own`;
-  - cảnh báo ô bãi và cảnh báo cẩu cần quyền operations.
+- Báo cáo `ov_teu` cần quyền throughput.
+- Cảnh báo sinh từ mọi KPI trong registry; giữ khi màn gốc của KPI được phép.
 
-*Phạm vi `own`:*
-- Mọi số nhân sự và lương được tính trên các dòng của phòng mình, ở cả tab workforce và overview. Lọc ở một điểm duy nhất, trước khi tổng hợp.
-- Bỏ KPI `payroll_per_teu` và `teu_per_worker`.
-- Bỏ báo cáo `wf_productivity`, `wf_payroll_per_teu`, `wf_dept`, `wf_overtime`. Chỉ giữ `wf_structure`.
-- `target` là null, vì kế hoạch chỉ có ở cấp cảng; vì thế cũng không có cảnh báo KPI.
-- `previous` (so cùng kỳ) tính trên dữ liệu của phòng mình.
-- **Response không được chứa tên hay mã của phòng khác.**
-
-*Tài chính:* dòng chi phí "Nhân công" vẫn là tổng toàn cảng. Đây là rủi ro đã nêu và đã được chấp nhận.
+*Phạm vi `own` (v1.6):* số nhân sự lấy từ chấm công TOS (`PR_TIMEKEEPING_DATA`), bảng này không có phòng ban, chỉ có khối khai thác. Không lọc được theo phòng thì không trả số:
+- màn workforce: `kpis = []`, `reports = []`, `scope` khác null;
+- overview: không có KPI nhân sự nào;
+- không có cảnh báo nhân sự.
+- Khi có nguồn nhân sự theo phòng (`IGREEN_QLNS`, mục 13) thì quay lại lọc theo phòng như trước v1.6.
+- Response không bao giờ chứa tên hay mã của phòng khác.
 
 ## 9. Tài khoản demo (chỉ ở Development)
 **Mật khẩu**
@@ -465,25 +455,25 @@ Tất cả đều làm ở server, trước khi tính.
 - FE ghép đơn vị của KPI sau "tỷ"/"triệu", ví dụ "triệu đ/TEU". `detail` ở BE chỉ ghi "tỷ"/"triệu", vì câu đã nói rõ chỉ tiêu.
 - Số đếm (TEU, lượt tàu, người) và số % không theo mục này; chúng dùng `decimals` của KPI.
 
-## 12. Đồng bộ TOS (v1.4)
-Số sản lượng lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng hợp trong DB dashboard. **Chỉ chạy khi người có quyền bấm**, chưa có lịch tự động. Mọi endpoint mục này cần `data:sync` (403 `forbidden` nếu thiếu).
+## 12. Đồng bộ TOS (v1.4, mở rộng ở v1.6)
+(v1.6) Mọi số của dashboard lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng hợp trong DB dashboard. **Chỉ chạy khi người có quyền bấm**, chưa có lịch tự động. Mọi endpoint mục này cần `data:sync` (403 `forbidden` nếu thiếu).
 
 ### 12.1 Endpoints
 | Method, path | Request | Response | Lỗi |
 |---|---|---|---|
 | `POST /api/sync/tos` | `{ "from"?: "2025-01-01", "to"?: "2026-12-17" }` | 200 `SyncRunDto` (`status = "succeeded"`), sau khi chạy xong | 400 `validation` (`errors.from`/`errors.to`); 409 `sync_running`; 502 `sync_failed` |
-| `GET /api/sync/runs?limit=20` | `limit` 1–100, mặc định 20 | 200 `SyncStatusDto` | 400 `validation` |
-| `GET /api/sync/vessels?month=2026-11` | `month` bắt buộc, `yyyy-MM` | 200 `VesselVisitDto[]` | 400 `validation` |
+| `GET /api/sync/runs?page=1&pageSize=20` | (v1.6) Mục 14. `pageSize` mặc định 20. `sort`: `startedAt` (mặc định, `desc`). `limit` cũ bị bỏ qua | 200 `SyncStatusDto` | 400 `validation` |
+| `GET /api/sync/vessels?month=2026-11&operator=MSC&q=ASTL&page=1&pageSize=50` | (v1.6) Mọi tham số tuỳ chọn. `month` (`yyyy-MM`): kỳ ghi nhận hoặc kỳ mặc định bằng tháng này. `operator`: hãng, khớp đúng, không phân biệt hoa thường. `q`: `shipKey` chứa chuỗi này. Mục 14: `pageSize` mặc định 50; `sort`: `atd` (mặc định, `asc`), `shipKey`, `operator`, `period` | 200 `{ items: VesselVisitDto[], total, page, pageSize }` (trước v1.6 là mảng) | 400 `validation` |
 | `PUT /api/sync/vessels/{shipKey}/period` | `{ "period": "2026-12" \| null, "reason": "…" }` | 200 `VesselVisitDto` | 400 `validation` (`errors.period`/`errors.reason`); 404 `not_found` |
 
 **POST `/api/sync/tos`**
 - `from`, `to`: `yyyy-MM-dd`, theo ngày tác nghiệp ở cảng (giờ Việt Nam), lấy cả hai đầu.
-  - Thiếu `from`: chưa có lần thành công nào thì `2025-01-01`; có rồi thì ngày đầu của tháng **trước** tháng chứa `to` lớn nhất đã đồng bộ thành công (lấy lại 1 tháng để bắt số TOS sửa muộn).
+  - Thiếu `from`: chưa có lần thành công nào thì `2024-12-01` (v1.6, trước là `2025-01-01`: tháng 1/2025 cần cả tháng 12/2024 mới đủ, xem mục 8 "Độ phủ"); có rồi thì ngày đầu của tháng **trước** tháng chứa `to` lớn nhất đã đồng bộ thành công (lấy lại 1 tháng để bắt số TOS sửa muộn).
   - Thiếu `to`: hôm nay.
   - (v1.5) `from` mặc định mà lớn hơn `to` (chỉ gửi `to`, ngày cũ hơn lần đồng bộ gần nhất) thì lấy ngày đầu tháng của `to`.
   - Lỗi khi: sai định dạng; `from > to`; `to` sau hôm nay; `from` trước `2015-01-01`; khoảng dài hơn 1.096 ngày.
 - Chạy đồng bộ trong request (2 năm số liệu mất vài giây), trả kết quả khi xong.
-- **Idempotent:** mọi số tổng hợp có ngày tác nghiệp trong `[from, to]` bị thay bằng số mới đọc từ TOS, trong 1 transaction. Chạy lại cùng khoảng không nhân đôi. Lỗi giữa chừng thì số cũ giữ nguyên, không có số dở dang.
+- **Idempotent:** mọi số tổng hợp có ngày tác nghiệp trong `[from, to]` bị thay bằng số mới đọc từ TOS, trong 1 transaction. (v1.6) Riêng số người chấm công gom theo tháng: đọc lại trọn các tháng từ tháng của `from` tới tháng của `to` và thay cả tháng. Chạy lại cùng khoảng không nhân đôi. Lỗi giữa chừng thì số cũ giữ nguyên, không có số dở dang.
 - **Không chạy song song:** đang có lần chạy thì 409 `sync_running`, kể cả từ máy chủ khác cùng DB.
 - Kỳ ghi nhận đã sửa tay (12.3) không bao giờ bị đồng bộ ghi đè.
 - Mỗi lần chạy, thành công hay lỗi, đều có 1 dòng lịch sử và 1 dòng nhật ký `sync.tos`.
@@ -493,12 +483,13 @@ Số sản lượng lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng
 // SyncRunDto
 { "id": 12, "startedAt": "2026-12-17T08:00:01Z", "finishedAt": "2026-12-17T08:00:04Z",
   "from": "2025-01-01", "to": "2026-12-17", "status": "succeeded", "requestedBy": "admin",
-  "containerRows": 8232, "roroRows": 1210, "vesselRows": 812, "error": null }
-// SyncStatusDto
-{ "lastSuccessAt": "2026-12-17T08:00:04Z", "items": [ SyncRunDto, … ] }
+  "containerRows": 8232, "roroRows": 1210, "vesselRows": 812,
+  "gateRows": 700, "dwellRows": 700, "revenueRows": 700, "staffRows": 24, "error": null }
+// SyncStatusDto (v1.6)
+{ "lastSuccessAt": "2026-12-17T08:00:04Z", "items": [ SyncRunDto, … ], "total": 31, "page": 1, "pageSize": 20 }
 ```
 - `status`: `running` | `succeeded` | `failed`. Lần chạy bị ngắt (máy chủ tắt giữa chừng) được đổi thành `failed` ở lần chạy sau.
-- `containerRows`, `roroRows`: số dòng tổng hợp đã ghi; `vesselRows`: số chuyến tàu đã cập nhật.
+- `containerRows`, `roroRows`: số dòng tổng hợp đã ghi; `vesselRows`: số chuyến tàu đã cập nhật. (v1.6) `gateRows`, `dwellRows`, `revenueRows`: số ngày có số cổng, lưu bãi, doanh thu; `staffRows`: số tháng có số chấm công.
 - `error` (v1.5): khi `failed`, chỉ gồm loại lỗi và mã lỗi, ví dụ `"Lỗi SQL Server (mã 4060)."`, `"Quá thời gian chờ khi đồng bộ."`, `"Chưa cấu hình kết nối TOS."`. Không có tên đăng nhập, tên máy chủ, tên bảng hay tên cột. Chi tiết đầy đủ chỉ ghi vào log của máy chủ.
 - `items` sắp mới nhất trước. `lastSuccessAt` là `finishedAt` của lần thành công gần nhất, null nếu chưa có.
 
@@ -517,6 +508,16 @@ Số sản lượng lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng
 | RoRo: tấn | `Weight` tính bằng tấn; dòng có `Weight` > 100 coi là nhập theo kg, chia 1.000. Trống là 0 |
 | RoRo `CargoClass` | `1` và `3`. Nhãn hiển thị tạm: xem câu hỏi mở trong bàn giao phase 2 |
 | Ngày tác nghiệp | Ngày của `Fdate` theo giờ TOS (giờ Việt Nam). Dùng cho báo cáo theo ngày (`tp_calendar`) |
+| (v1.6) Chuyến hợp lệ cho số thời gian | Có `BerthDate` và `ATD`, `0 < ATD − BerthDate ≤ 168 giờ` (7 ngày). Ngoài khoảng là dữ liệu lỗi hoặc chuyến giả (ví dụ `SLAN…` sà lan gộp cả tháng, nằm cầu 700 giờ): bỏ khỏi `bph`, `port_stay`, `berth_occupancy`, `op_vessel_time` |
+| `bph` Năng suất giải phóng tàu | Σ số lần nâng hạ ở cầu (`QUAYJOB` xong, **mọi** tác nghiệp kể cả đảo chuyển) của các chuyến hợp lệ có container ÷ Σ (`ATD − BerthDate`) của chính các chuyến đó. Chuyến theo kỳ ghi nhận. moves/giờ |
+| `port_stay` Thời gian tàu ở cảng | Bình quân `ATD − ATA` (giờ) của các chuyến hợp lệ có `ATA ≤ BerthDate`, theo kỳ ghi nhận. `op_vessel_time` tách thành "Chờ cầu" (`BerthDate − ATA`) và "Làm hàng tại cầu" (`ATD − BerthDate`) |
+| `berth_occupancy` Chiếm dụng cầu bến | Σ giờ nằm cầu của chuyến hợp lệ ở `BERTH1`, `BERTH2`, cắt theo khoảng ngày của kỳ ÷ (2 cầu × 24 × số ngày của kỳ tới ngày cuối có dữ liệu) × 100. Chỉ gồm chuyến có tác nghiệp container hoặc RoRo (tàu hàng rời chưa có, mục 13). Ngưỡng 70%, cảnh báo tới 80% |
+| `truck_turnaround` Thời gian xe qua cảng | `GATE_MONITOR`, theo ngày của `TimeIn`: bình quân `TimeOut − TimeIn` (phút) của các lượt có `0 < TimeOut − TimeIn ≤ 24 giờ`. Mỗi dòng là một lượt xe với một cont |
+| `dwell_time` Thời gian lưu bãi | `CNTR_DETAILS`, theo ngày của `DateOut`: bình quân `DateOut − DateIn` (ngày) của các cont có `0 < DateOut − DateIn ≤ 365 ngày` |
+| `revenue` Doanh thu | `INV_VAT` theo ngày của `INV_DATE`: bỏ hoá đơn có `CancelDate` hoặc `PAYMENT_STATUS = 'C'`; `CURRENCYID = 'VND'` lấy `AMOUNT`, tiền khác lấy `AMOUNT × RATE`. Chưa VAT. Hoá đơn điều chỉnh (`AdjustmentType`) cộng theo dấu của `AMOUNT`. Hoá đơn VND trong TOS vẫn ghi `RATE` là tỷ giá USD, nên **không** nhân `RATE` với hoá đơn VND (công thức `AMOUNT × RATE` cho mọi dòng ở tài liệu DB làm ra 294 và 257 tỷ ở tháng 3, 6/2026) |
+| `revenue_per_teu` | `revenue ÷ teu` trên cùng kỳ. Doanh thu theo ngày hoá đơn, TEU theo kỳ ghi nhận chuyến |
+| `headcount` Lao động khối khai thác | Số `MaCanBo1` khác nhau có dòng trong `PR_TIMEKEEPING_DATA` của tháng (`ThuocNgay`), bình quân các tháng của kỳ. Chỉ khối khai thác (TOS không có chấm công văn phòng); ghi trong `formula` |
+| `teu_per_worker` | `teu ÷ headcount` |
 
 ### 12.3 Kỳ ghi nhận chuyến tàu
 Mỗi chuyến (`ShipKey`) có 1 kỳ ghi nhận (tháng). **Số theo tháng, quý, năm (KPI, `tp_monthly`, `tp_calls`, `tp_mix`, `tp_lines`, RoRo) gom theo kỳ ghi nhận của chuyến, không theo ngày tác nghiệp.** Riêng `tp_calendar` theo ngày tác nghiệp, nên tổng lịch của 1 tháng có thể lệch tổng tháng ở chuyến giáp tháng.
@@ -544,3 +545,33 @@ Mỗi chuyến (`ShipKey`) có 1 kỳ ghi nhận (tháng). **Số theo tháng, q
 | `tp_lines` | Theo hãng khai thác (`OprID`), cột "Lượt tàu" đếm `ShipKey` |
 | `tp_roro_units` (mới) | Cột chồng theo tháng, số xe RoRo theo `CargoClass`, unit "xe" |
 | `tp_roro_tonnes` (mới) | Như trên, tính bằng tấn, unit "tấn" |
+
+## 13. Chờ nguồn dữ liệu (v1.6)
+KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có nguồn, hoặc nguồn không dùng được. Khi có nguồn thì thêm lại theo bản contract mới.
+
+| Mục | Màn | Vì sao bỏ | Nguồn có thể |
+|---|---|---|---|
+| `cost`, `profit`, `margin`, `cost_per_teu`; `ov_profit`, `fn_profit`, `fn_waterfall`, `fn_cost_mix` | Tài chính, Tổng quan | TOS chỉ có doanh thu | Phần mềm kế toán (`IGREEN_QLNS.SoCai` có bảng nhưng rỗng) |
+| `fn_revenue_mix` (doanh thu theo dịch vụ) | Tài chính | `INV_DFT_DTL` theo `TRF_CODE` chỉ cộng được khoảng một nửa doanh thu `INV_VAT` cùng kỳ (đã đo T1–T5/2026), chưa có bảng nhóm mã cước | Bảng nhóm mã cước do phòng Thương vụ/Kế toán duyệt |
+| `payroll`, `avg_income`, `payroll_per_teu`; `wf_structure`, `wf_payroll_per_teu` | Nhân sự | TOS không có bảng lương; `PR_SHIFT_QUANTITY.PaymentOutput` chỉ vài trăm nghìn đồng mỗi tháng, không phải quỹ lương | `IGREEN_QLNS.BangLuong*` |
+| `overtime_hours`, `wf_overtime` | Nhân sự | `PR_TIMEKEEPING_DATA` không có giờ công từ 07/2025, không có cột giờ làm thêm | `IGREEN_QLNS.ChamCong` |
+| `wf_dept`, lọc `tab:workforce:own` theo phòng | Nhân sự | Chấm công TOS không có phòng ban | `IGREEN_QLNS.CanBo.MaDonVi` |
+| `gcr`, `op_cranes` | Khai thác, Tổng quan | `QUAYJOB.QCList` trống ở 99% dòng 2026, `StartDate` trống 75%: không biết cẩu nào làm, làm bao lâu | Hỏi quản trị TOS cột cẩu thật |
+| `yard_occupancy`, `op_yard`, cảnh báo khu bãi | Khai thác | Không có sức chứa bãi | Sức chứa từng khu do phòng Khai thác cấp |
+| `equipment_availability`, `op_equipment` | Khai thác | Không có giờ hỏng thiết bị | Hệ thống bảo trì |
+| Kế hoạch (`compare=plan`, `target` kế hoạch, cảnh báo so kế hoạch) | Mọi màn | TOS không có kế hoạch | Kế hoạch năm do phòng Kế hoạch cấp |
+| Tàu hàng rời trong `berth_occupancy` | Khai thác | Chỉ có chuyến có tác nghiệp container/RoRo | Phase 5 (hàng rời) |
+
+## 14. Phân trang, lọc, sắp xếp ở server (v1.6)
+Áp cho mọi danh sách dài: nhật ký (mục 7), lịch sử đồng bộ và danh sách chuyến (mục 12.1). Drill-down sau này dùng lại.
+
+| Tham số | Kiểu | Quy tắc |
+|---|---|---|
+| `page` | số nguyên ≥ 1 | Mặc định 1. Trang vượt quá số trang: 200 với `items = []`, `total` đúng |
+| `pageSize` | 1–100 | Mặc định theo endpoint. Ngoài khoảng (kể cả > 100): 400 `validation`, `errors.pageSize` |
+| `sort` | tên trường | Theo danh sách của từng endpoint. Tên khác: 400 `validation`, `errors.sort` |
+| `dir` | `asc` \| `desc` | Mặc định theo `sort` của endpoint. Giá trị khác: 400 `validation`, `errors.dir` |
+
+- Response: `{ "items": [...], "total": 123, "page": 1, "pageSize": 50 }`. `total` là số dòng sau khi lọc. Endpoint có thể thêm trường riêng (ví dụ `lastSuccessAt` của lịch sử đồng bộ).
+- Sắp xếp ổn định: cùng giá trị thì theo khoá phụ cố định của endpoint, để chuyển trang không lặp hay sót dòng.
+- Lọc và sắp xếp chạy trong truy vấn DB, không tải hết rồi cắt.
