@@ -3,6 +3,7 @@ import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth';
 import { DashboardState } from '../../core/dashboard-state';
 import { vnDateTime } from '../../core/data-source';
 import { Icon } from '../../shared/icon';
@@ -108,17 +109,15 @@ const PAGE_SIZE = DEFAULT_PAGE_SIZE;
                 <ng-container *ngTemplateOutlet="sortTh; context: { col: 'operator', text: 'Hãng' }" />
                 <th scope="col">Cầu</th>
                 <ng-container *ngTemplateOutlet="sortTh; context: { col: 'atd', text: 'Rời cầu' }" />
-                <th scope="col" class="num">TEU</th>
-                <th scope="col" class="num">Cont</th>
-                <th scope="col" class="num">Xe RoRo</th>
-                <th scope="col" class="num">Tấn RoRo</th>
+                @if (showBoxes) { <th scope="col" class="num">TEU</th><th scope="col" class="num">Cont</th> }
+                @if (showRoro) { <th scope="col" class="num">Xe RoRo</th><th scope="col" class="num">Tấn RoRo</th> }
                 <ng-container *ngTemplateOutlet="sortTh; context: { col: 'period', text: 'Kỳ ghi nhận' }" />
                 <th scope="col"><span class="sr-only">Thao tác</span></th>
               </tr>
             </thead>
             <tbody>
               @if (vessels.isLoading()) {
-                @for (i of skelRows(); track i) { <tr aria-hidden="true"><td colspan="10" class="skel-cell"><span class="skel-line"></span></td></tr> }
+                @for (i of skelRows(); track i) { <tr aria-hidden="true"><td [attr.colspan]="cols" class="skel-cell"><span class="skel-line"></span></td></tr> }
               } @else {
               @for (v of list(); track v.shipKey) {
                 <tr [class.moved]="v.period !== month()">
@@ -131,10 +130,8 @@ const PAGE_SIZE = DEFAULT_PAGE_SIZE;
                   <td class="nowrap">
                     @if (v.atd) { {{ time(v.atd) }} } @else if (v.lastWorkAt) { <span class="muted">Tác nghiệp cuối {{ time(v.lastWorkAt) }}</span> } @else { — }
                   </td>
-                  <td class="num">{{ n(v.teu) }}</td>
-                  <td class="num">{{ n(v.boxes) }}</td>
-                  <td class="num">{{ n(v.roroUnits) }}</td>
-                  <td class="num">{{ n(v.roroTonnes, 1) }}</td>
+                  @if (showBoxes) { <td class="num">{{ n(v.teu) }}</td><td class="num">{{ n(v.boxes) }}</td> }
+                  @if (showRoro) { <td class="num">{{ n(v.roroUnits) }}</td><td class="num">{{ n(v.roroTonnes, 1) }}</td> }
                   <td>
                     <span class="period">{{ label(v.period) }}</span>
                     @if (v.isManual) {
@@ -248,7 +245,15 @@ export class VesselsPage {
 
   protected readonly label = displayMonth;
   protected readonly time = vnDateTime;
-  /** null: nhóm số đó không được xem (contract v1.9 mục 12.3, TEU/cont và RoRo độc lập); hiện "—", không phải 0. */
+  /**
+   * Cột số chỉ hiện với người xem được màn tương ứng (contract v1.9 mục 12.3: TEU/cont theo Sản lượng, RoRo theo RoRo).
+   * Không có quyền thì ẩn hẳn cột: hiện "—" làm người xem tưởng TOS không có số.
+   */
+  private readonly auth = inject(AuthService);
+  protected readonly showBoxes = this.auth.canView('throughput');
+  protected readonly showRoro = this.auth.canView('roro');
+  protected readonly cols = 6 + (this.showBoxes ? 2 : 0) + (this.showRoro ? 2 : 0);
+  /** null còn gặp khi quyền đổi giữa chừng: hiện "—", không phải 0. */
   protected readonly n = vesselNumber;
   protected shipName(v: VesselVisit): string {
     return [v.shipId, v.voyage].filter(Boolean).join(' ') || v.shipKey;
