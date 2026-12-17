@@ -5,10 +5,10 @@ namespace DvpDashboard.Api.Kpi;
 
 /// <summary>
 /// Tính giá trị thực hiện và mục tiêu của mọi KPI trên 1 khoảng ngày bất kỳ, trong phạm vi quyền của 1 người xem.
-/// Tạo mới cho từng request (xem <c>DashboardService.Build</c>). Không lộ nguồn dữ liệu ra ngoài:
+/// Tạo mới cho từng request trên số liệu đã nạp cho kỳ đó (<see cref="PortSnapshot"/>). Không lộ nguồn dữ liệu ra ngoài:
 /// dữ liệu lương chỉ đọc được qua <see cref="Workforce"/>.
 /// </summary>
-public sealed class PortMetrics(IPortDataSource data, AccessScope scope)
+public sealed class PortMetrics(PortSnapshot data, AccessScope scope)
 {
     /// <summary>KPI có kế hoạch lấy từ quỹ lương, lao động hoặc giờ tăng ca. Kế hoạch này chỉ có ở cấp cảng.</summary>
     private static readonly HashSet<string> WorkforcePlanKpis = ["headcount", "payroll", "payroll_per_teu", "teu_per_worker", "overtime_hours"];
@@ -18,25 +18,27 @@ public sealed class PortMetrics(IPortDataSource data, AccessScope scope)
 
     public bool HasData(DateRange r) => r.Start <= data.DataEnd && r.End >= data.DataStart;
 
-    public IEnumerable<VesselCall> Calls(DateRange r) => data.VesselCalls.Where(c => r.Contains(c.Date));
-    public IEnumerable<CraneShift> Shifts(DateRange r) => data.CraneShifts.Where(c => r.Contains(c.Date));
-    public IEnumerable<YardDay> Yard(DateRange r) => data.YardDays.Where(y => r.Contains(y.Date));
-    public IEnumerable<GateDay> Gates(DateRange r) => data.GateDays.Where(g => r.Contains(g.Date));
-    public IEnumerable<EquipmentMonth> Equipment(DateRange r) => data.Equipment.Where(e => r.Contains(e.Month));
+    public IEnumerable<VesselCall> Calls(DateRange r) => In(data.VesselCalls, r, c => c.Date);
+    public IEnumerable<CraneShift> Shifts(DateRange r) => In(data.CraneShifts, r, s => s.Date);
+    public IEnumerable<YardDay> Yard(DateRange r) => In(data.YardDays, r, y => y.Date);
+    public IEnumerable<GateDay> Gates(DateRange r) => In(data.GateDays, r, g => g.Date);
+    public IEnumerable<EquipmentMonth> Equipment(DateRange r) => In(data.Equipment, r, e => e.Month);
 
     /// <summary>
     /// Điểm duy nhất đọc dữ liệu nhân sự và lương. Lọc theo quyền ở đây, trước mọi phép tổng hợp:
     /// mọi phòng, chỉ phòng của người xem, hoặc không dòng nào nếu không có quyền.
+    /// Nguồn dữ liệu đã lọc trong truy vấn (<see cref="IPortDataSource.GetWorkforceAsync"/>); lọc lại ở đây
+    /// để snapshot nạp sai phạm vi cũng không làm lộ lương phòng khác.
     /// </summary>
     public IEnumerable<WorkforceMonth> Workforce(DateRange r) => scope.Workforce switch
     {
-        WorkforceScope.All => data.Workforce.Where(w => r.Contains(w.Month)),
-        WorkforceScope.Own => data.Workforce.Where(w => r.Contains(w.Month) && w.DepartmentCode == scope.DepartmentCode),
+        WorkforceScope.All => In(data.Workforce, r, w => w.Month),
+        WorkforceScope.Own => In(data.Workforce, r, w => w.Month).Where(w => w.DepartmentCode == scope.DepartmentCode),
         _ => [],
     };
 
-    public IEnumerable<FinanceMonth> Finance(DateRange r) => data.Finance.Where(f => r.Contains(f.Month));
-    private IEnumerable<PlanMonth> Plans(DateRange r) => data.Plans.Where(p => r.Contains(p.Month));
+    public IEnumerable<FinanceMonth> Finance(DateRange r) => In(data.Finance, r, f => f.Month);
+    private IEnumerable<PlanMonth> Plans(DateRange r) => In(data.Plans, r, p => p.Month);
 
     public double? Value(string code, DateRange r)
     {
@@ -102,6 +104,13 @@ public sealed class PortMetrics(IPortDataSource data, AccessScope scope)
             "cost_per_teu" => Div(cost, teu),
             _ => null,
         };
+    }
+
+    /// <summary>Kiểm khoảng ngay khi gọi (không đợi lúc duyệt), rồi lọc theo ngày/tháng.</summary>
+    private IEnumerable<T> In<T>(IReadOnlyList<T> rows, DateRange r, Func<T, DateOnly> date)
+    {
+        var range = data.Within(r);
+        return rows.Where(x => range.Contains(date(x)));
     }
 
     private double Teu(DateRange r) => Calls(r).Sum(c => c.Teu);

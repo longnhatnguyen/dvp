@@ -3,14 +3,12 @@ using DvpDashboard.Api.Admin;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
-using DvpDashboard.Api.Data.Mock;
 using DvpDashboard.Api.Features;
 using Microsoft.AspNetCore.HttpLogging;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton<IPortDataSource, MockPortDataSource>();
-// DB số liệu cảng (SQLite, tách khỏi DB tài khoản).
+// Số liệu cảng đọc từ SQLite (tách khỏi DB tài khoản).
 builder.Services.AddPortDatabase();
 // PortMetrics không còn là singleton: mỗi request tạo 1 bản theo phạm vi quyền của người xem (DashboardService.Build).
 builder.Services.AddSingleton<DashboardService>();
@@ -85,7 +83,7 @@ api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? ye
         return ApiProblem.Validation(field, "Kỳ báo cáo không hợp lệ hoặc nằm ngoài phạm vi dữ liệu.");
     }
 
-    var dashboard = service.Build(tab, period, compare == "yoy", scope);
+    var dashboard = await service.BuildAsync(tab, period, compare == "yoy", scope, http.RequestAborted);
     // Xem số liệu lương hoặc tài chính đều để lại dấu vết (contract mục 8).
     if (tab is "workforce" or "finance")
     {
@@ -98,9 +96,7 @@ api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? ye
     return Results.Ok(dashboard);
 }).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
 
-// Sinh dữ liệu mock ngay khi khởi động, không để request đầu tiên phải chờ.
-app.Services.GetRequiredService<IPortDataSource>();
-// Tạo/nâng cấp DB số liệu cảng; DB trống thì seed từ bộ sinh mock.
+// Tạo/nâng cấp DB số liệu cảng; DB trống thì seed từ bộ sinh mock; nạp danh mục.
 await PortDatabase.InitializeAsync(app.Services);
 // Tạo/nâng cấp DB tài khoản rồi seed. Ngoài Development mà chưa có tài khoản và thiếu Seed__AdminPassword thì dừng ở đây.
 await AuthSeeder.InitializeAsync(app);

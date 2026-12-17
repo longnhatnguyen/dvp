@@ -2,8 +2,11 @@ using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
+using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Data.Mock;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DvpDashboard.Tests.Infrastructure;
@@ -41,6 +44,9 @@ public class DvpApiFactory : WebApplicationFactory<Program>
     /// <summary>Hạn mức gọi dashboard và meta theo người dùng (contract mục 1). Nâng cao, trừ test 429 theo người dùng.</summary>
     public int ApiPerMinute { get; init; } = 10_000;
 
+    /// <summary>Đọc số liệu từ bộ sinh mock trong bộ nhớ thay vì DB (bản đối chứng cho test so số).</summary>
+    public bool UseMockPortData { get; init; }
+
     public string DatabasePath => Path.Combine(RootDirectory, "auth.db");
     public string PortDatabasePath => Path.Combine(RootDirectory, "port.db");
 
@@ -61,6 +67,8 @@ public class DvpApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimit:ApiPerMinute", ApiPerMinute.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
         builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, ClientIpStartupFilter>());
+        if (UseMockPortData)
+            builder.ConfigureTestServices(services => services.AddSingleton<IPortDataSource, MockPortDataSource>());
     }
 
     public override async ValueTask DisposeAsync()

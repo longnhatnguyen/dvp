@@ -13,13 +13,22 @@ public sealed class DashboardService(IPortDataSource data)
     /// <summary>KPI trộn lương của 1 phòng với sản lượng toàn cảng: vô nghĩa và bị bỏ khi chỉ xem phòng mình.</summary>
     private static readonly HashSet<string> HiddenForOwnScope = ["payroll_per_teu", "teu_per_worker"];
 
-    private static readonly Dictionary<string, (string[] Kpis, Func<ReportContext, IReadOnlyList<ReportDto>> Reports)> Tabs = new()
+    /// <summary>
+    /// KPI, báo cáo và nhóm số liệu cần nạp của từng màn. Thêm KPI/báo cáo dùng nhóm số liệu mới thì thêm nhóm đó vào đây,
+    /// thiếu thì <see cref="PortSnapshot"/> ném lỗi ngay ở test. Tổng quan nạp tất cả vì cảnh báo xét mọi KPI người xem thấy.
+    /// </summary>
+    private static readonly Dictionary<string, (string[] Kpis, PortFactKinds Needs, Func<ReportContext, IReadOnlyList<ReportDto>> Reports)> Tabs = new()
     {
-        ["overview"] = (["teu", "vessel_calls", "gcr", "port_stay", "revenue", "profit", "payroll", "teu_per_worker"], TabReports.Overview),
-        ["throughput"] = (["teu", "vessel_calls", "boxes", "teu_per_call", "empty_ratio"], TabReports.Throughput),
-        ["operations"] = (["gcr", "bph", "port_stay", "berth_occupancy", "yard_occupancy", "dwell_time", "truck_turnaround", "equipment_availability"], TabReports.Operations),
-        ["workforce"] = (["headcount", "payroll", "avg_income", "payroll_per_teu", "teu_per_worker", "overtime_hours"], TabReports.Workforce),
-        ["finance"] = (["revenue", "cost", "profit", "margin", "revenue_per_teu", "cost_per_teu"], TabReports.Finance),
+        ["overview"] = (["teu", "vessel_calls", "gcr", "port_stay", "revenue", "profit", "payroll", "teu_per_worker"],
+            PortFactKinds.All, TabReports.Overview),
+        ["throughput"] = (["teu", "vessel_calls", "boxes", "teu_per_call", "empty_ratio"],
+            PortFactKinds.Calls | PortFactKinds.Plans, TabReports.Throughput),
+        ["operations"] = (["gcr", "bph", "port_stay", "berth_occupancy", "yard_occupancy", "dwell_time", "truck_turnaround", "equipment_availability"],
+            PortFactKinds.Calls | PortFactKinds.Shifts | PortFactKinds.Yard | PortFactKinds.Gates | PortFactKinds.Equipment, TabReports.Operations),
+        ["workforce"] = (["headcount", "payroll", "avg_income", "payroll_per_teu", "teu_per_worker", "overtime_hours"],
+            PortFactKinds.Workforce | PortFactKinds.Calls | PortFactKinds.Plans, TabReports.Workforce),
+        ["finance"] = (["revenue", "cost", "profit", "margin", "revenue_per_teu", "cost_per_teu"],
+            PortFactKinds.Finance | PortFactKinds.Calls | PortFactKinds.Plans, TabReports.Finance),
     };
 
     /// <summary>
@@ -67,13 +76,14 @@ public sealed class DashboardService(IPortDataSource data)
     /// <summary>
     /// Dựng 1 màn cho 1 người xem. Mọi lọc theo quyền (contract mục 8) nằm ở đây và trong <see cref="TabReports"/>,
     /// trước khi tính: KPI, báo cáo, cảnh báo người xem không được thấy thì không tính.
-    /// Số lương đi qua <see cref="PortMetrics.Workforce"/>, đã lọc theo phòng.
+    /// Số lương đọc từ nguồn đã lọc theo phòng trong truy vấn, rồi đi qua <see cref="PortMetrics.Workforce"/>.
     /// </summary>
-    public DashboardDto Build(string tab, Period period, bool yoy, AccessScope scope)
+    public async Task<DashboardDto> BuildAsync(string tab, Period period, bool yoy, AccessScope scope, CancellationToken ct)
     {
-        var metrics = new PortMetrics(data, scope);
+        var (kpiCodes, needs, reports) = Tabs[tab];
+        var snapshot = await PortSnapshot.LoadAsync(data, PortSnapshot.WindowFor(period), needs, scope, ct);
+        var metrics = new PortMetrics(snapshot, scope);
         var ctx = new ReportContext(metrics, period, yoy, scope);
-        var (kpiCodes, reports) = Tabs[tab];
         var kpis = kpiCodes.Where(c => IsKpiVisible(c, scope)).Select(c => Kpi(metrics, c, period)).ToList();
         return new DashboardDto(
             tab,

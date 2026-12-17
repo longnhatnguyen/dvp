@@ -18,6 +18,8 @@ public static class PortDatabase
         services.AddPooledDbContextFactory<PortDbContext>((sp, o) =>
             o.UseSqlite(ConnectionString(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()))
              .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddSingleton<EfPortDataSource>();
+        services.AddSingleton<IPortDataSource>(sp => sp.GetRequiredService<EfPortDataSource>());
         return services;
     }
 
@@ -32,7 +34,7 @@ public static class PortDatabase
         return connection.ToString();
     }
 
-    /// <summary>Migrate rồi seed nếu DB chưa có số liệu. Chạy lại nhiều lần không sinh trùng.</summary>
+    /// <summary>Migrate, seed nếu DB chưa có số liệu (chạy lại không sinh trùng), rồi nạp danh mục cho nguồn dữ liệu.</summary>
     public static async Task InitializeAsync(IServiceProvider services, CancellationToken ct = default)
     {
         var factory = services.GetRequiredService<IDbContextFactory<PortDbContext>>();
@@ -41,6 +43,7 @@ public static class PortDatabase
             Directory.CreateDirectory(directory);
         await db.Database.MigrateAsync(ct);
         await SeedAsync(db, ct);
+        await services.GetRequiredService<EfPortDataSource>().LoadCatalogAsync(ct);
     }
 
     /// <summary>

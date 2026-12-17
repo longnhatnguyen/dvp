@@ -1,9 +1,13 @@
+using DvpDashboard.Api.Auth;
+using DvpDashboard.Api.Kpi;
+
 namespace DvpDashboard.Api.Data.Mock;
 
 /// <summary>
 /// Dữ liệu mô phỏng cho 1 cảng container cỡ vừa (~650K TEU/năm). Không phải số liệu thật.
 /// Mọi chỉ số sinh từ cùng một mô hình (lượt tàu → moves → TEU → doanh thu, lương khoán...)
 /// nên đối soát được với nhau. Kế hoạch = cùng mô hình chạy ở chế độ không nhiễu, không sự kiện.
+/// Là nguồn seed cho DB số liệu cảng và bản đối chứng trong test; API mặc định đọc DB.
 /// </summary>
 public sealed class MockPortDataSource : IPortDataSource
 {
@@ -69,6 +73,31 @@ public sealed class MockPortDataSource : IPortDataSource
     public IReadOnlyList<WorkforceMonth> Workforce { get; }
     public IReadOnlyList<FinanceMonth> Finance { get; }
     public IReadOnlyList<PlanMonth> Plans { get; }
+
+    public Task<IReadOnlyList<VesselCall>> GetVesselCallsAsync(DateRange range, CancellationToken ct = default) =>
+        In(VesselCalls, c => range.Contains(c.Date));
+    public Task<IReadOnlyList<CraneShift>> GetCraneShiftsAsync(DateRange range, CancellationToken ct = default) =>
+        In(CraneShifts, s => range.Contains(s.Date));
+    public Task<IReadOnlyList<YardDay>> GetYardDaysAsync(DateRange range, CancellationToken ct = default) =>
+        In(YardDays, y => range.Contains(y.Date));
+    public Task<IReadOnlyList<GateDay>> GetGateDaysAsync(DateRange range, CancellationToken ct = default) =>
+        In(GateDays, g => range.Contains(g.Date));
+    public Task<IReadOnlyList<EquipmentMonth>> GetEquipmentAsync(DateRange range, CancellationToken ct = default) =>
+        In(Equipment, e => range.Contains(e.Month));
+    public Task<IReadOnlyList<WorkforceMonth>> GetWorkforceAsync(DateRange range, AccessScope scope, CancellationToken ct = default) =>
+        scope.Workforce switch
+        {
+            WorkforceScope.All => In(Workforce, w => range.Contains(w.Month)),
+            WorkforceScope.Own => In(Workforce, w => range.Contains(w.Month) && w.DepartmentCode == scope.DepartmentCode),
+            _ => Task.FromResult<IReadOnlyList<WorkforceMonth>>([]),
+        };
+    public Task<IReadOnlyList<FinanceMonth>> GetFinanceAsync(DateRange range, CancellationToken ct = default) =>
+        In(Finance, f => range.Contains(f.Month));
+    public Task<IReadOnlyList<PlanMonth>> GetPlansAsync(DateRange range, CancellationToken ct = default) =>
+        In(Plans, p => range.Contains(p.Month));
+
+    private static Task<IReadOnlyList<T>> In<T>(IReadOnlyList<T> rows, Func<T, bool> predicate) =>
+        Task.FromResult<IReadOnlyList<T>>(rows.Where(predicate).ToList());
 
     public MockPortDataSource()
     {

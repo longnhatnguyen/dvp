@@ -2,18 +2,18 @@ using System.Net;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Data.Mock;
 using DvpDashboard.Tests.Infrastructure;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace DvpDashboard.Tests;
 
 /// <summary>
 /// Test bắt buộc #4 (lọc phòng), #5 (xem toàn bộ), #6 (hồi quy A1: không lộ response giữa người dùng).
-/// Số kỳ vọng tính thẳng từ data source, không qua lớp tính KPI của API.
+/// Số kỳ vọng tính thẳng từ bộ sinh mock (nguồn seed của DB), không qua lớp tính KPI hay DB của API.
 /// </summary>
 public sealed class DepartmentScopeTests(DvpApiFactory factory) : IClassFixture<DvpApiFactory>
 {
-    private IPortDataSource Data => factory.Services.GetRequiredService<IPortDataSource>();
+    private static readonly MockPortDataSource Data = new();
 
     private List<WorkforceMonth> Rows(DateOnly start, DateOnly end, string? department) =>
         Data.Workforce.Where(w => w.Month >= start && w.Month <= end && (department is null || w.DepartmentCode == department)).ToList();
