@@ -4,29 +4,84 @@ using DvpDashboard.Api.Kpi;
 
 namespace DvpDashboard.Api.Features;
 
-/// <summary>Ngữ cảnh dựng báo cáo cho 1 kỳ + phạm vi quyền của người xem. So sánh luôn là cùng kỳ năm trước (contract v1.6).</summary>
-public sealed class ReportContext(PortMetrics metrics, Period period, AccessScope scope)
+/// <summary>Ngữ cảnh dựng báo cáo cho 1 kỳ, kỳ so sánh, trục biểu đồ và phạm vi quyền của người xem (contract v1.7 mục 15).</summary>
+public sealed class ReportContext(PortMetrics metrics, Period period, Comparison comparison, ReportAxis axis, AccessScope scope)
 {
-    private static readonly string[] MonthNames = Enumerable.Range(1, 12).Select(m => $"T{m}").ToArray();
-
     public PortMetrics Metrics => metrics;
     public AccessScope Scope => scope;
     public Period Period => period;
-    public DateRange Range => period.Range;
+    public Comparison Comparison => comparison;
+    public ReportAxis Axis => axis;
 
-    public IReadOnlyList<string> MonthLabels => MonthNames;
+    /// <summary>Khoảng của kỳ kèm cách gom (kỳ ghi nhận hay ngày tác nghiệp).</summary>
+    public Slice Slice => period.Slice;
 
-    public IReadOnlyList<DateRange> YearMonths { get; } =
-        Enumerable.Range(1, 12).Select(m => DateRange.OfMonth(period.Year, m)).ToList();
+    /// <summary>1 ô của trục, cùng cách gom với kỳ.</summary>
+    public Slice Cell(DateRange r) => new(r, axis.Basis);
+}
 
-    /// <summary>Các tháng (chỉ số 0-11) thuộc kỳ đang xem — để làm nổi trên biểu đồ theo tháng.</summary>
-    public IReadOnlyList<int> Highlight =>
-        Enumerable.Range(0, 12).Where(i => YearMonths[i].Start >= Range.Start && YearMonths[i].Start <= Range.End).ToList();
+/// <summary>1 ô của biểu đồ theo thời gian và ô tương ứng ở đường so sánh.</summary>
+public sealed record AxisCell(string Label, DateRange Range, DateRange Compare);
 
-    public string CompareSeriesName => $"Năm {period.Year - 1}";
+/// <summary>
+/// Trục của biểu đồ theo thời gian (contract v1.7 mục 15.4). Kỳ tháng/quý/năm/lũy kế: 12 tháng của năm, đường so sánh là năm trước.
+/// Kỳ ngày: các ngày của tháng chứa ngày đó, so với năm trước. Tuần, tuỳ chọn ≤ 62 ngày: từng ngày của kỳ; tuỳ chọn dài hơn: từng
+/// tháng cắt theo kỳ; hai loại này so với ô tương ứng của kỳ so sánh.
+/// </summary>
+public sealed record ReportAxis(
+    string Granularity, Basis Basis, IReadOnlyList<AxisCell> Cells, IReadOnlyList<int> Highlight, string CompareName, string Subtitle)
+{
+    /// <summary>Tuỳ chọn dài hơn mức này thì trục theo tháng: 62 ngày là 2 tháng, quá nữa biểu đồ cột theo ngày không đọc được.</summary>
+    public const int MaxDailyCells = 62;
 
-    /// <summary>Số thực hiện của 1 tháng. Tháng chưa có số (chưa đồng bộ đủ, hoặc sau ngày cuối đã đồng bộ) là null, không phải 0.</summary>
-    public double? ActualOrNull(string code, DateRange month) => metrics.Value(code, month);
+    public IReadOnlyList<string> Labels => Cells.Select(c => c.Label).ToList();
+
+    /// <param name="reportingEnd">Ngày cuối đã đồng bộ. Ô tháng chứa ngày này bị cắt tại đó, cả ô so sánh: tháng đang chạy so với cùng số ngày
+    /// năm trước, không với trọn tháng (hồi quy 17/12/2026: 01–17/12/2026 so với trọn 12/2025 ra −37,2%).</param>
+    public static ReportAxis For(Period period, Comparison comparison, DateOnly reportingEnd)
+    {
+        var range = period.Range;
+        static DateRange LastYear(DateRange r) => r.ShiftYears(-1);
+        switch (period.Type)
+        {
+            case PeriodType.Day:
+            {
+                var month = DateRange.OfMonth(range.Start.Year, range.Start.Month);
+                var cells = month.EachDay().Select(d => Cell(DateRange.Fmt(d, "dd/MM"), new DateRange(d, d), LastYear)).ToList();
+                return new ReportAxis("day", period.Basis, cells, [range.Start.Day - 1], $"Năm {range.Start.Year - 1}",
+                    $"Theo ngày tháng {range.Start.Month}/{range.Start.Year}");
+            }
+            case PeriodType.Week or PeriodType.Custom when range.Days <= MaxDailyCells:
+            {
+                var cells = range.EachDay().Select(d => Cell(DateRange.Fmt(d, "dd/MM"), new DateRange(d, d), comparison.Shift)).ToList();
+                return new ReportAxis("day", period.Basis, cells, All(cells), comparison.Label, $"Theo ngày {range.Text}");
+            }
+            case PeriodType.Custom:
+            {
+                var cells = range.MonthStarts()
+                    .Select(m => new DateRange(m < range.Start ? range.Start : m, Min(m.AddMonths(1).AddDays(-1), range.End)))
+                    .Select(r => Cell($"T{r.Start.Month}/{DateRange.Fmt(r.Start, "yy")}", r, comparison.Shift))
+                    .ToList();
+                return new ReportAxis("month", period.Basis, cells, All(cells), comparison.Label, $"Theo tháng {range.Text}");
+            }
+            default:
+            {
+                var cells = Enumerable.Range(1, 12)
+                    .Select(m => DateRange.OfMonth(period.Year, m))
+                    .Select(r => r.Contains(reportingEnd) ? r with { End = reportingEnd } : r)
+                    .Select(r => Cell($"T{r.Start.Month}", r, LastYear))
+                    .ToList();
+                var highlight = Enumerable.Range(0, 12).Where(i => cells[i].Range.Start >= range.Start && cells[i].Range.Start <= range.End).ToList();
+                return new ReportAxis("month", Basis.Recording, cells, highlight, $"Năm {period.Year - 1}", $"Theo tháng năm {period.Year}");
+            }
+        }
+    }
+
+    private static AxisCell Cell(string label, DateRange r, Func<DateRange, DateRange> compare) => new(label, r, compare(r));
+
+    private static IReadOnlyList<int> All(IReadOnlyList<AxisCell> cells) => Enumerable.Range(0, cells.Count).ToList();
+
+    private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
 }
 
 public static class ReportFactory
@@ -34,38 +89,43 @@ public static class ReportFactory
     /// <summary>Tên nhóm khi gom theo hãng tàu, cẩu, khu bãi, phòng ban. Khoá rỗng gom chung một nhóm thay vì làm vỡ ToDictionary.</summary>
     public static string Label(string? key) => string.IsNullOrWhiteSpace(key) ? "Không xác định" : key;
 
-    /// <summary>Cột thực hiện theo tháng + đường cùng kỳ năm trước — cùng 1 trục.</summary>
-    public static ReportDto MonthlyCompare(ReportContext ctx, string id, string title, string code, string? subtitle = null)
+    /// <summary>
+    /// Cột thực hiện theo thời gian + đường so sánh — cùng 1 trục (<see cref="ReportAxis"/>). Ô chưa có số (chưa đồng bộ đủ, sau ngày
+    /// cuối đã đồng bộ, hoặc ô so sánh trước ngày đầu dữ liệu) là null, không phải 0.
+    /// </summary>
+    public static ReportDto MonthlyCompare(ReportContext ctx, string id, string title, string code)
     {
         var def = KpiRegistry.Get(code);
-        var actual = ctx.YearMonths.Select(m => ctx.ActualOrNull(code, m)).ToList();
-        var compare = ctx.YearMonths
-            .Select(m => m.ShiftYears(-1) is var previous && previous.Start >= ctx.Metrics.DataStart ? ctx.Metrics.Value(code, previous) : null)
+        var axis = ctx.Axis;
+        var actual = axis.Cells.Select(c => ctx.Metrics.Value(code, ctx.Cell(c.Range))).ToList();
+        var compare = axis.Cells
+            .Select(c => c.Compare.Start >= ctx.Metrics.DataStart ? ctx.Metrics.Value(code, ctx.Cell(c.Compare)) : null)
             .ToList();
 
         return new ReportDto(
-            id, title, subtitle ?? $"Theo tháng năm {ctx.Period.Year} · {def.Unit}", "bar-vs-line",
-            def.Unit, def.Format, def.Decimals, ctx.MonthLabels,
-            [new SeriesDto("Thực hiện", "actual", actual), new SeriesDto(ctx.CompareSeriesName, "compare", compare)],
-            Highlight: ctx.Highlight, KpiCode: code);
+            id, title, $"{axis.Subtitle} · {def.Unit}", "bar-vs-line",
+            def.Unit, def.Format, def.Decimals, axis.Labels,
+            [new SeriesDto("Thực hiện", "actual", actual), new SeriesDto(axis.CompareName, "compare", compare)],
+            Highlight: axis.Highlight, KpiCode: code);
     }
 
     /// <summary>
-    /// Cột chồng theo tháng — các thành phần của một tổng. Tháng chưa phủ đồng bộ (<see cref="PortMetrics.Covers"/>) để trống,
+    /// Cột chồng theo thời gian (<see cref="ReportAxis"/>) — các thành phần của một tổng. Tháng chưa phủ đồng bộ (<see cref="PortMetrics.Covers"/>) để trống,
     /// không phải 0: thành phần cộng từ danh sách rỗng ra 0 nên phải chặn ở đây.
     /// </summary>
     public static ReportDto MonthlyStacked(
         ReportContext ctx, string id, string title, string unit, string format, int decimals,
-        IReadOnlyList<(string Name, Func<DateRange, double?> Value)> parts,
+        IReadOnlyList<(string Name, Func<Slice, double?> Value)> parts,
         string? kpiCode = null)
     {
+        var axis = ctx.Axis;
         var series = parts
             .Select(p => new SeriesDto(p.Name, "part",
-                ctx.YearMonths.Select(m => ctx.Metrics.Covers(m) ? p.Value(m) : null).ToList()))
+                axis.Cells.Select(c => ctx.Metrics.Covers(c.Range) ? p.Value(ctx.Cell(c.Range)) : null).ToList()))
             .ToList();
         return new ReportDto(
-            id, title, $"Theo tháng năm {ctx.Period.Year} · {unit}", "stacked-bar",
-            unit, format, decimals, ctx.MonthLabels, series, Highlight: ctx.Highlight, KpiCode: kpiCode);
+            id, title, $"{axis.Subtitle} · {unit}", "stacked-bar",
+            unit, format, decimals, axis.Labels, series, Highlight: axis.Highlight, KpiCode: kpiCode);
     }
 
     /// <summary>Thanh ngang xếp hạng (hoặc giữ thứ tự cố định) cho 1 thước đo, kèm cột phụ chỉ hiện ở bảng.</summary>

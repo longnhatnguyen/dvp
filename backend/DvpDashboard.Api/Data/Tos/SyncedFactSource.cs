@@ -11,7 +11,8 @@ public sealed record ContainerFact(
     public bool IsEmpty => FullEmpty == TosRules.Empty;
 }
 
-public sealed record RoroFact(DateOnly WorkDate, DateOnly Month, string ShipKey, string CargoClass, int Units, double Tonnes);
+public sealed record RoroFact(
+    DateOnly WorkDate, DateOnly Month, string ShipKey, string Operator, string JobType, string CargoClass, int Units, double Tonnes);
 
 /// <summary>
 /// 1 chuyến tàu với kỳ ghi nhận (<see cref="Month"/>) và tổng số lần nâng hạ container ở cầu trên mọi ngày đã đồng bộ
@@ -129,7 +130,7 @@ public sealed class SyncedFactSource(IDbContextFactory<PortDbContext> factory)
             let month = v == null ? r.WorkMonth : v.ManualPeriod ?? v.DefaultPeriod
             where (month >= start && month <= end) || (r.WorkDate >= start && r.WorkDate <= end)
             orderby r.Id
-            select new RoroFact(r.WorkDate, month, r.ShipKey, r.CargoClass, r.Units, (double)r.Tonnes))
+            select new RoroFact(r.WorkDate, month, r.ShipKey, r.Operator, r.JobType, r.CargoClass, r.Units, (double)r.Tonnes))
             .ToListAsync(ct);
     }
 

@@ -11,7 +11,7 @@ public enum WorkforceScope { None, Own, All }
 public sealed class AccessScope
 {
     /// <summary>Thứ tự tab theo contract mục 4.</summary>
-    public static readonly IReadOnlyList<string> TabOrder = ["overview", "throughput", "operations", "workforce", "finance"];
+    public static readonly IReadOnlyList<string> TabOrder = ["overview", "throughput", "roro", "operations", "workforce", "finance"];
 
     private readonly HashSet<string> _permissions;
 
@@ -27,6 +27,8 @@ public sealed class AccessScope
 
         var dataTabs = new HashSet<string>(StringComparer.Ordinal);
         if (Has(Permissions.Throughput)) dataTabs.Add("throughput");
+        // RoRo tạm đi theo quyền Sản lượng (contract v1.7 mục 4) tới khi phase 3 có quyền theo module.
+        if (Has(Permissions.Throughput)) dataTabs.Add("roro");
         if (Has(Permissions.Operations)) dataTabs.Add("operations");
         if (Workforce != WorkforceScope.None) dataTabs.Add("workforce");
         if (Has(Permissions.Finance)) dataTabs.Add("finance");

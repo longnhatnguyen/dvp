@@ -22,7 +22,7 @@ public sealed class QueryPipelineTests(DvpApiFactory factory) : IClassFixture<Dv
 
     [Theory]
     [InlineData("month", "2026", "13", "plan", "index")]
-    [InlineData("week", null, null, null, "periodType")]
+    [InlineData("realtime", null, null, null, "periodType")]
     [InlineData(null, "abc", null, "bad", "compare")]
     [InlineData(null, "2030", null, null, "year")]
     public async Task Invalid_period_returns_error_for_one_field(string? type, string? year, string? index, string? compare, string field)
@@ -67,6 +67,6 @@ public sealed class QueryPipelineTests(DvpApiFactory factory) : IClassFixture<Dv
         var handler = services.ServiceProvider.GetRequiredService<GetThroughputHandler>();
         var scope = AccessScope.Of([Permissions.Throughput], null);
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await handler.Handle(new GetThroughputQuery(new PeriodRequest("week", null, null, null), scope), default));
+            await handler.Handle(new GetThroughputQuery(new PeriodRequest("shift", null, null, null), scope), default));
     }
 }

@@ -62,16 +62,15 @@ public static class TosRules
     public static decimal RoroTonnes(decimal tonnesPart, decimal kgPart) => tonnesPart + kgPart / 1000m;
 
     /// <summary>
-    /// Nhãn <c>RORO_CARGO_DETAILS.CargoClass</c>. Dữ liệu thật cho thấy mã này trùng chiều hàng (1 luôn đi với dỡ, 3 luôn đi với xếp,
-    /// giống <c>CLASS_SHIPMENT</c>: 1 nhập, 3 xuất) và cả hai mã đều chủ yếu là xe con. Chưa có xác nhận của phòng Khai thác:
-    /// đổi nhãn chỉ sửa ở đây.
+    /// Chiều RoRo theo tác nghiệp (contract v1.7 mục 12.2): dỡ là Nhập, xếp là Xuất. Theo tác nghiệp chứ không theo CargoClass vì mọi dòng
+    /// đều có tác nghiệp, còn dòng không nối được chi tiết hàng thì không có CargoClass; trên dữ liệu thật hai cách cho cùng kết quả.
     /// </summary>
-    public static string RoroClassLabel(string cargoClass) => cargoClass switch
+    public static string RoroDirectionLabel(string jobType) => jobType switch
     {
-        "1" => "Nhập (mã 1)",
-        "3" => "Xuất (mã 3)",
-        "" => "Không rõ loại",
-        _ => $"Mã {cargoClass}",
+        Discharge => "Nhập",
+        Load => "Xuất",
+        "" => "Không rõ tác nghiệp",
+        _ => $"Khác (mã {jobType})",
     };
 
     /// <summary>Ngày đầu tháng của một ngày.</summary>

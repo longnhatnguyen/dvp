@@ -229,14 +229,21 @@ public sealed class TosSyncTests
         await bgd.LoginAsync(Demo.Bgd, factory.DemoPassword);
         await SyncAsync(admin, "2026-10-01", "2026-11-30");
 
-        var dashboard = await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}");
-        var units = Report(dashboard, "tp_roro_units");
-        var tonnes = Report(dashboard, "tp_roro_tonnes");
-        Assert.Equal(2, MonthValue(units, "Nhập (mã 1)", 11));
-        Assert.Equal(1, MonthValue(units, "Xuất (mã 3)", 11));
-        Assert.Equal(3.5, MonthValue(tonnes, "Nhập (mã 1)", 11));
-        Assert.Equal(8.9, MonthValue(tonnes, "Xuất (mã 3)", 11)!.Value, 6);
-        Assert.Null(MonthValue(units, "Nhập (mã 1)", 9)); // tháng chưa đồng bộ
+        // v1.7: RoRo là màn riêng; Sản lượng (module Container) không còn báo cáo RoRo.
+        Assert.DoesNotContain(Json.ReportIds(await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}")), id => id.StartsWith("tp_roro", StringComparison.Ordinal));
+        var dashboard = await bgd.GetObjectAsync($"/api/dashboard/roro?{Nov}");
+        Assert.Equal(3, (double?)Json.Kpi(dashboard, "roro_units")["value"]);
+        Assert.Equal(12.4, (double)Json.Kpi(dashboard, "roro_tonnes")["value"]!, 6);
+        Assert.Equal(1, (double?)Json.Kpi(dashboard, "roro_calls")["value"]);
+        Assert.Equal(3, (double?)Json.Kpi(dashboard, "roro_units_per_call")["value"]);
+        var units = Report(dashboard, "rr_units");
+        Assert.Equal(3, MonthValue(units, "Thực hiện", 11));
+        Assert.Null(MonthValue(units, "Thực hiện", 9)); // tháng chưa đồng bộ
+        var mix = Json.Objects(Report(dashboard, "rr_mix")["groups"]).ToDictionary(g => (string)g["label"]!);
+        Assert.Equal([("Nhập", 2.0), ("Xuất", 1.0)], Parts(mix["Số xe"]));
+        Assert.Equal([("Nhập", 3.5), ("Xuất", 8.9)], Parts(mix["Khối lượng"]).Select(p => (p.Name, Math.Round(p.Value, 6))));
+        var operators = Report(dashboard, "rr_operators");
+        Assert.Equal(["MOL"], Json.Strings(operators["categories"]));
         Assert.Null(Json.Objects((await admin.GetObjectAsync("/api/sync/vessels?month=2026-11"))["items"]).Single()["roroUnits"]);
     }
 
@@ -298,6 +305,9 @@ public sealed class TosSyncTests
 
     private static async Task<double?> TeuAsync(ApiSession session, string period) =>
         (double?)Json.Kpi(await session.GetObjectAsync($"/api/dashboard/throughput?{period}"), "teu")["value"];
+
+    private static List<(string Name, double Value)> Parts(JsonObject group) =>
+        Json.Objects(group["parts"]).Select(p => ((string)p["name"]!, (double)p["value"]!)).ToList();
 
     private static JsonObject Report(JsonObject dashboard, string id) =>
         Json.Objects(dashboard["reports"]).Single(r => (string?)r["id"] == id);

@@ -26,7 +26,7 @@ public sealed class PermissionRefreshTests(FastClaimsRefreshFactory factory) : I
         using (var finance = await session.GetAsync($"/api/dashboard/finance?{Demo.Nov2026}"))
             await Expect.Problem(finance, HttpStatusCode.Forbidden, "forbidden_tab");
         await session.GetObjectAsync($"/api/dashboard/throughput?{Demo.Nov2026}");
-        Assert.Equal(["overview", "throughput", "workforce"], Json.Strings((await session.MeAsync())["tabs"]));
+        Assert.Equal(["overview", "throughput", "roro", "workforce"], Json.Strings((await session.MeAsync())["tabs"]));
     }
 
     [Fact]
