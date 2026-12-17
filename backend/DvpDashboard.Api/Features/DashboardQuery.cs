@@ -4,6 +4,7 @@ using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Features.Finance;
 using DvpDashboard.Api.Features.Operations;
 using DvpDashboard.Api.Features.Overview;
+using DvpDashboard.Api.Features.Roro;
 using DvpDashboard.Api.Features.Throughput;
 using DvpDashboard.Api.Features.Workforce;
 using DvpDashboard.Api.Kpi;
@@ -12,31 +13,39 @@ using Mediator;
 namespace DvpDashboard.Api.Features;
 
 /// <summary>Tham số kỳ báo cáo đúng như nhận từ query string, chưa kiểm. Kiểm ở <see cref="PeriodValidationBehavior{TMessage, TResponse}"/>.</summary>
-public sealed record PeriodRequest(string? PeriodType, string? Year, string? Index, string? Compare)
+public sealed record PeriodRequest(
+    string? PeriodType, string? Year, string? Index, string? Compare, string? Date = null, string? From = null, string? To = null)
 {
     /// <summary>
-    /// Kiểm và dựng kỳ theo thứ tự lỗi của contract mục 8: compare → year (kiểu) → index (kiểu) → kỳ (periodType/year/index).
-    /// Thuần và rẻ: behavior kiểm một lần, handler gọi lại để lấy kỳ đã dựng.
+    /// Kiểm và dựng kỳ theo thứ tự lỗi của contract mục 15.1: compare → periodType realtime/shift → kiểu year, index, date, from, to → kỳ
+    /// → compare=prev với lũy kế. Thuần và rẻ: behavior kiểm một lần, handler gọi lại để lấy kỳ đã dựng.
     /// </summary>
     public PeriodResolution Resolve(DashboardService dashboards)
     {
-        // "plan" vẫn nhận để giao diện cũ không vỡ, nhưng xử lý như "yoy": TOS không có kế hoạch (contract v1.6 mục 8).
-        if (Compare is not (null or "plan" or "yoy"))
-            return PeriodResolution.Invalid("compare", "Chế độ so sánh phải là 'yoy' (hoặc 'plan', được xử lý như 'yoy').");
+        // "plan" vẫn nhận để giao diện cũ không vỡ, nhưng xử lý như "yoy": chưa có kế hoạch (contract v1.7 mục 15.2).
+        if (Compare is not (null or "plan" or "yoy" or "prev"))
+            return PeriodResolution.Invalid("compare", "Chế độ so sánh phải là 'prev' (kỳ trước) hoặc 'yoy' (cùng kỳ năm trước).");
+        if (PeriodType is "realtime" or "shift")
+            return PeriodResolution.Invalid("periodType",
+                "Kỳ realtime và theo ca đang phát triển: số TOS đồng bộ theo ngày, chưa có ca.");
         if (!TryParseOptionalInt(Year, out var year))
             return PeriodResolution.Invalid("year", "Năm không hợp lệ.");
         if (!TryParseOptionalInt(Index, out var index))
             return PeriodResolution.Invalid("index", "Kỳ không hợp lệ.");
+        if (!TryParseOptionalDate(Date, out var date))
+            return PeriodResolution.Invalid("date", "Ngày không hợp lệ, phải có dạng yyyy-MM-dd.");
+        if (!TryParseOptionalDate(From, out var from))
+            return PeriodResolution.Invalid("from", "Ngày bắt đầu không hợp lệ, phải có dạng yyyy-MM-dd.");
+        if (!TryParseOptionalDate(To, out var to))
+            return PeriodResolution.Invalid("to", "Ngày kết thúc không hợp lệ, phải có dạng yyyy-MM-dd.");
 
-        var period = dashboards.ResolvePeriod(PeriodType, year, index);
-        if (period is null)
-        {
-            var field = PeriodType is not (null or "month" or "quarter" or "year") ? "periodType"
-                : year is { } y && !dashboards.HasYear(y) ? "year"
-                : "index";
-            return PeriodResolution.Invalid(field, "Kỳ báo cáo không hợp lệ hoặc nằm ngoài phạm vi dữ liệu.");
-        }
-        return new PeriodResolution(period, null);
+        var resolved = dashboards.ResolvePeriod(PeriodType, year, index, date, from, to);
+        if (resolved.Period is not { } period) return resolved;
+
+        var mode = Compare == "prev" ? CompareMode.Prev : CompareMode.Yoy;
+        if (!Comparison.Supports(period.Type, mode))
+            return PeriodResolution.Invalid("compare", "Lũy kế chỉ so được với cùng kỳ năm trước.");
+        return new PeriodResolution(period, null, mode);
     }
 
     // Tham số số nguyên tuỳ chọn: thiếu hoặc rỗng là null; sai kiểu hoặc lặp (year=1&year=2 → "1,2") là lỗi.
@@ -48,12 +57,21 @@ public sealed record PeriodRequest(string? PeriodType, string? Year, string? Ind
         value = parsed;
         return true;
     }
+
+    private static bool TryParseOptionalDate(string? raw, out DateOnly? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(raw)) return true;
+        if (!DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)) return false;
+        value = parsed;
+        return true;
+    }
 }
 
 public sealed record ValidationError(string Field, string Message);
 
-/// <summary>Kỳ đã dựng, hoặc lỗi của đúng 1 trường.</summary>
-public sealed record PeriodResolution(Period? Period, ValidationError? Error)
+/// <summary>Kỳ đã dựng cùng chế độ so sánh, hoặc lỗi của đúng 1 trường.</summary>
+public sealed record PeriodResolution(Period? Period, ValidationError? Error, CompareMode Compare = CompareMode.Yoy)
 {
     public static PeriodResolution Invalid(string field, string message) => new(null, new ValidationError(field, message));
 }
@@ -87,6 +105,7 @@ public abstract record DashboardQuery(PeriodRequest Period, AccessScope Scope) :
     {
         "overview" => new GetOverviewQuery(period, scope),
         "throughput" => new GetThroughputQuery(period, scope),
+        "roro" => new GetRoroQuery(period, scope),
         "operations" => new GetOperationsQuery(period, scope),
         "workforce" => new GetWorkforceQuery(period, scope),
         "finance" => new GetFinanceQuery(period, scope),

@@ -77,10 +77,10 @@ api.MapSyncEndpoints();
 // Endpoint chỉ kiểm màn và quyền xem màn, rồi gửi query; tham số kỳ (400) kiểm ở PeriodValidationBehavior.
 // year/index nhận dạng chuỗi để "year=abc" trả 400 sau bước kiểm quyền chứ không chặn trước nó.
 api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? year, string? index, string? compare,
-    HttpContext http, ISender sender, AuditLog audit) =>
+    string? date, string? from, string? to, HttpContext http, ISender sender, AuditLog audit) =>
 {
     var scope = AccessScope.From(http.User);
-    if (DashboardQuery.For(tab, new PeriodRequest(periodType, year, index, compare), scope) is not { } query)
+    if (DashboardQuery.For(tab, new PeriodRequest(periodType, year, index, compare, date, from, to), scope) is not { } query)
         return ApiProblem.NotFound($"Không có màn '{tab}'.");
     if (!scope.CanView(tab))
         return ApiProblem.Of(StatusCodes.Status403Forbidden, "forbidden_tab", "Bạn không có quyền xem màn này.");
@@ -98,7 +98,7 @@ api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? ye
             : scope.Workforce == WorkforceScope.Own ? $"phòng {scope.DepartmentCode}" : "tất cả phòng ban";
         // Cùng người, cùng kỳ, cùng phạm vi chỉ ghi 1 dòng mỗi 10 phút: tải lại trang không làm ngập nhật ký.
         await audit.WriteViewAsync(http, $"view.{tab}", AuditLog.Actor(http),
-            $"{dashboard.Period.Label}, so cùng kỳ, phạm vi {range}.");
+            $"{dashboard.Period.Label}, so với {char.ToLowerInvariant(dashboard.CompareLabel[0])}{dashboard.CompareLabel[1..]}, phạm vi {range}.");
     }
     return Results.Ok(dashboard);
 }).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);

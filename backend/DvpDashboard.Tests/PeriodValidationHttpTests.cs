@@ -10,7 +10,9 @@ public sealed class PeriodValidationHttpTests(DvpApiFactory factory) : IClassFix
 {
     public static TheoryData<string, string, string> InvalidPeriods => new()
     {
-        { "throughput", "periodType=week", "periodType" },
+        { "throughput", "periodType=realtime", "periodType" },
+        { "throughput", "periodType=shift", "periodType" },
+        { "roro", "periodType=Week", "periodType" },
         { "overview", "periodType=Month&year=2026&index=11", "periodType" }, // phân biệt hoa thường
         { "operations", "periodType=month&year=1999&index=1", "year" },    // ngoài miền dữ liệu
         { "workforce", "periodType=year&year=2099", "year" },

@@ -1,6 +1,7 @@
 namespace DvpDashboard.Api.Contracts;
 
-public sealed record PeriodDto(string Type, int Year, int Index, string Label, string Start, string End, bool Partial);
+/// <summary><c>Basis</c> (v1.7): "recording" (kỳ ghi nhận của chuyến) hoặc "workDate" (ngày tác nghiệp), contract mục 15.3.</summary>
+public sealed record PeriodDto(string Type, int Year, int Index, string Label, string Start, string End, bool Partial, string Basis);
 
 /// <summary>
 /// <c>Source</c>: luôn "tos" (v1.6). <c>TargetSource</c>: "fixed" khi KPI có ngưỡng cố định, ngược lại null (contract mục 8).
@@ -97,7 +98,15 @@ public sealed record DashboardDto(
     IReadOnlyList<ReportDto> Reports,
     IReadOnlyList<AlertDto> Alerts,
     ScopeDto? Scope,
-    string? LastSyncAt);
+    string? LastSyncAt,
+    string CompareStart,
+    string CompareEnd,
+    string Axis);
 
-/// <summary><c>LastSyncAt</c>: giờ UTC lần đồng bộ TOS thành công gần nhất (contract v1.4), null nếu chưa có.</summary>
-public sealed record MetaDto(string DataStart, string DataEnd, PeriodDto DefaultPeriod, bool Simulated, string? LastSyncAt);
+/// <summary>
+/// <c>LastSyncAt</c>: giờ UTC lần đồng bộ TOS thành công gần nhất (contract v1.4), null nếu chưa có.
+/// <c>PeriodTypes</c>, <c>CompareModes</c>, <c>MaxCustomDays</c> (v1.7): những gì bộ chọn kỳ được phép gửi (contract mục 15.5).
+/// </summary>
+public sealed record MetaDto(
+    string DataStart, string DataEnd, PeriodDto DefaultPeriod, bool Simulated, string? LastSyncAt,
+    IReadOnlyList<string> PeriodTypes, IReadOnlyList<string> CompareModes, int MaxCustomDays);

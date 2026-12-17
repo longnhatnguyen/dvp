@@ -117,7 +117,7 @@ public sealed class DepartmentScopeTests(SyncedPortFixture fixture) : IClassFixt
     {
         var facts = Factory.Services.GetRequiredService<SyncedFactSource>();
         var dashboards = Factory.Services.GetRequiredService<DashboardService>();
-        var nov = DateRange.OfMonth(2026, 11);
+        var nov = new Slice(DateRange.OfMonth(2026, 11), Basis.Recording);
         var window = new DateRange(new DateOnly(2025, 1, 1), new DateOnly(2026, 12, 31));
         var limited = AccessScope.Of([permission], department);
         var all = AccessScope.Of([Permissions.WorkforceAll], null);

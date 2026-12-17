@@ -15,7 +15,7 @@ public static class Demo
     /// <summary>Tháng 11/2026. Chưa đồng bộ TOS thì mọi số null; test cần số tự đồng bộ TOS giả (<see cref="TosSyncFactory"/>).</summary>
     public const string Nov2026 = "periodType=month&year=2026&index=11";
 
-    public static readonly string[] Tabs = ["overview", "throughput", "operations", "workforce", "finance"];
+    public static readonly string[] Tabs = ["overview", "throughput", "roro", "operations", "workforce", "finance"];
 
     public static readonly IReadOnlyDictionary<string, string> Departments = new Dictionary<string, string>
     {
@@ -36,17 +36,17 @@ public static class Demo
     public static readonly Account[] Accounts =
     [
         new(Admin, null, [SystemRole], [], null, ["users", "roles", "audit"], []),
-        new(Bgd, null, ["Ban Giám đốc"], ["overview", "throughput", "operations", "workforce", "finance"], "all", [],
-            ["teu", "vessel_calls", "bph", "port_stay", "revenue", "teu_per_worker"]),
-        // "own": bỏ teu_per_worker (contract v1.6 mục 8: KPI nhân sự chỉ cho phạm vi toàn cảng).
-        new(KhaiThac, "KTCT", ["Khai thác", "Trưởng đơn vị"], ["overview", "throughput", "operations", "workforce"], "own", [],
-            ["teu", "vessel_calls", "bph", "port_stay"]),
+        // Tổng quan v1.7 chỉ có Container và RoRo; RoRo tạm đi theo quyền Sản lượng (contract mục 4, 8).
+        new(Bgd, null, ["Ban Giám đốc"], ["overview", "throughput", "roro", "operations", "workforce", "finance"], "all", [],
+            ["teu", "vessel_calls", "bph", "port_stay", "roro_units", "roro_tonnes"]),
+        new(KhaiThac, "KTCT", ["Khai thác", "Trưởng đơn vị"], ["overview", "throughput", "roro", "operations", "workforce"], "own", [],
+            ["teu", "vessel_calls", "bph", "port_stay", "roro_units", "roro_tonnes"]),
         new(KyThuat, "KTVT", ["Kỹ thuật – Cơ giới", "Trưởng đơn vị"], ["overview", "operations", "workforce"], "own", [],
             ["bph", "port_stay"]),
         new(TaiChinh, "TCKT", ["Tài chính – Kế toán", "Trưởng đơn vị"], ["overview", "workforce", "finance"], "own", [],
-            ["revenue"]),
+            []),
         new(NhanSu, "HCNS", ["Nhân sự"], ["overview", "workforce"], "all", [],
-            ["teu_per_worker"]),
+            []),
     ];
 
     public static Account Get(string userName) => Accounts.Single(a => a.UserName == userName);

@@ -44,6 +44,16 @@ public static class KpiRegistry
         new("empty_ratio", "Tỷ lệ container rỗng", "%", Percent, 1, Direction.LowerBetter,
             "TEU container rỗng ÷ tổng TEU dỡ và xếp × 100. Nguồn TOS.", Threshold: 25, Tolerance: 0.08),
 
+        // RoRo (contract v1.7 mục 12.2)
+        new("roro_units", "Số xe RoRo", "xe", Number, 0, Direction.HigherBetter,
+            "Số xe RoRo đã dỡ hoặc xếp ở cầu tàu (mỗi dòng tác nghiệp RoRo đã xong là 1 xe). Nguồn TOS."),
+        new("roro_tonnes", "Khối lượng RoRo", "tấn", Number, 1, Direction.HigherBetter,
+            "Tổng khối lượng hàng RoRo đã dỡ hoặc xếp; dòng ghi trên 100 coi là kg và đổi sang tấn. Nguồn TOS."),
+        new("roro_calls", "Lượt tàu RoRo", "lượt", Number, 0, Direction.HigherBetter,
+            "Số chuyến tàu có tác nghiệp RoRo. Nguồn TOS."),
+        new("roro_units_per_call", "Xe bình quân/lượt tàu", "xe/lượt", Number, 0, Direction.HigherBetter,
+            "Số xe RoRo ÷ số lượt tàu RoRo."),
+
         // Hiệu suất khai thác
         new("bph", "Năng suất giải phóng tàu", "moves/giờ", Number, 1, Direction.HigherBetter,
             "Tổng lần nâng hạ container ở cầu (kể cả đảo chuyển) ÷ tổng giờ tàu nằm cầu (ATD − giờ cập cầu), các chuyến có kỳ ghi nhận trong kỳ. "

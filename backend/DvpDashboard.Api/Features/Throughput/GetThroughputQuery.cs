@@ -12,8 +12,8 @@ public sealed record GetThroughputQuery(PeriodRequest Period, AccessScope Scope)
 
 public sealed class GetThroughputHandler(DashboardService dashboards) : IQueryHandler<GetThroughputQuery, DashboardResult>
 {
-    /// <summary>Container và RoRo đã đồng bộ.</summary>
-    private const PortFactKinds Needs = PortFactKinds.Containers | PortFactKinds.Roro;
+    /// <summary>Container đã đồng bộ. RoRo sang màn riêng từ v1.7.</summary>
+    private const PortFactKinds Needs = PortFactKinds.Containers;
 
     public ValueTask<DashboardResult> Handle(GetThroughputQuery query, CancellationToken cancellationToken) =>
         dashboards.HandleAsync(query, Needs, TabReports.Throughput, cancellationToken);

@@ -59,11 +59,16 @@ public sealed class PortSnapshot
     public IReadOnlyList<StaffFact> Staff => Loaded(_staff, PortFactKinds.Staff);
 
     /// <summary>
-    /// Cửa sổ dữ liệu của 1 kỳ: trọn năm của kỳ (biểu đồ theo tháng) và năm trước đó (so cùng kỳ, xu hướng 12 tháng của ô KPI).
-    /// Không nạp kỳ nào khác: đổi kỳ thì giao diện gọi lại.
+    /// Cửa sổ dữ liệu: bao của mọi khoảng màn cần (kỳ, kỳ so sánh, ô biểu đồ và kỳ so sánh của chúng, xu hướng 12 tháng của ô KPI),
+    /// nới ra trọn tháng để số gom theo kỳ ghi nhận (ngày đầu tháng) không bị cắt. Không nạp gì khác: đổi kỳ thì giao diện gọi lại.
     /// </summary>
-    public static DateRange WindowFor(Period period) =>
-        new(new DateOnly(period.Year - 1, 1, 1), new DateOnly(period.Year, 12, 31));
+    public static DateRange WindowCovering(IEnumerable<DateRange> ranges)
+    {
+        var list = ranges.ToList();
+        var start = list.Min(r => r.Start);
+        var end = list.Max(r => r.End);
+        return new DateRange(TosRules.MonthOf(start), TosRules.MonthOf(end).AddMonths(1).AddDays(-1));
+    }
 
     /// <summary>
     /// Nạp tuần tự (mỗi nhóm 1 truy vấn ngắn). Chấm công chỉ nạp khi người xem được xem mọi phòng: TOS không có phòng ban nên

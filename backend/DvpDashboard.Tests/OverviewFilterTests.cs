@@ -26,7 +26,7 @@ public sealed class OverviewFilterTests(SyncedPortFixture fixture) : IClassFixtu
         var overview = await OverviewAsync(userName);
 
         Assert.Equal(account.OverviewKpis.Order(), Json.KpiCodes(overview).Order());
-        Assert.Equal(account.Tabs.Contains("throughput") ? ["ov_teu"] : [], Json.ReportIds(overview));
+        Assert.Equal(account.Tabs.Contains("throughput") ? ["ov_teu", "ov_roro_units"] : [], Json.ReportIds(overview));
 
         var alerts = Json.Alerts(overview);
         // Mọi cảnh báo trỏ về một màn người xem được mở; có quyền thì phải thấy, nếu không nhánh lọc chưa từng chạy.

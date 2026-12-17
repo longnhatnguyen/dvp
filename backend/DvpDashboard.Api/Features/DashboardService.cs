@@ -9,13 +9,14 @@ namespace DvpDashboard.Api.Features;
 public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog departments, TimeProvider time)
 {
     /// <summary>
-    /// KPI của từng màn (contract v1.6 mục 8). Báo cáo và nhóm số liệu cần nạp khai ở handler của màn (Features/&lt;Màn&gt;/Get&lt;Màn&gt;Query.cs).
+    /// KPI của từng màn (contract v1.7 mục 8). Tổng quan chỉ có Container và RoRo. Báo cáo và nhóm số liệu cần nạp khai ở handler của màn (Features/&lt;Màn&gt;/Get&lt;Màn&gt;Query.cs).
     /// Thêm màn thì thêm cả ở đây lẫn <see cref="DashboardQuery.For"/>.
     /// </summary>
     private static readonly Dictionary<string, string[]> Tabs = new()
     {
-        ["overview"] = ["teu", "vessel_calls", "bph", "port_stay", "revenue", "teu_per_worker"],
+        ["overview"] = ["teu", "vessel_calls", "bph", "port_stay", "roro_units", "roro_tonnes"],
         ["throughput"] = ["teu", "vessel_calls", "boxes", "teu_per_call", "empty_ratio"],
+        ["roro"] = ["roro_units", "roro_tonnes", "roro_calls", "roro_units_per_call"],
         ["operations"] = ["bph", "port_stay", "berth_occupancy", "dwell_time", "truck_turnaround"],
         ["workforce"] = ["headcount", "teu_per_worker"],
         ["finance"] = ["revenue", "revenue_per_teu"],
@@ -43,32 +44,73 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
 
     public bool HasYear(int year) => year >= DataStart.Year && year <= ReportingEnd.Year;
 
+    /// <summary>Kiểu kỳ và chế độ so sánh bộ chọn kỳ được gửi (contract v1.7 mục 15.5).</summary>
+    private static readonly string[] PeriodTypes = ["day", "week", "month", "quarter", "year", "ytd", "custom"];
+    private static readonly string[] CompareModes = ["prev", "yoy"];
+
     public async Task<MetaDto> GetMetaAsync(CancellationToken ct)
     {
         var (start, end) = (DataStart, ReportingEnd);
         var period = Period.Resolve(PeriodType.Month, end.Year, end.Month, start, end)!;
-        return new MetaDto(Iso(start), Iso(end), ToDto(period), Simulated: false, IsoTime.Utc(await facts.LastSyncAtAsync(ct)));
+        return new MetaDto(Iso(start), Iso(end), ToDto(period), Simulated: false, IsoTime.Utc(await facts.LastSyncAtAsync(ct)),
+            PeriodTypes, CompareModes, Period.MaxCustomDays);
     }
 
-    public Period? ResolvePeriod(string? type, int? year, int? index)
+    /// <summary>
+    /// Dựng kỳ từ tham số đã đúng kiểu (contract v1.7 mục 15.1), hoặc lỗi của đúng 1 trường. Tham số không dùng cho kiểu kỳ thì bỏ qua.
+    /// </summary>
+    public PeriodResolution ResolvePeriod(string? type, int? year, int? index, DateOnly? date, DateOnly? from, DateOnly? to)
     {
-        var end = ReportingEnd;
-        var periodType = type switch
+        var (start, end) = (DataStart, ReportingEnd);
+        var outside = $"nằm ngoài phạm vi dữ liệu ({new DateRange(start, end).Text}).";
+        switch (type)
         {
-            null or "month" => PeriodType.Month,
-            "quarter" => PeriodType.Quarter,
-            "year" => PeriodType.Year,
-            _ => (PeriodType?)null,
-        };
-        if (periodType is null) return null;
+            case null or "month" or "quarter" or "year" or "week":
+            {
+                var periodType = type switch
+                {
+                    "quarter" => PeriodType.Quarter,
+                    "year" => PeriodType.Year,
+                    "week" => PeriodType.Week,
+                    _ => PeriodType.Month,
+                };
+                var y = year ?? (periodType == PeriodType.Week ? Period.IsoYear(end) : end.Year);
+                var defaultIndex = periodType switch
+                {
+                    PeriodType.Month => end.Month,
+                    PeriodType.Quarter => (end.Month - 1) / 3 + 1,
+                    PeriodType.Week => Period.IsoWeek(end),
+                    _ => 1,
+                };
+                if (Period.Resolve(periodType, y, index ?? defaultIndex, start, end) is { } period) return Ok(period);
+                var yearInRange = periodType == PeriodType.Week
+                    ? y >= Period.IsoYear(start) && y <= Period.IsoYear(end)
+                    : HasYear(y);
+                return PeriodResolution.Invalid(year is not null && !yearInRange ? "year" : "index",
+                    "Kỳ báo cáo không hợp lệ hoặc nằm ngoài phạm vi dữ liệu.");
+            }
+            case "day" or "ytd":
+            {
+                var d = date ?? end;
+                if (d < start || d > end) return PeriodResolution.Invalid("date", $"Ngày {outside}");
+                return Ok(Period.OfDate(type == "day" ? PeriodType.Day : PeriodType.Ytd, d, start));
+            }
+            case "custom":
+            {
+                if (from is not { } f) return PeriodResolution.Invalid("from", "Chọn ngày bắt đầu.");
+                if (to is not { } t) return PeriodResolution.Invalid("to", "Chọn ngày kết thúc.");
+                if (f > t) return PeriodResolution.Invalid("to", "Ngày kết thúc phải từ ngày bắt đầu trở đi.");
+                if (new DateRange(f, t).Days > Period.MaxCustomDays)
+                    return PeriodResolution.Invalid("to", $"Khoảng tuỳ chọn dài tối đa {Period.MaxCustomDays} ngày.");
+                if (f < start) return PeriodResolution.Invalid("from", $"Ngày bắt đầu {outside}");
+                if (t > end) return PeriodResolution.Invalid("to", $"Ngày kết thúc {outside}");
+                return Ok(Period.Custom(f, t));
+            }
+            default:
+                return PeriodResolution.Invalid("periodType", "Kiểu kỳ báo cáo không hợp lệ.");
+        }
 
-        var defaultIndex = periodType switch
-        {
-            PeriodType.Month => end.Month,
-            PeriodType.Quarter => (end.Month - 1) / 3 + 1,
-            _ => 1,
-        };
-        return Period.Resolve(periodType.Value, year ?? end.Year, index ?? defaultIndex, DataStart, end);
+        static PeriodResolution Ok(Period period) => new(period, null);
     }
 
     /// <summary>
@@ -86,29 +128,44 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
         var resolved = query.Period.Resolve(this);
         var period = resolved.Period ?? throw new InvalidOperationException(
             $"{query.GetType().Name} tới handler với tham số kỳ sai ({resolved.Error?.Field}): phải gửi qua ISender để PeriodValidationBehavior kiểm.");
-        return DashboardResult.Ok(await BuildAsync(query.Tab, period, query.Scope, needs, reports, ct));
+        return DashboardResult.Ok(await BuildAsync(query.Tab, period, Comparison.For(period, resolved.Compare), query.Scope, needs, reports, ct));
     }
 
-    private async Task<DashboardDto> BuildAsync(string tab, Period period, AccessScope scope,
+    private async Task<DashboardDto> BuildAsync(string tab, Period period, Comparison comparison, AccessScope scope,
         PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportDto>> reports, CancellationToken ct)
     {
-        var snapshot = await PortSnapshot.LoadAsync(facts, PortSnapshot.WindowFor(period), DataStart, ReportingEnd, needs, scope, ct);
+        var axis = ReportAxis.For(period, comparison, ReportingEnd);
+        // Nạp đúng các khoảng màn sẽ đọc: kỳ, kỳ so sánh, xu hướng 12 tháng của ô KPI, mọi ô biểu đồ và ô so sánh của chúng.
+        var window = PortSnapshot.WindowCovering(
+            new[] { period.Range, comparison.Range, new DateRange(SparklineMonths(period)[0], period.Range.End) }
+                .Concat(axis.Cells.SelectMany(c => new[] { c.Range, c.Compare })));
+        var snapshot = await PortSnapshot.LoadAsync(facts, window, DataStart, ReportingEnd, needs, scope, ct);
         var metrics = new PortMetrics(snapshot, scope);
-        var ctx = new ReportContext(metrics, period, scope);
-        var kpis = Tabs[tab].Where(c => IsKpiVisible(c, scope)).Select(c => Kpi(metrics, c, period)).ToList();
+        var ctx = new ReportContext(metrics, period, comparison, axis, scope);
+        var kpis = Tabs[tab].Where(c => IsKpiVisible(c, scope)).Select(c => Kpi(metrics, c, period, comparison)).ToList();
         var built = reports(ctx).Select(r => r with { Source = PortMetrics.SourceTos }).ToList();
         return new DashboardDto(
             tab,
             ToDto(period),
-            "yoy",
-            $"Cùng kỳ {period.Year - 1}",
+            comparison.Code,
+            comparison.Label,
             Iso(snapshot.ReportingEnd),
             Simulated: false,
             kpis,
             built,
             tab == "overview" ? Alerts(metrics, period, scope) : [],
             ScopeOf(tab, scope),
-            IsoTime.Utc(snapshot.Coverage.LastSyncAtUtc));
+            IsoTime.Utc(snapshot.Coverage.LastSyncAtUtc),
+            Iso(comparison.Range.Start),
+            Iso(comparison.Range.End),
+            axis.Granularity);
+    }
+
+    /// <summary>Xu hướng 12 tháng của ô KPI, kết thúc ở tháng của ngày cuối kỳ (mọi kiểu kỳ, theo kỳ ghi nhận).</summary>
+    private static IReadOnlyList<DateOnly> SparklineMonths(Period period)
+    {
+        var lastMonth = TosRules.MonthOf(period.Range.End);
+        return Enumerable.Range(0, 12).Select(i => lastMonth.AddMonths(i - 11)).ToList();
     }
 
     /// <summary>
@@ -126,18 +183,16 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
             ? new ScopeDto(code, departments.NameOf(code))
             : null;
 
-    private static KpiValueDto Kpi(PortMetrics metrics, string code, Period period)
+    private static KpiValueDto Kpi(PortMetrics metrics, string code, Period period, Comparison comparison)
     {
         var def = KpiRegistry.Get(code);
-        var value = metrics.Value(code, period.Range);
-        var previousRange = period.Range.ShiftYears(-1);
-        var previous = previousRange.Start >= metrics.DataStart ? metrics.Value(code, previousRange) : null;
+        var value = metrics.Value(code, period.Slice);
+        // Kỳ so sánh gom cùng cách với kỳ đang xem (contract v1.7 mục 15.3), không thì so 2 thứ khác nhau.
+        var previous = comparison.Range.Start >= metrics.DataStart ? metrics.Value(code, new Slice(comparison.Range, period.Basis)) : null;
 
-        // Xu hướng 12 tháng gần nhất, kết thúc ở tháng cuối của kỳ.
-        var lastMonth = new DateOnly(period.Range.End.Year, period.Range.End.Month, 1);
-        var months = Enumerable.Range(0, 12).Select(i => lastMonth.AddMonths(i - 11)).ToList();
+        var months = SparklineMonths(period);
         var sparkline = months
-            .Select(m => m < metrics.DataStart ? null : metrics.Value(code, DateRange.OfMonth(m.Year, m.Month)))
+            .Select(m => m < metrics.DataStart ? null : metrics.Value(code, new Slice(DateRange.OfMonth(m.Year, m.Month), Basis.Recording)))
             .ToList();
 
         return new KpiValueDto(
@@ -162,7 +217,7 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
         foreach (var def in KpiRegistry.All)
         {
             if (def.Threshold is not { } threshold || !IsKpiVisible(def.Code, scope)) continue;
-            var value = metrics.Value(def.Code, period.Range);
+            var value = metrics.Value(def.Code, period.Slice);
             var status = KpiRegistry.Status(def, value);
             if (status is not ("warning" or "critical")) continue;
 
@@ -196,7 +251,8 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
     }
 
     private static PeriodDto ToDto(Period p) =>
-        new(p.Type.ToString().ToLowerInvariant(), p.Year, p.Index, p.Label, Iso(p.Range.Start), Iso(p.Range.End), p.Partial);
+        new(p.Type.ToString().ToLowerInvariant(), p.Year, p.Index, p.Label, Iso(p.Range.Start), Iso(p.Range.End), p.Partial,
+            p.Basis == Basis.WorkDate ? "workDate" : "recording");
 
     private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd");
 
