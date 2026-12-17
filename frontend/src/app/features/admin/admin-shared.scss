@@ -17,11 +17,12 @@
   padding: 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
-  background: var(--surface);
+  background-color: var(--surface); // chỉ đặt màu: giữ mũi tên dropdown của select.input (styles.scss)
   color: var(--text-1);
   font: inherit;
+  &:is(select) { padding-right: 38px; }
   &[aria-invalid='true'] { border-color: var(--critical-text); }
-  &:disabled { background: var(--surface-2); color: var(--text-2); }
+  &:disabled { background-color: var(--surface-2); color: var(--text-2); }
 }
 
 .alert {

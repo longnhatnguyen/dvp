@@ -89,7 +89,8 @@ function addMonths(day: string, n: number): string {
   styles: `
     :host { display: block; }
     .di { position: relative; }
-    .di__field { padding-right: 46px; font-variant-numeric: tabular-nums; }
+    .di__field { min-height: 40px; padding-right: 46px; font-variant-numeric: tabular-nums; }
+    @media (pointer: coarse) { .di__field { min-height: 44px; } }
     .di__btn {
       position: absolute; top: 4px; right: 4px; bottom: 4px; width: 36px;
       display: grid; place-items: center;

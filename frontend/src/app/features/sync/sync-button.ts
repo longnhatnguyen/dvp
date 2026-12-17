@@ -101,9 +101,9 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
     .field__error { font-size: 13px; }
     .input {
       width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px;
-      background: var(--surface); color: var(--text-1); font: inherit;
+      background-color: var(--surface); color: var(--text-1); font: inherit;
       &[aria-invalid='true'] { border-color: var(--critical-text); }
-      &:disabled { background: var(--surface-2); color: var(--text-2); }
+      &:disabled { background-color: var(--surface-2); color: var(--text-2); }
     }
     .hint { margin: 0; font-size: 13px; color: var(--text-3); }
     .status:empty { display: none; }
