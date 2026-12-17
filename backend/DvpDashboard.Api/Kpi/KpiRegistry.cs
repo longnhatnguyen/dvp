@@ -40,9 +40,9 @@ public static class KpiRegistry
             "Tổng số container dỡ và xếp trong kỳ (theo kỳ ghi nhận). Nguồn TOS."),
         new("teu_per_call", "TEU bình quân/lượt tàu", "TEU/lượt", Number, 0, Direction.HigherBetter,
             "Sản lượng TEU ÷ số lượt tàu."),
-        // Ngưỡng 25%: ví dụ ngưỡng có cơ sở trong yêu cầu phase 2b; cần phòng Khai thác xác nhận con số.
+        // Contract v1.10: không có ngưỡng (25% trước đây là số tự đặt). Có ngưỡng phòng Khai thác duyệt thì thêm Threshold.
         new("empty_ratio", "Tỷ lệ container rỗng", "%", Percent, 1, Direction.LowerBetter,
-            "TEU container rỗng ÷ tổng TEU dỡ và xếp × 100. Nguồn TOS.", Threshold: 25, Tolerance: 0.08),
+            "TEU container rỗng ÷ tổng TEU dỡ và xếp × 100. Nguồn TOS."),
 
         // RoRo (contract v1.7 mục 12.2)
         new("roro_units", "Số xe RoRo", "xe", Number, 0, Direction.HigherBetter,
@@ -60,11 +60,9 @@ public static class KpiRegistry
             + "Bỏ chuyến nằm cầu quá 7 ngày (dữ liệu lỗi, sà lan gộp tháng). Nguồn TOS."),
         new("port_stay", "Thời gian tàu ở cảng", "giờ", Number, 1, Direction.LowerBetter,
             "Bình quân (ATD − ATA) mỗi lượt tàu, gồm chờ cầu và làm hàng tại cầu, theo kỳ ghi nhận. Bỏ chuyến nằm cầu quá 7 ngày. Nguồn TOS."),
-        // 70%: ngưỡng UNCTAD cho cảng nhiều cầu, quá mức này tàu bắt đầu phải chờ cầu.
+        // Contract v1.10: không có ngưỡng (70% trước đây chưa được Cảng duyệt).
         new("berth_occupancy", "Chiếm dụng cầu bến", "%", Percent, 1, Direction.LowerBetter,
-            "Tổng giờ tàu nằm cầu ở BERTH1, BERTH2 trong kỳ ÷ (2 cầu × 24 giờ × số ngày) × 100. Chỉ tính tàu có làm container hoặc RoRo. "
-            + "Trên 70% tàu bắt đầu phải chờ cầu. Nguồn TOS.",
-            Threshold: 70, WarnBound: 80),
+            "Tổng giờ tàu nằm cầu ở BERTH1, BERTH2 trong kỳ ÷ (2 cầu × 24 giờ × số ngày) × 100. Chỉ tính tàu có làm container hoặc RoRo. Nguồn TOS."),
         new("dwell_time", "Thời gian lưu bãi", "ngày", Number, 1, Direction.LowerBetter,
             "Số ngày bình quân từ lúc container vào bãi tới lúc rời cảng, các container rời cảng trong kỳ. Bỏ container lưu quá 365 ngày. Nguồn TOS."),
         new("truck_turnaround", "Thời gian xe qua cảng", "phút", Number, 0, Direction.LowerBetter,

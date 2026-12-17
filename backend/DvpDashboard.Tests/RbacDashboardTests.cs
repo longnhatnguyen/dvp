@@ -6,7 +6,7 @@ namespace DvpDashboard.Tests;
 
 /// <summary>
 /// Contract v1.9 mục 8 "Lọc theo quyền", test bắt buộc mục 16 #4 (không lộ), #5 (actions), #10 (danh mục ↔ code).
-/// Chạy trên TOS giả đã đồng bộ, tháng 11/2026 có đủ cảnh báo tỷ lệ rỗng (Sản lượng) và chiếm dụng cầu bến (Khai thác).
+/// Chạy trên TOS giả đã đồng bộ, tháng 11/2026. Từ contract v1.10 không còn cảnh báo (bỏ ngưỡng tự đặt).
 /// </summary>
 public sealed class RbacDashboardTests(SyncedPortFixture fixture) : IClassFixture<SyncedPortFixture>
 {
@@ -40,16 +40,15 @@ public sealed class RbacDashboardTests(SyncedPortFixture fixture) : IClassFixtur
     }
 
     [Fact]
-    public async Task Only_throughput_summary_shows_its_kpis_and_alerts_but_no_report()
+    public async Task Only_throughput_summary_shows_its_kpis_but_no_report()
     {
         using var user = await Rbac.UserWithAsync(fixture.Factory, "chi.tpsummary", null, "container.tp_summary.view");
 
         var (overview, overviewText) = await DashboardAsync(user, "overview");
         Assert.Equal(["teu", "vessel_calls"], Json.KpiCodes(overview));
         Assert.Empty(Json.ReportIds(overview));
-        // Tháng 11/2026 có cả cảnh báo chiếm dụng cầu bến, nhưng KPI đó thuộc nút summary của Khai thác.
-        Assert.Equal(["empty_ratio"], Json.Alerts(overview).Select(a => (string)a["kpiCode"]!));
-        AssertNoLeak(overviewText, allowed: ["teu", "vessel_calls", "empty_ratio"]);
+        Assert.Empty(Json.Alerts(overview)); // Contract v1.10: không cảnh báo.
+        AssertNoLeak(overviewText, allowed: ["teu", "vessel_calls"]);
 
         var (throughput, throughputText) = await DashboardAsync(user, "throughput");
         Assert.Equal(["teu", "vessel_calls", "boxes", "teu_per_call", "empty_ratio"], Json.KpiCodes(throughput));
@@ -58,13 +57,13 @@ public sealed class RbacDashboardTests(SyncedPortFixture fixture) : IClassFixtur
     }
 
     [Fact]
-    public async Task Operations_summary_alone_gives_its_alert_on_overview_without_throughput()
+    public async Task Operations_summary_alone_gives_its_kpis_on_overview_without_throughput()
     {
         using var user = await Rbac.UserWithAsync(fixture.Factory, "chi.opsummary", null, "container.op_summary.view");
         var (overview, text) = await DashboardAsync(user, "overview");
         Assert.Equal(["bph", "port_stay"], Json.KpiCodes(overview));
-        Assert.Equal(["berth_occupancy"], Json.Alerts(overview).Select(a => (string)a["kpiCode"]!));
-        AssertNoLeak(text, allowed: ["bph", "port_stay", "berth_occupancy"]);
+        Assert.Empty(Json.Alerts(overview)); // Contract v1.10: không cảnh báo.
+        AssertNoLeak(text, allowed: ["bph", "port_stay"]);
         using var throughput = await user.GetAsync($"/api/dashboard/throughput?{Demo.Nov2026}");
         await Expect.Problem(throughput, HttpStatusCode.Forbidden, "forbidden_tab");
     }

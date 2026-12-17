@@ -13,7 +13,7 @@
     } @else if (kpisEmpty() && !loading()) {
     <app-period-empty [periodLabel]="d.period.label" />
     } @else {
-    <!-- Thứ tự đọc: kết luận → cần chú ý → các ô → biểu đồ. Điện thoại giữ nguyên thứ tự này. -->
+    <!-- Thứ tự đọc: kết luận → các ô → biểu đồ. Không còn "Cần chú ý" (contract v1.10: không ngưỡng, không cảnh báo). -->
     <section class="card brief" aria-labelledby="brief-title">
       <div class="brief__main">
         <h2 id="brief-title" class="brief__label">Kết luận · so với {{ compareText() }}</h2>
@@ -24,44 +24,6 @@
         }
       </div>
 
-      <div class="att" role="region" aria-labelledby="att-title">
-        <div class="att__head">
-          <h2 id="att-title" class="att__title">Cần chú ý</h2>
-          @if (d.alerts.length) { <span class="att__count">{{ d.alerts.length }}</span> }
-          @if (hidden(); as h) {
-            <button type="button" class="att__more" aria-controls="att-list" [attr.aria-expanded]="showAll()" (click)="showAll.set(!showAll())">
-              {{ showAll() ? 'Thu gọn' : h.label }}
-              <app-icon name="chevron" [size]="14" class="att__more-icon" [class.att__more-icon--open]="showAll()" />
-            </button>
-          }
-        </div>
-
-        @if (loading()) {
-          <ul class="att__list" aria-hidden="true">
-            @for (i of [1, 2]; track i) { <li><span class="att__item att__item--skel"><span class="skel-line"></span><span class="skel-line skel-line--short"></span></span></li> }
-          </ul>
-        } @else if (d.alerts.length === 0) {
-          <p class="att__empty"><app-icon name="good" [size]="18" />Không có mục nào cần chú ý trong kỳ này.</p>
-        } @else {
-          <ul id="att-list" class="att__list">
-            @for (a of shownAlerts(); track $index) {
-              <li>
-                <a class="att__item" [routerLink]="tabPath(a.tab)" [state]="{ dvpFocus: { reportId: a.reportId ?? null, kpiCode: a.kpiCode ?? null } }"
-                  queryParamsHandling="preserve">
-                  <span class="att__icon" [class]="'att__icon att__icon--' + a.severity">
-                    <app-icon [name]="a.severity" [size]="16" />
-                  </span>
-                  <span class="att__text">
-                    <span class="att__name">{{ a.title }}</span>
-                    <span class="att__detail">{{ alertDetail(a) }}</span>
-                  </span>
-                  <span class="sr-only">{{ a.severity === 'critical' ? 'Mức nghiêm trọng' : 'Mức cần theo dõi' }}</span>
-                </a>
-              </li>
-            }
-          </ul>
-        }
-      </div>
     </section>
 
     <!-- Số ô đổi theo quyền (2, 3, 5 hay 8): lưới co theo, không để trống quá một cột. -->

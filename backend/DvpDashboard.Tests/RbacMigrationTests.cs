@@ -69,8 +69,8 @@ public sealed class RbacMigrationTests(SyncedPortFixture fixture) : IClassFixtur
                 }
             }
         }
-        // Đối chứng: dữ liệu mẫu có đủ KPI, báo cáo, cảnh báo để phép so có nghĩa.
-        Assert.NotEmpty(full["overview"].Alerts);
+        // Đối chứng: dữ liệu mẫu có đủ KPI, báo cáo để phép so có nghĩa. Cảnh báo luôn rỗng từ contract v1.10.
+        Assert.NotEmpty(full["overview"].Kpis);
         Assert.NotEmpty(full["workforce"].Reports);
         Assert.True(compared > 300, $"chỉ so {compared} màn");
     }

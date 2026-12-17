@@ -20,7 +20,7 @@ public sealed class OverviewFilterTests(SyncedPortFixture fixture) : IClassFixtu
 
     [Theory]
     [MemberData(nameof(ViewerAccounts))]
-    public async Task Overview_keeps_only_kpis_reports_and_alerts_the_viewer_may_see(string userName)
+    public async Task Overview_keeps_only_kpis_and_reports_the_viewer_may_see_and_no_alerts(string userName)
     {
         var account = Demo.Get(userName);
         var overview = await OverviewAsync(userName);
@@ -28,19 +28,7 @@ public sealed class OverviewFilterTests(SyncedPortFixture fixture) : IClassFixtu
         Assert.Equal(account.OverviewKpis.Order(), Json.KpiCodes(overview).Order());
         Assert.Equal(account.Tabs.Contains("throughput") ? ["ov_teu", "ov_roro_units"] : [], Json.ReportIds(overview));
 
-        var alerts = Json.Alerts(overview);
-        // Mọi cảnh báo trỏ về một màn người xem được mở; có quyền thì phải thấy, nếu không nhánh lọc chưa từng chạy.
-        Assert.All(alerts, a => Assert.Contains((string)a["tab"]!, account.Tabs));
-        Assert.Equal(account.Tabs.Contains("throughput"), alerts.Any(a => (string?)a["kpiCode"] == "empty_ratio"));
-        Assert.Equal(account.Tabs.Contains("operations"), alerts.Any(a => (string?)a["kpiCode"] == "berth_occupancy"));
-        Assert.DoesNotContain(alerts, a => (string?)a["tab"] == "workforce");
-    }
-
-    [Fact]
-    public async Task Technical_head_gets_the_operations_alert_but_not_the_throughput_alert()
-    {
-        var alerts = Json.Alerts(await OverviewAsync(Demo.KyThuat));
-
-        Assert.Equal(["berth_occupancy"], alerts.Select(a => (string?)a["kpiCode"]));
+        // Contract v1.10: không còn ngưỡng nên không có cảnh báo, với mọi vai trò.
+        Assert.Empty(Json.Alerts(overview));
     }
 }

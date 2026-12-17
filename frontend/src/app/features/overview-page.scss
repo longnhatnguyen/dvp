@@ -1,82 +1,6 @@
-.brief { margin-bottom: var(--gap); padding: 16px 16px 12px; }
+.brief { margin-bottom: var(--gap); padding: 14px 16px; }
 .brief__label { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--text-3); }
 .brief__text { margin: 0; max-width: 120ch; font-size: 16px; line-height: 1.55; color: var(--text-1); text-wrap: pretty; }
-
-// "Cần chú ý": một hàng ngay dưới câu kết luận, nghiêm trọng trước (API đã xếp).
-.att { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.att__head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-.att__title { margin: 0; font-size: 15px; font-weight: 600; }
-.att__count {
-  min-width: 22px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
-  text-align: center;
-}
-.att__more {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  margin: -6px -4px -6px auto;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--brand-accent);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  &:hover { text-decoration: underline; }
-}
-.att__more-icon { transform: rotate(90deg); transition: transform 0.15s; }
-.att__more-icon--open { transform: rotate(-90deg); }
-
-.att__list {
-  list-style: none;
-  margin: 4px -8px 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px 8px;
-  @media (max-width: 1100px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  @media (max-width: 600px) { grid-template-columns: minmax(0, 1fr); }
-}
-
-.att__item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-height: 44px;
-  height: 100%;
-  padding: 8px;
-  border-radius: 8px;
-  color: inherit;
-  text-decoration: none;
-  transition: background 0.15s;
-  &:hover { background: var(--surface-2); }
-  &:hover .att__name { text-decoration: underline; }
-}
-.att__icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; flex: none; }
-.att__icon--critical { background: var(--critical-soft); color: var(--critical-text); }
-.att__icon--warning { background: var(--warning-soft); color: var(--warning-text); }
-.att__text { display: flex; flex-direction: column; min-width: 0; }
-.att__name { font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--text-1); }
-.att__tag { margin-left: 6px; vertical-align: 1px; }
-.att__detail { font-size: 13px; line-height: 1.4; color: var(--text-2); font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) { .att__detail { font-size: 14px; } }
-
-.att__empty {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 0 4px;
-  font-size: 14px;
-  color: var(--text-2);
-  .icon { color: var(--good-text); }
-}
 
 .ov-kpis { grid-template-columns: repeat(var(--cols-sm), minmax(0, 1fr)); }
 @media (min-width: 761px) { .ov-kpis { grid-template-columns: repeat(var(--cols-md), minmax(0, 1fr)); } }
@@ -92,15 +16,6 @@
   margin-top: var(--gap);
 }
 
-// Máy tính: "Cần chú ý" sang cột phải của câu kết luận, khối thấp lại để Tổng quan vừa một màn.
-@media (min-width: 1101px) {
-  .brief { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 0 24px; padding-bottom: 14px; }
-  .att { margin-top: 0; padding: 0 0 0 24px; border-top: 0; border-left: 1px solid var(--border); }
-  .att__head { min-height: 24px; }
-  .att__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-// Khung xương khi đổi kỳ: câu kết luận và mục cần chú ý giữ chỗ.
+// Khung xương khi đổi kỳ: câu kết luận giữ chỗ.
 .brief__skel { display: grid; gap: 8px; padding: 4px 0 8px; .skel-line { width: 90%; } .skel-line--short { width: 55%; } }
-.att__item--skel { display: grid; gap: 6px; flex: 1; pointer-events: none; .skel-line { width: 60%; } .skel-line--short { width: 85%; } }
 

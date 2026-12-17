@@ -1,6 +1,11 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.9)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.10)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.10 (17/12/2026, brainstorm `plans/reports/brainstorm-261217-bo-chi-so-bld.md`: không có data thì bỏ, không tự đặt số).** Không đổi dạng dữ liệu, chỉ đổi giá trị:
+- Bỏ ngưỡng tự đặt của `empty_ratio` (25%) và `berth_occupancy` (70%): chưa ai duyệt. Mọi KPI trả `target = null`, `targetSource = null`, `targetLabel = null`, `status = "none"`.
+- `alerts` luôn `[]` ở mọi màn (cảnh báo chỉ có loại vượt ngưỡng cố định). Giữ trường để FE cũ không vỡ. FE bỏ khối "Cần chú ý" và vế "vượt ngưỡng" của câu kết luận.
+- Có ngưỡng chính thức (phòng Khai thác duyệt) thì thêm lại bằng bản contract mới.
 
 **v1.9 (17/12/2026, phase 3 plan 261217-1500: phân quyền 3 cấp module → báo cáo → thao tác, bám Function List mục 3).** Có thay đổi phá vỡ (⚠):
 - ⚠ Danh mục quyền mới dạng cây cố định (mục 4). Mã `<module>.<báo cáo>.<thao tác>`; module `container`, `roro`, `finance`, `hr`. Thao tác `view`, `export`. Mỗi màn có thêm 1 nút "Chỉ tiêu và cảnh báo" (`*_summary`) cho ô KPI và cảnh báo. Phạm vi Nhân sự `hr.scope.all` / `hr.scope.own`. Đồng bộ là **một** quyền `data.sync`. `admin:*` giữ nguyên.
@@ -509,11 +514,11 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 
 **`DashboardDto`**
 
-- `alerts` là toàn bộ cảnh báo, nghiêm trọng trước, rồi tới mục lệch nhiều theo % so với ngưỡng. Hàng "Cần chú ý" hiện 4 mục, kèm "+N mục".
+- `alerts` là toàn bộ cảnh báo, nghiêm trọng trước, rồi tới mục lệch nhiều theo % so với ngưỡng. Hàng "Cần chú ý" hiện 4 mục, kèm "+N mục". (v1.10) Luôn `[]`: không còn ngưỡng.
 - `scope: { departmentCode, departmentName } | null`: khác null khi `workforceScope = "own"` và tab là workforce (v1.6: kể cả khi màn trống, để FE giải thích lý do).
 - `simulated`: luôn `false` (v1.6). `lastSyncAt`: giờ (UTC) lần đồng bộ thành công gần nhất, có ở mọi màn; null nếu chưa đồng bộ.
 - `KpiValueDto.source`, `ReportDto.source`, `AlertDto.source`: luôn `"tos"` (v1.6).
-- `KpiValueDto.target`: chỉ có ở KPI có ngưỡng cố định (`empty_ratio`, `berth_occupancy`), `targetSource = "fixed"`, `targetLabel = "Ngưỡng"`. KPI khác: `target = null`, `targetSource = null`, `status = "none"`.
+- `KpiValueDto.target`: chỉ có ở KPI có ngưỡng cố định (`empty_ratio`, `berth_occupancy`), `targetSource = "fixed"`, `targetLabel = "Ngưỡng"`. KPI khác: `target = null`, `targetSource = null`, `status = "none"`. (v1.10) Không KPI nào có ngưỡng: mọi KPI như dòng "KPI khác".
 - `KpiValueDto.previous`: số của kỳ so sánh (v1.7: `compareStart`–`compareEnd`, theo `compare`); null khi kỳ so sánh bắt đầu trước `dataStart` hoặc chưa phủ.
 
 **KPI theo màn (v1.6, đổi ở v1.7).** Định nghĩa đầy đủ ở mục 12.2. Module Container = Sản lượng + Khai thác; module RoRo = màn `roro`.
@@ -540,7 +545,7 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 
 Chưa gán `kpiCode`: `tp_mix`, `tp_lines`, `tp_calendar`, `rr_mix`, `rr_operators`.
 
-**`AlertDto`** (v1.1). Giữ nguyên các trường. (v1.6) Chỉ còn cảnh báo KPI vượt ngưỡng cố định: `empty_ratio` (ngưỡng 25%, cảnh báo tới 27%, quá nữa là nghiêm trọng) và `berth_occupancy` (ngưỡng 70%, cảnh báo tới 80%). `referenceKind = "threshold"`, `reportId = null`. Bỏ cảnh báo so kế hoạch, cảnh báo khu bãi, cảnh báo cẩu. Không có cảnh báo so cùng kỳ (chưa có ngưỡng được duyệt, xem câu hỏi mở).
+**`AlertDto`** (v1.1). Giữ nguyên các trường. (v1.10) Không sinh cảnh báo nào; đoạn dưới là luật cũ, dùng lại khi có ngưỡng được duyệt. (v1.6) Chỉ còn cảnh báo KPI vượt ngưỡng cố định: `empty_ratio` (ngưỡng 25%, cảnh báo tới 27%, quá nữa là nghiêm trọng) và `berth_occupancy` (ngưỡng 70%, cảnh báo tới 80%). `referenceKind = "threshold"`, `reportId = null`. Bỏ cảnh báo so kế hoạch, cảnh báo khu bãi, cảnh báo cẩu. Không có cảnh báo so cùng kỳ (chưa có ngưỡng được duyệt, xem câu hỏi mở).
 - `detail`: KPI dạng % ghi chênh lệch bằng điểm %, ví dụ `"31,2% · ngưỡng 25,0% (+6,2 điểm %)"`.
 - **FE:** có `value` và `reference` thì tự định dạng theo mục 11. Liên kết sâu theo `kpiCode` (khớp `report.kpiCode`).
 
@@ -705,7 +710,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 | (v1.6) Chuyến hợp lệ cho số thời gian | Có `BerthDate` và `ATD`, `0 < ATD − BerthDate ≤ 168 giờ` (7 ngày). Ngoài khoảng là dữ liệu lỗi hoặc chuyến giả (ví dụ `SLAN…` sà lan gộp cả tháng, nằm cầu 700 giờ): bỏ khỏi `bph`, `port_stay`, `berth_occupancy`, `op_vessel_time` |
 | `bph` Năng suất giải phóng tàu | Σ số lần nâng hạ ở cầu (`QUAYJOB` xong, **mọi** tác nghiệp kể cả đảo chuyển) của các chuyến hợp lệ có container ÷ Σ (`ATD − BerthDate`) của chính các chuyến đó. Chuyến theo kỳ ghi nhận. moves/giờ |
 | `port_stay` Thời gian tàu ở cảng | Bình quân `ATD − ATA` (giờ) của các chuyến hợp lệ có `ATA ≤ BerthDate`, theo kỳ ghi nhận. `op_vessel_time` tách thành "Chờ cầu" (`BerthDate − ATA`) và "Làm hàng tại cầu" (`ATD − BerthDate`) |
-| `berth_occupancy` Chiếm dụng cầu bến | Σ giờ nằm cầu của chuyến hợp lệ ở `BERTH1`, `BERTH2`, cắt theo khoảng ngày của kỳ ÷ (2 cầu × 24 × số ngày của kỳ tới ngày cuối có dữ liệu) × 100. Chỉ gồm chuyến có tác nghiệp container hoặc RoRo (tàu hàng rời chưa có, mục 13). Ngưỡng 70%, cảnh báo tới 80% |
+| `berth_occupancy` Chiếm dụng cầu bến | Σ giờ nằm cầu của chuyến hợp lệ ở `BERTH1`, `BERTH2`, cắt theo khoảng ngày của kỳ ÷ (2 cầu × 24 × số ngày của kỳ tới ngày cuối có dữ liệu) × 100. Chỉ gồm chuyến có tác nghiệp container hoặc RoRo (tàu hàng rời chưa có, mục 13). (v1.10) Không ngưỡng |
 | `truck_turnaround` Thời gian xe qua cảng | `GATE_MONITOR`, theo ngày của `TimeIn`: bình quân `TimeOut − TimeIn` (phút) của các lượt có `0 < TimeOut − TimeIn ≤ 24 giờ`. Mỗi dòng là một lượt xe với một cont |
 | `dwell_time` Thời gian lưu bãi | `CNTR_DETAILS`, theo ngày của `DateOut`: bình quân `DateOut − DateIn` (ngày) của các cont có `0 < DateOut − DateIn ≤ 365 ngày` |
 | `revenue` Doanh thu | `INV_VAT` theo ngày của `INV_DATE`: bỏ hoá đơn có `CancelDate` hoặc `PAYMENT_STATUS = 'C'`; `CURRENCYID = 'VND'` lấy `AMOUNT`, tiền khác lấy `AMOUNT × RATE`. Chưa VAT. Hoá đơn điều chỉnh (`AdjustmentType`) cộng theo dấu của `AMOUNT`. Hoá đơn VND trong TOS vẫn ghi `RATE` là tỷ giá USD, nên **không** nhân `RATE` với hoá đơn VND (công thức `AMOUNT × RATE` cho mọi dòng ở tài liệu DB làm ra 294 và 257 tỷ ở tháng 3, 6/2026) |

@@ -1,25 +1,20 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
 import { exportSourceText, lastSyncText, periodIsEmpty } from '../core/data-source';
 import { Report } from '../core/models';
-import { alertDetail, periodSummary } from '../core/period-summary';
+import { periodSummary } from '../core/period-summary';
 import { rangeLabel } from '../core/period-rules';
 import { tabPath } from '../core/tabs';
-import { Icon } from '../shared/icon';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
 import { AccessEmpty } from '../shared/access-empty';
 import { PeriodEmpty } from '../shared/period-empty';
 import { ReportCard } from '../shared/report-card';
 
-/** Số mục "Cần chú ý" hiện sẵn: vừa một hàng ở máy tính. Phần còn lại mở bằng nút "+N mục". */
-const ALERTS_SHOWN = 4;
-
-/** Tổng quan cho Ban giám đốc: kết luận kỳ, việc cần chú ý, các chỉ số chính, rồi xu hướng sản lượng. */
+/** Tổng quan cho Ban giám đốc: kết luận kỳ, các chỉ số chính, rồi xu hướng sản lượng. */
 @Component({
   selector: 'app-overview-page',
-  imports: [AccessEmpty, KpiTile, ReportCard, PageState, Icon, RouterLink, PeriodEmpty],
+  imports: [AccessEmpty, KpiTile, ReportCard, PageState, PeriodEmpty],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './overview-page.html',
   styleUrl: './overview-page.scss',
@@ -31,29 +26,12 @@ export class OverviewPage {
   /** Đang tải số của kỳ mới: từng khối hiện khung xương. */
   protected readonly loading = computed(() => this.dash.resource.isLoading() && !this.dash.resource.error());
   protected readonly tabPath = tabPath;
-  protected readonly alertDetail = alertDetail;
 
   /** Câu kết luận kỳ, đi theo số liệu đang hiện (kể cả kịch bản "So với" của response). */
   protected readonly summary = computed(() => {
     const d = this.dash.data();
     // Không để số và đơn vị ("1,02 tỷ", "2,3 điểm %") rơi sang hai dòng.
     return d ? periodSummary(d).replace(/(\d) (tỷ|triệu|đ|điểm)/g, '$1\u00a0$2') : '';
-  });
-
-  /** API trả đủ mọi cảnh báo, nghiêm trọng trước; giao diện thu gọn nhưng mở lại được toàn bộ. */
-  protected readonly showAll = signal(false);
-
-  protected readonly shownAlerts = computed(() => {
-    const alerts = this.dash.data()?.alerts ?? [];
-    return this.showAll() ? alerts : alerts.slice(0, ALERTS_SHOWN);
-  });
-
-  /** Nhãn nút mở thêm. Phần bị ẩn có mục nghiêm trọng thì nói rõ, để không mục nghiêm trọng nào bị giấu. */
-  protected readonly hidden = computed(() => {
-    const rest = (this.dash.data()?.alerts ?? []).slice(ALERTS_SHOWN);
-    if (rest.length === 0) return null;
-    const critical = rest.filter(a => a.severity === 'critical').length;
-    return { label: `+${rest.length} mục${critical ? ` (${critical} nghiêm trọng)` : ''}` };
   });
 
   /** Số cột theo số ô: 8 → 4×2, 6 → 3×2 (màn rộng ≥1500px: 6 một hàng), 5 → 5 (máy tính) hoặc 3+2, 3 → 3, 2 → 2. */
