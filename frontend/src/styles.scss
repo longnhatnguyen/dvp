@@ -527,12 +527,15 @@ select.input {
   .input { padding-right: 48px; }
 }
 .input-wrap__toggle {
+  // Nằm trong viền 1px của ô nhập: nền khi rê chuột không đè lên viền.
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 44px;
-  height: 44px;
-  border-radius: 0 8px 8px 0;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 43px;
+  height: auto;
+  min-height: 0;
+  border-radius: 0 7px 7px 0;
 }
 
 // Thông báo trong form và trên trang (không dùng toast làm phản hồi lỗi duy nhất)
