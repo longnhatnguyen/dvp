@@ -1,6 +1,10 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.7)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.8)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.8 (17/12/2026, bám Function List "Lũy kế từ đầu tháng, đầu quý, đầu năm").** Chỉ thêm:
+- Kiểu kỳ `mtd` (lũy kế từ đầu tháng) và `qtd` (lũy kế từ đầu quý), tham số `date`, cách làm như `ytd` (mục 15.1–15.5). Khác `ytd`: có `compare=prev`.
+- `MetaDto.periodTypes` thêm `"mtd"`, `"qtd"` (giữa `"year"` và `"ytd"`). FE đổi chữ "Lũy kế" của `ytd` thành "Lũy kế năm".
 
 **v1.7 (17/12/2026, bám Function List: module Container, RoRo; kỳ ngày/tuần/tuỳ chọn/lũy kế; so kỳ trước).** Chỉ thêm, trừ 3 điểm FE phải sửa (đánh dấu ⚠):
 - Màn mới `roro` (module RoRo): `GET /api/dashboard/roro`, cùng dạng `DashboardDto`. KPI `roro_units`, `roro_tonnes`, `roro_calls`, `roro_units_per_call`; báo cáo `rr_units`, `rr_tonnes`, `rr_calls`, `rr_mix`, `rr_operators` (mục 8, 12.2). Quyền: tạm dùng `tab:throughput`; phân quyền 3 cấp module → báo cáo → thao tác làm ở phase 3. `me.tabs` thêm `"roro"` ngay sau `"throughput"` (mục 4).
@@ -609,15 +613,17 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 | `year` | `year` | năm của `dataEnd` | cả năm | năm / 1 |
 | `week` | `year` = **năm ISO**, `index` = tuần ISO 1–52 (53 nếu năm đó có) | tuần chứa `dataEnd` | thứ 2 – chủ nhật | năm ISO / tuần |
 | `day` | `date` | `dataEnd` | 1 ngày | năm / số thứ tự ngày trong năm |
+| `mtd` (lũy kế tháng, v1.8) | `date` | `dataEnd` | ngày 01 tháng của `date` → `date` | năm / tháng của `date` |
+| `qtd` (lũy kế quý, v1.8) | `date` | `dataEnd` | ngày đầu quý của `date` → `date` | năm / quý của `date` |
 | `ytd` (lũy kế) | `date` | `dataEnd` | 01/01 năm của `date` → `date` | năm / số thứ tự ngày của `date` |
 | `custom` (tuỳ chọn) | `from`, `to` bắt buộc | | `from` → `to`, cả hai đầu, tối đa **366 ngày** | năm của `to` / 0 |
 | `realtime`, `shift` | | | **Đang phát triển**: 400 `errors.periodType` "… đang phát triển". TOS đồng bộ tay, số theo ngày, không có ca | |
 
 - `month`, `quarter`, `year`, `week`: kỳ phải chạm `[dataStart, dataEnd]`, rồi bị cắt vào khoảng đó; cắt ở `dataEnd` thì `partial = true` và nhãn "(lũy kế đến dd/MM)". Sai thì 400 như v1.6: `errors.year` (năm ngoài dữ liệu; tuần: năm ISO), `errors.index`.
-- `day`, `ytd`: `date` phải nằm trong `[dataStart, dataEnd]`, không thì 400 `errors.date`. `ytd` cắt đầu ở `dataStart`. `partial = false`.
+- `day`, `mtd`, `qtd`, `ytd`: `date` phải nằm trong `[dataStart, dataEnd]`, không thì 400 `errors.date`. `mtd`, `qtd`, `ytd` cắt đầu ở `dataStart`. `partial = false`.
 - `custom`: thiếu `from` → `errors.from`; thiếu `to`, `from > to` hoặc dài hơn 366 ngày → `errors.to`; `from < dataStart` → `errors.from`; `to > dataEnd` → `errors.to`. `partial = false`.
 - Sai định dạng `date`/`from`/`to` → 400 trường đó. Thứ tự kiểm (chỉ báo 1 trường): `compare` → `periodType` realtime/shift → kiểu `year`, `index`, `date`, `from`, `to` → kỳ → `compare=prev` với `ytd`.
-- Nhãn (`period.label`): "Ngày 16/12/2026"; "Tuần 51/2026 (14–20/12/2026)"; "Tuần 51/2026 (lũy kế đến 17/12)"; "Lũy kế 01/01–15/12/2026"; tuỳ chọn "01–07/12/2026". Tháng, quý, năm như v1.6.
+- Nhãn (`period.label`): "Ngày 16/12/2026"; "Tuần 51/2026 (14–20/12/2026)"; "Tuần 51/2026 (lũy kế đến 17/12)"; "Lũy kế 01/01–15/12/2026"; `mtd` "Lũy kế tháng 12/2026 (01–17/12)"; `qtd` "Lũy kế quý 4/2026 (01/10–17/12)"; tuỳ chọn "01–07/12/2026". Tháng, quý, năm như v1.6.
 - `period.basis` (mới): `"recording"` hoặc `"workDate"`, xem 15.3.
 
 ### 15.2 So sánh
@@ -628,12 +634,14 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 | `week` | 7 ngày liền trước (cùng thứ) | tuần cùng số của năm ISO trước, cùng các thứ; năm trước không có tuần 53 thì lấy tuần 52 |
 | `day` | ngày liền trước | cùng ngày năm trước (29/02 → 28/02) |
 | `custom` | khoảng cùng số ngày ngay trước `from` | lùi 1 năm theo lịch |
+| `mtd` | tháng liền trước, từ ngày 01 tới cùng ngày (01–17/12 → 01–17/11); tháng trước ngắn hơn thì cắt ở cuối tháng đó (01–31/03 → 01–28/02) | lùi 1 năm theo lịch (29/02 → 28/02) |
+| `qtd` | quý liền trước, từ ngày đầu quý tới cùng ngày trong quý (01/10–17/12 → 01/07–17/09); tháng đó ngắn hơn thì cắt ở cuối tháng | lùi 1 năm theo lịch |
 | `ytd` | không có: 400 `errors.compare` | 01/01 → cùng ngày năm trước |
 | `plan` | | Chưa có kế hoạch: xử lý như `yoy`, response `compare = "yoy"`. FE hiện lựa chọn "So kế hoạch" ở trạng thái "Đang phát triển", không gửi `plan` |
 
 - Response: `compare` (`"prev"` \| `"yoy"`), `compareStart`, `compareEnd` (khoảng so sánh, luôn có), `compareLabel`:
   - `prev`: "Kỳ trước " + khoảng, ví dụ "Kỳ trước 01–17/11/2026", "Kỳ trước 15/12/2026".
-  - `yoy` của tháng, quý, năm, lũy kế: "Cùng kỳ 2025" (như v1.6). Của tuần: "Cùng kỳ tuần 51/2025". Của ngày, tuỳ chọn: "Cùng kỳ " + khoảng, ví dụ "Cùng kỳ 01–07/12/2025".
+  - `yoy` của tháng, quý, năm, lũy kế (`mtd`, `qtd`, `ytd`): "Cùng kỳ 2025" (như v1.6). Của tuần: "Cùng kỳ tuần 51/2025". Của ngày, tuỳ chọn: "Cùng kỳ " + khoảng, ví dụ "Cùng kỳ 01–07/12/2025".
   - Khoảng viết gọn: cùng tháng "01–07/12/2026", cùng năm "15/11–14/12/2026", khác năm "15/12/2025–14/01/2026", 1 ngày "16/12/2026".
 - `KpiValueDto.previous` là số của khoảng so sánh, cùng cách gom với kỳ (15.3); null khi khoảng so sánh bắt đầu trước `dataStart` hoặc chưa phủ.
 - Nhật ký `view.workforce`/`view.finance` ghi `compareLabel` thay cho "so cùng kỳ".
@@ -641,7 +649,7 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 ### 15.3 Cách gom số (`period.basis`)
 | `basis` | Kiểu kỳ | Container, RoRo (`teu`, `boxes`, `vessel_calls`, `roro_*`, `tp_mix`, `tp_lines`, `rr_*`) | Số theo chuyến (`bph`, `port_stay`, `op_vessel_time`) |
 |---|---|---|---|
-| `recording` | `month`, `quarter`, `year`, `ytd` (và kỳ so sánh, ô tháng của biểu đồ) | Dòng có kỳ ghi nhận (12.3) thuộc các tháng của khoảng. Khoảng dừng giữa tháng (kỳ đang lũy kế, kỳ so sánh của nó, `ytd` tới một ngày giữa tháng): chỉ dòng có ngày tác nghiệp ≤ ngày cuối khoảng | Chuyến có kỳ ghi nhận thuộc khoảng; khoảng dừng giữa tháng thì chỉ chuyến có ATD ≤ ngày cuối |
+| `recording` | `month`, `quarter`, `year`, `mtd`, `qtd`, `ytd` (và kỳ so sánh, ô tháng của biểu đồ) | Dòng có kỳ ghi nhận (12.3) thuộc các tháng của khoảng. Khoảng dừng giữa tháng (kỳ đang lũy kế, kỳ so sánh của nó, `ytd` tới một ngày giữa tháng): chỉ dòng có ngày tác nghiệp ≤ ngày cuối khoảng | Chuyến có kỳ ghi nhận thuộc khoảng; khoảng dừng giữa tháng thì chỉ chuyến có ATD ≤ ngày cuối |
 | `workDate` | `day`, `week`, `custom` (và kỳ so sánh, ô của biểu đồ) | Dòng có ngày tác nghiệp trong khoảng. Lượt tàu = `ShipKey` có tác nghiệp trong khoảng. Kỳ sửa tay không áp dụng | Chuyến có ngày ATD (giờ TOS) trong khoảng |
 
 - Số theo ngày (`berth_occupancy`, `dwell_time`, `truck_turnaround`, `revenue`) không đổi theo `basis`. `headcount`: bình quân các tháng chạm khoảng.
@@ -651,7 +659,7 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 ### 15.4 Trục biểu đồ (`bar-vs-line`, `stacked-bar`) và `DashboardDto.axis`
 | Kiểu kỳ | Ô (`categories`) | `highlight` | Đường so sánh (`role = "compare"`) |
 |---|---|---|---|
-| `month`, `quarter`, `year`, `ytd` | 12 tháng của năm (`ytd`: năm của `date`), "T1"…"T12"; `axis = "month"` | các tháng thuộc kỳ | luôn năm trước, tên "Năm 2025" (như v1.6), bất kể `compare` |
+| `month`, `quarter`, `year`, `mtd`, `qtd`, `ytd` | 12 tháng của năm (`mtd`, `qtd`, `ytd`: năm của `date`), "T1"…"T12"; `axis = "month"` | các tháng thuộc kỳ | luôn năm trước, tên "Năm 2025" (như v1.6), bất kể `compare` |
 | `day` | các ngày của tháng chứa `date`, "dd/MM"; `axis = "day"` | ngày đang chọn | cùng ngày năm trước, tên "Năm 2025" |
 | `week`, `custom` ≤ 62 ngày | từng ngày của kỳ, "dd/MM"; `axis = "day"` | mọi ô | ngày tương ứng của khoảng so sánh, tên = `compareLabel` |
 | `custom` > 62 ngày | từng tháng chạm kỳ, cắt theo kỳ (tháng đầu, cuối có thể thiếu ngày), "T1/26"; `axis = "month"` | mọi ô | ô tương ứng của khoảng so sánh, tên = `compareLabel` |
@@ -661,4 +669,4 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 - `tp_calendar`: ngày tác nghiệp trong kỳ, mọi kiểu kỳ. Sparkline của ô KPI giữ như v1.6 (12 tháng kết thúc ở tháng của ngày cuối kỳ, theo kỳ ghi nhận).
 
 ### 15.5 `MetaDto` (thêm)
-`periodTypes: ["day","week","month","quarter","year","ytd","custom"]`, `compareModes: ["prev","yoy"]`, `maxCustomDays: 366`. Bộ chọn ngày/tuần dùng `dataStart`, `dataEnd`: ngày chọn được trong `[dataStart, dataEnd]`; tuần chọn được khi chạm khoảng đó. `defaultPeriod` vẫn là tháng chứa `dataEnd`.
+`periodTypes: ["day","week","month","quarter","year","mtd","qtd","ytd","custom"]` (v1.8 thêm `mtd`, `qtd`), `compareModes: ["prev","yoy"]`, `maxCustomDays: 366`. Bộ chọn ngày/tuần dùng `dataStart`, `dataEnd`: ngày chọn được trong `[dataStart, dataEnd]`; tuần chọn được khi chạm khoảng đó. `defaultPeriod` vẫn là tháng chứa `dataEnd`.
