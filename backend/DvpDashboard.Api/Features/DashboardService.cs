@@ -14,21 +14,16 @@ public sealed class DashboardService(IPortDataSource data)
     private static readonly HashSet<string> HiddenForOwnScope = ["payroll_per_teu", "teu_per_worker"];
 
     /// <summary>
-    /// KPI, báo cáo và nhóm số liệu cần nạp của từng màn. Thêm KPI/báo cáo dùng nhóm số liệu mới thì thêm nhóm đó vào đây,
-    /// thiếu thì <see cref="PortSnapshot"/> ném lỗi ngay ở test. Tổng quan nạp tất cả vì cảnh báo xét mọi KPI người xem thấy.
+    /// KPI của từng màn. Báo cáo và nhóm số liệu cần nạp khai ở handler của màn (Features/&lt;Màn&gt;/Get&lt;Màn&gt;Query.cs).
+    /// Thêm màn thì thêm cả ở đây lẫn <see cref="DashboardQuery.For"/>.
     /// </summary>
-    private static readonly Dictionary<string, (string[] Kpis, PortFactKinds Needs, Func<ReportContext, IReadOnlyList<ReportDto>> Reports)> Tabs = new()
+    private static readonly Dictionary<string, string[]> Tabs = new()
     {
-        ["overview"] = (["teu", "vessel_calls", "gcr", "port_stay", "revenue", "profit", "payroll", "teu_per_worker"],
-            PortFactKinds.All, TabReports.Overview),
-        ["throughput"] = (["teu", "vessel_calls", "boxes", "teu_per_call", "empty_ratio"],
-            PortFactKinds.Calls | PortFactKinds.Plans, TabReports.Throughput),
-        ["operations"] = (["gcr", "bph", "port_stay", "berth_occupancy", "yard_occupancy", "dwell_time", "truck_turnaround", "equipment_availability"],
-            PortFactKinds.Calls | PortFactKinds.Shifts | PortFactKinds.Yard | PortFactKinds.Gates | PortFactKinds.Equipment, TabReports.Operations),
-        ["workforce"] = (["headcount", "payroll", "avg_income", "payroll_per_teu", "teu_per_worker", "overtime_hours"],
-            PortFactKinds.Workforce | PortFactKinds.Calls | PortFactKinds.Plans, TabReports.Workforce),
-        ["finance"] = (["revenue", "cost", "profit", "margin", "revenue_per_teu", "cost_per_teu"],
-            PortFactKinds.Finance | PortFactKinds.Calls | PortFactKinds.Plans, TabReports.Finance),
+        ["overview"] = ["teu", "vessel_calls", "gcr", "port_stay", "revenue", "profit", "payroll", "teu_per_worker"],
+        ["throughput"] = ["teu", "vessel_calls", "boxes", "teu_per_call", "empty_ratio"],
+        ["operations"] = ["gcr", "bph", "port_stay", "berth_occupancy", "yard_occupancy", "dwell_time", "truck_turnaround", "equipment_availability"],
+        ["workforce"] = ["headcount", "payroll", "avg_income", "payroll_per_teu", "teu_per_worker", "overtime_hours"],
+        ["finance"] = ["revenue", "cost", "profit", "margin", "revenue_per_teu", "cost_per_teu"],
     };
 
     /// <summary>
@@ -37,11 +32,9 @@ public sealed class DashboardService(IPortDataSource data)
     /// </summary>
     private static readonly Dictionary<string, string> HomeTab = Tabs
         .Where(t => t.Key != "overview")
-        .SelectMany(t => t.Value.Kpis.Select(k => (k, t.Key)))
+        .SelectMany(t => t.Value.Select(k => (k, t.Key)))
         .GroupBy(x => x.k)
         .ToDictionary(g => g.Key, g => g.First().Key);
-
-    public static bool IsTab(string tab) => Tabs.ContainsKey(tab);
 
     public bool HasYear(int year) => year >= data.DataStart.Year && year <= data.DataEnd.Year;
 
@@ -78,9 +71,23 @@ public sealed class DashboardService(IPortDataSource data)
     /// trước khi tính: KPI, báo cáo, cảnh báo người xem không được thấy thì không tính.
     /// Số lương đọc từ nguồn đã lọc theo phòng trong truy vấn, rồi đi qua <see cref="PortMetrics.Workforce"/>.
     /// </summary>
-    public async Task<DashboardDto> BuildAsync(string tab, Period period, bool yoy, AccessScope scope, CancellationToken ct)
+    /// <remarks>
+    /// <paramref name="needs"/>: nhóm số liệu màn cần; thiếu nhóm nào mà KPI/báo cáo lại đọc thì <see cref="PortSnapshot"/> ném lỗi.
+    /// </remarks>
+    public async ValueTask<DashboardResult> HandleAsync(
+        DashboardQuery query, PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportDto>> reports, CancellationToken ct)
     {
-        var (kpiCodes, needs, reports) = Tabs[tab];
+        // PeriodValidationBehavior đã chặn tham số sai. Dựng lại kỳ ở đây (thuần, rẻ) và vẫn trả lỗi thay vì ném
+        // nếu handler bị gọi không qua pipeline.
+        var resolved = query.Period.Resolve(this);
+        if (resolved.Error is { } error) return DashboardResult.Invalid(error);
+        return DashboardResult.Ok(await BuildAsync(query.Tab, resolved.Period!, resolved.Yoy, query.Scope, needs, reports, ct));
+    }
+
+    private async Task<DashboardDto> BuildAsync(string tab, Period period, bool yoy, AccessScope scope,
+        PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportDto>> reports, CancellationToken ct)
+    {
+        var kpiCodes = Tabs[tab];
         var snapshot = await PortSnapshot.LoadAsync(data, PortSnapshot.WindowFor(period), needs, scope, ct);
         var metrics = new PortMetrics(snapshot, scope);
         var ctx = new ReportContext(metrics, period, yoy, scope);

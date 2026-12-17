@@ -1,17 +1,24 @@
-using System.Globalization;
 using DvpDashboard.Api.Admin;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
 using DvpDashboard.Api.Features;
+using Mediator;
 using Microsoft.AspNetCore.HttpLogging;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Số liệu cảng đọc từ SQLite (tách khỏi DB tài khoản).
 builder.Services.AddPortDatabase();
-// PortMetrics không còn là singleton: mỗi request tạo 1 bản theo phạm vi quyền của người xem (DashboardService.Build).
+// PortMetrics không là singleton: mỗi request tạo 1 bản trên số liệu đã nạp theo kỳ và quyền của người xem (DashboardService).
 builder.Services.AddSingleton<DashboardService>();
+// Mediator (source generator): mỗi màn số liệu 1 query + handler. Log ngoài cùng, rồi kiểm tham số kỳ.
+// Không thêm behavior cache: cache theo URL từng làm lộ số liệu giữa người dùng (xem ghi chú no-store bên dưới).
+builder.Services.AddMediator(options =>
+{
+    options.ServiceLifetime = ServiceLifetime.Singleton;
+    options.PipelineBehaviors = [typeof(QueryLoggingBehavior<,>), typeof(PeriodValidationBehavior<,>)];
+});
 // Mọi lỗi có "code" và "title" tiếng Việt, kể cả lỗi do framework sinh (contract mục 1).
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiProblem.Customize);
 // Tham số sai kiểu (year=abc, year=1&year=2) → 400 ở mọi môi trường. Mặc định Development ném exception → 500.
@@ -57,41 +64,31 @@ api.MapAdminEndpoints();
 api.MapGet("/meta", (DashboardService service) => service.GetMeta()).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
 
 // Thứ tự kiểm tra theo contract mục 8: 401 → 403 must_change_password → 404 → 403 forbidden_tab → 400.
-// year/index nhận dạng chuỗi rồi tự parse, để "year=abc" trả 400 sau bước kiểm quyền chứ không chặn trước nó.
+// Endpoint chỉ kiểm màn và quyền xem màn, rồi gửi query; tham số kỳ (400) kiểm ở PeriodValidationBehavior.
+// year/index nhận dạng chuỗi để "year=abc" trả 400 sau bước kiểm quyền chứ không chặn trước nó.
 api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? year, string? index, string? compare,
-    HttpContext http, DashboardService service, AuditLog audit) =>
+    HttpContext http, ISender sender, AuditLog audit) =>
 {
-    if (!DashboardService.IsTab(tab))
-        return ApiProblem.NotFound($"Không có màn '{tab}'.");
     var scope = AccessScope.From(http.User);
+    if (DashboardQuery.For(tab, new PeriodRequest(periodType, year, index, compare), scope) is not { } query)
+        return ApiProblem.NotFound($"Không có màn '{tab}'.");
     if (!scope.CanView(tab))
         return ApiProblem.Of(StatusCodes.Status403Forbidden, "forbidden_tab", "Bạn không có quyền xem màn này.");
 
-    if (compare is not (null or "plan" or "yoy"))
-        return ApiProblem.Validation("compare", "Chế độ so sánh phải là 'plan' hoặc 'yoy'.");
-    if (!TryParseOptionalInt(year, out var yearValue))
-        return ApiProblem.Validation("year", "Năm không hợp lệ.");
-    if (!TryParseOptionalInt(index, out var indexValue))
-        return ApiProblem.Validation("index", "Kỳ không hợp lệ.");
+    var result = await sender.Send(query, http.RequestAborted);
+    if (result.Error is { } error)
+        return ApiProblem.Validation(error.Field, error.Message);
+    var dashboard = result.Dashboard!;
 
-    var period = service.ResolvePeriod(periodType, yearValue, indexValue);
-    if (period is null)
-    {
-        var field = periodType is not (null or "month" or "quarter" or "year") ? "periodType"
-            : yearValue is { } y && !service.HasYear(y) ? "year"
-            : "index";
-        return ApiProblem.Validation(field, "Kỳ báo cáo không hợp lệ hoặc nằm ngoài phạm vi dữ liệu.");
-    }
-
-    var dashboard = await service.BuildAsync(tab, period, compare == "yoy", scope, http.RequestAborted);
-    // Xem số liệu lương hoặc tài chính đều để lại dấu vết (contract mục 8).
+    // Xem số liệu lương hoặc tài chính đều để lại dấu vết (contract mục 8). Ghi ở endpoint, không trong handler:
+    // query không có tác dụng phụ, còn nhật ký cần HttpContext (IP, người dùng).
     if (tab is "workforce" or "finance")
     {
         var range = tab == "finance" ? "toàn cảng"
             : scope.Workforce == WorkforceScope.Own ? $"phòng {scope.DepartmentCode}" : "tất cả phòng ban";
         // Cùng người, cùng kỳ, cùng phạm vi chỉ ghi 1 dòng mỗi 10 phút: tải lại trang không làm ngập nhật ký.
         await audit.WriteViewAsync(http, $"view.{tab}", AuditLog.Actor(http),
-            $"{period.Label}, {(compare == "yoy" ? "so cùng kỳ" : "so kế hoạch")}, phạm vi {range}.");
+            $"{dashboard.Period.Label}, {(dashboard.Compare == "yoy" ? "so cùng kỳ" : "so kế hoạch")}, phạm vi {range}.");
     }
     return Results.Ok(dashboard);
 }).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
@@ -102,16 +99,6 @@ await PortDatabase.InitializeAsync(app.Services);
 await AuthSeeder.InitializeAsync(app);
 
 app.Run();
-
-// Tham số số nguyên tuỳ chọn: thiếu hoặc rỗng là null; sai kiểu hoặc lặp (year=1&year=2 → "1,2") là lỗi.
-static bool TryParseOptionalInt(string? raw, out int? value)
-{
-    value = null;
-    if (string.IsNullOrWhiteSpace(raw)) return true;
-    if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)) return false;
-    value = parsed;
-    return true;
-}
 
 /// <summary>Mở cho WebApplicationFactory trong project test.</summary>
 public partial class Program { }
