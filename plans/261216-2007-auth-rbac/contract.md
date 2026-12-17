@@ -236,7 +236,7 @@ Chạy trong 1 transaction. Với mỗi vai trò có mã cũ: thêm các mã m�
 | `tab:workforce:own` | Như dòng trên, thay `hr.scope.all` bằng `hr.scope.own`. Vai trò có cả hai (không tạo được qua API, chỉ khi sửa tay DB) thì chỉ lấy `all`, như cách tính trước v1.9 |
 | `data:sync` | `data.sync` |
 | `admin:*` | Giữ nguyên |
-| Mã lạ khác | Giữ nguyên, không đụng; validate báo lỗi khi admin sửa vai trò đó |
+| Mã lạ khác | Up giữ nguyên, không đụng. Mã lạ không mở gì (so khớp đúng từng ký tự) và không hiện trong `RoleDto`; admin lưu vai trò đó thì mã lạ bị bỏ (không 400), nhật ký `role.update` vẫn ghi danh sách cũ có mã lạ |
 
 - **Idempotent:** chạy lại không còn mã cũ nên không làm gì; `NOT EXISTS` chống trùng.
 - Vai trò bị đổi claim được đặt `ConcurrencyStamp` mới: form vai trò mở từ trước khi nâng cấp mà lưu lại thì nhận 409 `concurrency_conflict`.
@@ -246,13 +246,15 @@ Chạy trong 1 transaction. Với mỗi vai trò có mã cũ: thêm các mã m�
 
 | Vai trò có | Down thêm |
 |---|---|
-| Ít nhất 1 mã `container.tp_*` | `tab:throughput` |
-| Ít nhất 1 mã `container.op_*` | `tab:operations` |
-| Ít nhất 1 mã `finance.*` | `tab:finance` |
-| `hr.scope.all` (hoặc `own`) và ít nhất 1 mã `hr.wf_*.view` | `tab:workforce:all` (hoặc `own`) |
-| `data.sync` | `data:sync` |
+| Vai trò có **đủ** mọi mã `.view` của | Down thêm |
+|---|---|
+| `container.tp_*` **và** `roro.*` (mã cũ mở cả RoRo) | `tab:throughput` |
+| `container.op_*` | `tab:operations` |
+| `finance.*` | `tab:finance` |
+| `hr.wf_*`, cùng `hr.scope.all` (hoặc `own`) | `tab:workforce:all` (hoặc `own`) |
+| `data.sync` (1 mã) | `data:sync` |
 
-Rồi xoá mọi mã mới. Vai trò chỉ có `roro.*` mất quyền RoRo khi Down, không tự được mở cả màn Sản lượng.
+Rồi xoá mọi mã mới. Thiếu dù 1 mã view của nhánh thì không được mã cũ của nhánh đó (vì mã cũ mở cả màn): ví dụ vai trò chỉ có `container.tp_monthly.view`, hay chỉ có `roro.*`, mất quyền màn đó khi Down. Sửa sau review VAN_DIJK 17/12/2026 (bản đầu cấp mã cũ khi có "ít nhất 1 mã" là mở rộng quyền).
 
 DB đã có từ trước v1.4: migration thêm `data:sync` (v1.9: thành `data.sync`) một lần cho mọi vai trò hệ thống. Admin gỡ đi thì không tự thêm lại.
 
@@ -842,7 +844,7 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 | # | Test | Bắt lỗi gì |
 |---|---|---|
 | 1 | Migration tương đương: mọi tập con của 6 mã dữ liệu cũ (64 tổ hợp, gồm mọi vai trò mẫu) × có/không phòng ban: `tabs`, `workforceScope`, `canSyncData`, tập KPI/báo cáo/cảnh báo mỗi màn trước = sau. **Bảng kỳ vọng dựng bằng bản sao `AccessScope` v1.8 chạy thật, chỉ nằm trong project test, không chép tay** (chép tay sai thì migration sai mà test vẫn xanh) | Chuyển thừa/thiếu quyền |
-| 2 | Up 2 lần không sinh claim trùng; Up → Down → Up ra cùng tập; Down của vai trò chỉ có `roro.*` không thêm `tab:throughput` | Không idempotent, Down mở rộng quyền |
+| 2 | Up 2 lần không sinh claim trùng; Up → Down → Up ra cùng tập; Down của vai trò thiếu 1 mã view của nhánh (vd chỉ `container.tp_monthly.view`, chỉ `roro.*`) không thêm mã cũ; vai trò đủ mã thì có | Không idempotent, Down mở rộng quyền |
 | 3 | Sau Up: vai trò bị đổi có `ConcurrencyStamp` mới; PUT với stamp cũ → 409 | Form cũ ghi đè |
 | 4 | Không lộ: user chỉ có `container.tp_monthly.view` → throughput `reports = [tp_monthly]`, `kpis = []`; overview chỉ `ov_teu`, `kpis = []`, `alerts = []`; roro, operations 403. User chỉ có `container.tp_summary.view` → overview có `teu`, `vessel_calls`, có thể có cảnh báo `empty_ratio`, không có `ov_teu`. Kiểm bằng tìm chuỗi trên **toàn bộ JSON** (không có id/mã ngoài quyền) | Lộ dữ liệu, kể cả Tổng quan |
 | 5 | `actions`: có/không `"export"` đúng theo mã; `ov_teu` theo `container.tp_monthly.export` | Nút tải sai |
