@@ -21,7 +21,7 @@ Cần .NET 9 SDK, Node 22 (npm 10.9), Chrome. Script kiểm tra cần thêm Pyth
 git clone https://github.com/longnhatnguyen/dvp.git && cd dvp
 git checkout feature/auth-rbac-ux
 
-# Backend, http://localhost:5051. Lần chạy đầu tự tạo DB SQLite trong App_Data/ và seed 6 tài khoản demo.
+# Backend, http://localhost:5051. Lần chạy đầu tự tạo DB `DvpDashboard` trên `.\SQLEXPRESS` (từ 17/12/2026, thay SQLite) và seed 6 tài khoản demo.
 cd backend/DvpDashboard.Api
 dotnet run
 #   Mật khẩu demo sinh ngẫu nhiên, ghi ở App_Data/demo-accounts.txt (đã gitignore).

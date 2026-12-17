@@ -5,7 +5,7 @@ Dashboard cho Ban Giám đốc Cảng Đình Vũ (Hải Phòng): sản lượng,
 **Đang làm dở:** đọc [plans/261216-2007-auth-rbac/HANDOFF.md](plans/261216-2007-auth-rbac/HANDOFF.md) trước khi làm gì. File đó ghi trạng thái, cách chạy, review còn dở và việc tiếp theo.
 
 ## Stack
-- `backend/DvpDashboard.Api`: .NET 9 minimal API, ASP.NET Core Identity, EF Core SQLite, cookie HttpOnly cùng XSRF header. Chạy ở :5051.
+- `backend/DvpDashboard.Api`: .NET 9 minimal API, ASP.NET Core Identity, EF Core SQL Server (dev: `.\SQLEXPRESS`, DB `DvpDashboard`, schema `auth`/`port`; test tạo DB `DvpTest_*` riêng), cookie HttpOnly cùng XSRF header. Chạy ở :5051.
 - `backend/DvpDashboard.Tests`: xUnit với `WebApplicationFactory`.
 - `frontend`: Angular 21 (standalone, zoneless, signals, `httpResource`), ECharts 6. Chạy ở :4200, proxy `/api` sang :5051.
 - Luật API: `plans/261216-2007-auth-rbac/contract.md`. Contract đổi thì cập nhật file này trước, code sau.

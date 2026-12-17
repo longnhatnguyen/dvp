@@ -15,7 +15,7 @@ namespace DvpDashboard.Api.Auth;
 /// </para>
 /// <para>
 /// Điều kiện để bất biến (không leo quyền I1/I1-bis, không mất admin cuối) đúng: MỌI lệnh ghi vai trò, gán vai trò, cờ
-/// <see cref="AppUser.PasswordIssuedByNonSystemAdmin"/>, <see cref="AppUser.IsDisabled"/> phải đi qua đây. Đường ghi khác
+/// <see cref="AppUser.PasswordIssuedByNonSystemAdmin"/>, <see cref="AppUser.IsDisabled"/> phải đi qua đây. Ngoại lệ có chủ đích: <c>EnableUserCommand</c> ghi <c>IsDisabled=false</c> ngoài khoá, vì mở khoá chỉ làm tăng số admin và đua với Disable trên cùng tài khoản đã bị ConcurrencyStamp chặn. Đường ghi khác
 /// (đăng nhập, đổi mật khẩu) không chạm các cột đó và đã được ConcurrencyStamp của Identity bảo vệ.
 /// Thêm thao tác quản trị mới mà quên dùng lớp này thì nó chen được vào giữa lúc kiểm và lúc ghi của thao tác khác.
 /// </para>
@@ -25,7 +25,7 @@ public static class AdminWriteLock
     public const string Resource = "dvp:admin-write";
 
     /// <summary>Chờ tối đa chừng này; quá hạn thì ném lỗi (500), như SQLite hết busy timeout trước đây.</summary>
-    public const int TimeoutMilliseconds = 30_000;
+    public const int TimeoutMilliseconds = 20_000; // < CommandTimeout mặc định 30 s, để nhánh THROW có cơ hội chạy
 
     public static async Task<IDbContextTransaction> BeginAsync(AuthDbContext db, CancellationToken ct = default)
     {
