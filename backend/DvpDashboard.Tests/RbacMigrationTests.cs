@@ -112,19 +112,25 @@ public sealed class RbacMigrationTests(SyncedPortFixture fixture) : IClassFixtur
         await MigrateAsync(Target);
         AssertSame(first, await ClaimsAsync());
 
-        // Down của vai trò tinh chỉnh sau nâng cấp: chỉ thu hẹp, theo bảng Down của contract.
-        await InsertRoleAsync("roro", ["roro.rr_summary.view", "roro.rr_units.view", "roro.rr_units.export"]);
+        // Down của vai trò tinh chỉnh sau nâng cấp: mã cũ chỉ khi đủ mọi mã xem của nhánh (contract mục 4.4, sửa sau VAN_DIJK I1).
+        string[] Views(string prefix) => PermissionCatalog.LeavesOf(prefix).Where(c => c.EndsWith(".view", StringComparison.Ordinal)).ToArray();
+        await InsertRoleAsync("roro", [.. PermissionCatalog.LeavesOf("roro.")]); // đủ RoRo nhưng thiếu Sản lượng
         await InsertRoleAsync("tp", ["container.tp_monthly.view"]);
+        await InsertRoleAsync("tpgap", [.. Views("container.tp_").Where(c => c != "container.tp_calls.view"), .. Views("roro.")]);
+        await InsertRoleAsync("tpfull", [.. Views("container.tp_"), .. Views("roro.")]); // chỉ view, không export: vẫn đủ
         await InsertRoleAsync("scope", ["hr.scope.own"]);
-        await InsertRoleAsync("hr", ["hr.scope.own", "hr.wf_headcount.view", "hr.wf_headcount.export"]);
-        await InsertRoleAsync("fin", ["finance.fn_unit.view", "container.op_dwell.view", "data.sync"]);
+        await InsertRoleAsync("hrgap", ["hr.scope.own", "hr.wf_headcount.view", "hr.wf_headcount.export"]);
+        await InsertRoleAsync("hr", ["hr.scope.own", .. Views("hr.wf_")]);
+        await InsertRoleAsync("hrnoscope", [.. Views("hr.wf_")]);
+        await InsertRoleAsync("opgap", [.. Views("container.op_").Skip(1)]);
+        await InsertRoleAsync("mix", [.. Views("finance."), .. Views("container.op_"), "data.sync", "finance.fn_unit.export"]);
         await MigrateAsync(Before);
         var narrowed = await ClaimsAsync();
-        Assert.False(narrowed.ContainsKey("roro")); // không thêm tab:throughput, không còn gì
-        Assert.Equal(["tab:throughput"], narrowed["tp"]);
-        Assert.False(narrowed.ContainsKey("scope"));
+        foreach (var id in new[] { "roro", "tp", "tpgap", "scope", "hrgap", "hrnoscope", "opgap" })
+            Assert.False(narrowed.ContainsKey(id), $"{id}: {string.Join(", ", narrowed.GetValueOrDefault(id) ?? [])}");
+        Assert.Equal(["tab:throughput"], narrowed["tpfull"]);
         Assert.Equal(["tab:workforce:own"], narrowed["hr"]);
-        Assert.Equal(["data:sync", "tab:finance", "tab:operations"], narrowed["fin"].Order(StringComparer.Ordinal));
+        Assert.Equal(["data:sync", "tab:finance", "tab:operations"], narrowed["mix"].Order(StringComparer.Ordinal));
     }
 
     /// <summary>

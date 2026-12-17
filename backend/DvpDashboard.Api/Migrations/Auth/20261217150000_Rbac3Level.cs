@@ -15,7 +15,8 @@ namespace DvpDashboard.Api.Migrations.Auth
     /// <item>Idempotent: chạy lại thì không còn mã cũ nên không làm gì; NOT EXISTS chống trùng. EF chạy cả migration trong 1 transaction.</item>
     /// <item>Vai trò bị đổi claim nhận ConcurrencyStamp mới: form vai trò mở từ trước lưu lại nhận 409. Không đổi SecurityStamp tài khoản
     /// (đổi là đăng xuất mọi người); claims cũ trong cookie tự làm mới trong ≤ 1 phút. Không ghi nhật ký.</item>
-    /// <item>Down chỉ thu hẹp (CR7 chốt 17/12/2026): vai trò chỉ có roro.* mất quyền RoRo, không tự được mở cả màn Sản lượng.</item>
+    /// <item>Down chỉ thu hẹp (CR7 chốt 17/12/2026): mã cũ chỉ khi đủ mọi mã xem của nhánh; thiếu 1 mã (vd chỉ container.tp_monthly.view,
+    /// chỉ roro.*) thì mất quyền màn đó.</item>
     /// </list>
     /// </remarks>
     public partial class Rbac3Level : Migration
@@ -67,7 +68,6 @@ namespace DvpDashboard.Api.Migrations.Auth
             "hr.wf_headcount.view", "hr.wf_headcount.export",
         ];
 
-        private static readonly string[] WorkforceViews = ["hr.wf_summary.view", "hr.wf_productivity.view", "hr.wf_headcount.view"];
 
         private const string ScopeAll = "hr.scope.all";
         private const string ScopeOwn = "hr.scope.own";
@@ -85,14 +85,22 @@ namespace DvpDashboard.Api.Migrations.Auth
             ("data:sync", ["data.sync"]),
         ];
 
-        /// <summary>Mã mới → mã cũ khi Down, cho các luật "có ít nhất 1 mã". Phạm vi Nhân sự cần cả phạm vi lẫn 1 mã view: viết riêng.</summary>
-        private static readonly (string Old, string[] Any)[] Down18 =
+        /// <summary>
+        /// Mã cũ khi Down chỉ cấp khi vai trò có ĐỦ mọi mã trong danh sách (mọi mã .view của nhánh, kèm phạm vi với Nhân sự), vì mã cũ mở cả
+        /// màn: cấp khi chỉ có 1 mã là mở rộng quyền (VAN_DIJK I1, contract v1.9 mục 4.4 sửa 17/12/2026). tab:throughput cũ mở cả RoRo nên
+        /// cần đủ cả hai nhánh.
+        /// </summary>
+        private static readonly (string Old, string[] All)[] Down18 =
         [
-            ("tab:throughput", Throughput),
-            ("tab:operations", Operations),
-            ("tab:finance", Finance),
+            ("tab:throughput", [.. Views(Throughput), .. Views(Roro)]),
+            ("tab:operations", Views(Operations)),
+            ("tab:finance", Views(Finance)),
+            (OldWorkforceAll, [.. Views(Workforce), ScopeAll]),
+            (OldWorkforceOwn, [.. Views(Workforce), ScopeOwn]),
             ("data:sync", ["data.sync"]),
         ];
+
+        private static string[] Views(string[] codes) => codes.Where(c => c.EndsWith(".view", StringComparison.Ordinal)).ToArray();
 
         private static readonly string[] NewCodes = [.. Throughput, .. Roro, .. Operations, .. Finance, .. Workforce, ScopeAll, ScopeOwn, "data.sync"];
 
@@ -138,27 +146,22 @@ namespace DvpDashboard.Api.Migrations.Auth
                 INSERT INTO @new (Code) VALUES {Values(NewCodes)};
 
                 DECLARE @rule TABLE (OldCode nvarchar(64) COLLATE {Binary} NOT NULL, Code nvarchar(64) COLLATE {Binary} NOT NULL);
-                INSERT INTO @rule (OldCode, Code) VALUES {Values(Down18.SelectMany(r => r.Any.Select(c => (r.Old, c))))};
+                INSERT INTO @rule (OldCode, Code) VALUES {Values(Down18.SelectMany(r => r.All.Select(c => (r.Old, c))))};
 
+                -- Mã cũ chỉ khi vai trò có đủ mọi mã của luật (đếm mã khác nhau, claim trùng không tính 2 lần).
                 DECLARE @back TABLE (RoleId nvarchar(450) NOT NULL, OldCode nvarchar(64) COLLATE {Binary} NOT NULL);
                 INSERT INTO @back (RoleId, OldCode)
-                SELECT DISTINCT c.RoleId, r.OldCode
+                SELECT c.RoleId, r.OldCode
                 FROM auth.AspNetRoleClaims AS c
                 JOIN @rule AS r ON r.Code = c.ClaimValue COLLATE {Binary}
-                WHERE c.ClaimType = N'perm';
+                WHERE c.ClaimType = N'perm'
+                GROUP BY c.RoleId, r.OldCode
+                HAVING COUNT(DISTINCT r.Code) = (SELECT COUNT(*) FROM @rule AS x WHERE x.OldCode = r.OldCode);
 
-                -- Phạm vi Nhân sự cũ cần cả phạm vi lẫn ít nhất 1 báo cáo Nhân sự được xem; có cả hai phạm vi thì chỉ lấy mọi phòng.
-                INSERT INTO @back (RoleId, OldCode)
-                SELECT DISTINCT s.RoleId,
-                       CASE WHEN s.ClaimValue COLLATE {Binary} = N'{ScopeAll}' THEN N'{OldWorkforceAll}' ELSE N'{OldWorkforceOwn}' END
-                FROM auth.AspNetRoleClaims AS s
-                WHERE s.ClaimType = N'perm' AND s.ClaimValue COLLATE {Binary} IN (N'{ScopeAll}', N'{ScopeOwn}')
-                  AND EXISTS (
-                      SELECT 1 FROM auth.AspNetRoleClaims AS v
-                      WHERE v.RoleId = s.RoleId AND v.ClaimType = N'perm' AND v.ClaimValue COLLATE {Binary} IN ({List(WorkforceViews)}))
-                  AND NOT (s.ClaimValue COLLATE {Binary} = N'{ScopeOwn}' AND EXISTS (
-                      SELECT 1 FROM auth.AspNetRoleClaims AS a
-                      WHERE a.RoleId = s.RoleId AND a.ClaimType = N'perm' AND a.ClaimValue COLLATE {Binary} = N'{ScopeAll}'));
+                -- Có cả hai phạm vi (không tạo được qua API) thì chỉ lấy mọi phòng, như cách tính trước v1.9.
+                DELETE b FROM @back AS b
+                WHERE b.OldCode = N'{OldWorkforceOwn}'
+                  AND EXISTS (SELECT 1 FROM @back AS a WHERE a.RoleId = b.RoleId AND a.OldCode = N'{OldWorkforceAll}');
 
                 DECLARE @changed TABLE (RoleId nvarchar(450) NOT NULL PRIMARY KEY);
                 INSERT INTO @changed (RoleId)
@@ -186,6 +189,5 @@ namespace DvpDashboard.Api.Migrations.Auth
 
         private static string Values(IEnumerable<string> rows) => string.Join(", ", rows.Select(r => $"(N'{r}')"));
 
-        private static string List(IEnumerable<string> codes) => string.Join(", ", codes.Select(c => $"N'{c}'"));
     }
 }
