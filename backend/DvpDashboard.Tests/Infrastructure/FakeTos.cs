@@ -22,7 +22,7 @@ public sealed class FakeTosSource : ITosSource
     public TaskCompletionSource? Gate { get; set; }
 
     /// <summary>Báo khi một lần đồng bộ đã bắt đầu đọc TOS (tức đang giữ khoá).</summary>
-    public TaskCompletionSource Entered { get; private set; } = NewSignal();
+    public TaskCompletionSource Entered { get; } = NewSignal();
 
     /// <summary>Có giá trị thì lần đọc chuyến tàu ném lỗi này (giả lập TOS lỗi sau khi đã đọc xong 2 bảng kia).</summary>
     public Exception? FailVesselsWith { get; set; }
@@ -51,8 +51,6 @@ public sealed class FakeTosSource : ITosSource
             return Task.FromResult<IReadOnlyList<TosVessel>>(Vessels.Where(v => keys.Contains(v.ShipKey)).ToList());
         }
     }
-
-    public void ResetEntered() => Entered = NewSignal();
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
