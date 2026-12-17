@@ -81,6 +81,7 @@
 .ov-kpis { grid-template-columns: repeat(var(--cols-sm), minmax(0, 1fr)); }
 @media (min-width: 761px) { .ov-kpis { grid-template-columns: repeat(var(--cols-md), minmax(0, 1fr)); } }
 @media (min-width: 1100px) { .ov-kpis { grid-template-columns: repeat(var(--cols-lg), minmax(0, 1fr)); } }
+@media (max-width: 600px) { .ov-kpis { grid-template-columns: minmax(0, 1fr); } }
 
 // Biểu đồ đặt cuối; một biểu đồ thì trải hết chiều ngang, không để trống nửa hàng.
 .overview-reports {

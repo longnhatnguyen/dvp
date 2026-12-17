@@ -24,7 +24,7 @@ let nextId = 0;
         </span>
       </label>
       <div class="pager__pages">
-        <button type="button" class="pg" [disabled]="page() <= 1" (click)="go(1)" aria-label="Trang đầu"><app-icon name="chevronsLeft" [size]="16" /></button>
+        <button type="button" class="pg pg--end" [disabled]="page() <= 1" (click)="go(1)" aria-label="Trang đầu"><app-icon name="chevronsLeft" [size]="16" /></button>
         <button type="button" class="pg" [disabled]="page() <= 1" (click)="go(prev())" aria-label="Trang trước"><app-icon name="chevronLeft" [size]="16" /></button>
         @for (it of items(); track $index) {
           @if (it === 'gap') {
@@ -35,7 +35,7 @@ let nextId = 0;
           }
         }
         <button type="button" class="pg" [disabled]="page() >= pages()" (click)="go(page() + 1)" aria-label="Trang sau"><app-icon name="chevronRight" [size]="16" /></button>
-        <button type="button" class="pg" [disabled]="page() >= pages()" (click)="go(pages())" aria-label="Trang cuối"><app-icon name="chevronsRight" [size]="16" /></button>
+        <button type="button" class="pg pg--end" [disabled]="page() >= pages()" (click)="go(pages())" aria-label="Trang cuối"><app-icon name="chevronsRight" [size]="16" /></button>
       </div>
     </nav>
   `,
@@ -56,7 +56,12 @@ let nextId = 0;
     }
     .pg--gap { cursor: default; color: var(--text-3); }
     @media (pointer: coarse) { .pg { min-width: 44px; height: 44px; } .pager__size .select select { min-height: 44px; } }
-    @media (max-width: 600px) { .pager__range { flex-basis: 100%; } }
+    /* Điện thoại: số dòng và khoảng cùng hàng, nút trang hàng riêng; bỏ nút đầu/cuối (đã có số trang 1 và trang cuối). */
+    @media (max-width: 600px) {
+      .pager__pages { flex: 1 1 100%; flex-wrap: wrap; justify-content: center; }
+      .pg { min-width: 40px; }
+      .pg--end { display: none; }
+    }
   `,
 })
 export class Pager {

@@ -52,7 +52,7 @@ let nextId = 0;
     :host { display: block; }
     .mi {
       display: inline-flex; align-items: center; justify-content: space-between; gap: 10px;
-      width: 100%; min-height: 40px; padding: 0 10px 0 12px;
+      width: 100%; min-height: 40px; padding: 0 10px 0 12px; white-space: nowrap;
       font-size: 14px; font-weight: 500; text-align: left; cursor: pointer;
       font-variant-numeric: tabular-nums;
       .icon { color: var(--text-3); }
