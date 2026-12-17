@@ -149,9 +149,9 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
             .ToList();
         var source = metrics.SourceOf(code);
         var targetSource = target is null ? null : def.TargetKind == TargetKind.Fixed ? "fixed" : "mock";
-        // Số thật so với kế hoạch giả: không tô màu tốt/xấu (contract v1.5.1). Vẫn trả target để giao diện hiện kèm nhãn mock.
+        // Số thật so với kế hoạch giả: "none" = không đánh giá (contract v1.5.1). Vẫn trả target để giao diện hiện kèm nhãn mock.
         // Khác KPI TOS có chỉ tiêu cố định (targetSource "fixed"): vẫn có status.
-        var status = source == PortMetrics.SourceTos && targetSource == "mock" ? null : KpiRegistry.Status(def, value, target);
+        var status = source == PortMetrics.SourceTos && targetSource == "mock" ? "none" : KpiRegistry.Status(def, value, target);
 
         return new KpiValueDto(
             code, def.Name, def.Unit, def.Format, def.Decimals, def.Direction.ToString(),

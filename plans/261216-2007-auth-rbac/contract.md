@@ -2,7 +2,7 @@
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
 
-**v1.5.1 (17/12/2026).** KPI có `source = "tos"` mà `targetSource = "mock"` trả `status = null`: không tô màu tốt/xấu so với kế hoạch giả. `target` vẫn trả để giao diện hiện kèm nhãn mock (mục 8).
+**v1.5.1 (17/12/2026).** KPI có `source = "tos"` mà `targetSource = "mock"` trả `status = "none"` (không đánh giá): không tô màu tốt/xấu so với kế hoạch giả. `target` vẫn trả để giao diện hiện kèm nhãn mock. Kiểu của `status` không đổi (mục 8).
 
 **v1.5 (17/12/2026), sau review VAN_DIJK phase 2.** Các thay đổi:
 - `AlertDto.source`. Không sinh cảnh báo "so với kế hoạch" cho KPI có số TOS, vì kế hoạch còn là mock (mục 8).
@@ -333,7 +333,7 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 | `DashboardDto.simulated` | bool | `true` khi response còn ít nhất 1 KPI hoặc báo cáo `source = "mock"` |
 | `DashboardDto.lastSyncAt` | string \| null | Giờ (UTC) lần đồng bộ TOS thành công gần nhất. Chỉ có ở màn dùng số TOS (overview, throughput); null nếu chưa đồng bộ lần nào |
 | `KpiValueDto.source` | `"tos"` \| `"mock"` | Nguồn của `value`, `previous`, `sparkline`. KPI TOS: `teu`, `vessel_calls`, `boxes`, `teu_per_call`, `empty_ratio`. Các KPI tính theo TEU ở màn khác (`payroll_per_teu`, `teu_per_worker`, `revenue_per_teu`, `cost_per_teu`) vẫn dùng TEU mock để cùng nguồn với tử số |
-| `KpiValueDto.targetSource` | `"mock"` \| `"fixed"` \| null | `"mock"`: kế hoạch (chưa có nguồn kế hoạch thật). `"fixed"`: chỉ tiêu cố định trong cấu hình. null khi không có mục tiêu. (v1.5.1) `source = "tos"` và `targetSource = "mock"` thì `status = null`; `target` vẫn trả |
+| `KpiValueDto.targetSource` | `"mock"` \| `"fixed"` \| null | `"mock"`: kế hoạch (chưa có nguồn kế hoạch thật). `"fixed"`: chỉ tiêu cố định trong cấu hình. null khi không có mục tiêu. (v1.5.1) `source = "tos"` và `targetSource = "mock"` thì `status = "none"`; `target` vẫn trả |
 | `ReportDto.source` | `"tos"` \| `"mock"` | Nguồn của chuỗi thực hiện. Đường so sánh theo kế hoạch vẫn là mock (xem `targetSource` của KPI cùng `kpiCode`) |
 
 KPI TOS chỉ có số khi hợp các khoảng của mọi lần đồng bộ thành công phủ **toàn bộ** khoảng ngày của kỳ (v1.5). Phần sau ngày cuối có dữ liệu (giới hạn kỳ báo cáo ở trên) không cần phủ: tháng đang chạy chỉ cần phủ tới ngày đó. Chưa phủ hết thì `value = null` (không phải 0); số theo một phần kỳ dễ bị đọc nhầm là số cả kỳ.

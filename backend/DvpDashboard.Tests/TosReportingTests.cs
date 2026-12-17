@@ -53,15 +53,14 @@ public sealed class TosReportingTests
             Assert.Equal("tos", (string?)kpi["source"]);
             Assert.Equal("mock", (string?)kpi["targetSource"]);
             Assert.NotNull((double?)kpi["target"]); // vẫn trả kế hoạch để hiện kèm nhãn mock
-            Assert.True(kpi.ContainsKey("status"));
-            Assert.Null(kpi["status"]);
+            Assert.Equal("none", (string?)kpi["status"]);
         }
-        // Chỉ tiêu cố định không phải mock: KPI TOS vẫn được đánh giá (50% rỗng, khác "none").
+        // Chỉ tiêu cố định không phải mock: KPI TOS vẫn được đánh giá (50% rỗng so với chỉ tiêu).
         var empty = Json.Kpi(throughput, "empty_ratio");
         Assert.Equal("fixed", (string?)empty["targetSource"]);
-        Assert.NotNull((string?)empty["status"]);
-        // KPI mock so với kế hoạch mock vẫn có status như cũ.
-        Assert.NotNull((string?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/finance?{Nov}"), "revenue")["status"]);
+        Assert.NotEqual("none", (string?)empty["status"]);
+        // KPI mock so với kế hoạch mock vẫn được đánh giá như cũ.
+        Assert.NotEqual("none", (string?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/finance?{Nov}"), "revenue")["status"]);
     }
 
     [Fact]
