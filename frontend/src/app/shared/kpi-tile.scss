@@ -39,13 +39,13 @@
 // Huy hiệu so cùng kỳ: màu của ô (--tile-accent), nền đậm dần theo mức chênh (--mix, bậc 1–4).
 .badge--trend {
   --tone: var(--tile-accent);
-  padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  padding: 1px 6px; border-radius: 4px; font-weight: 500; border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
   background: color-mix(in srgb, var(--tone) var(--mix, 5%), transparent); color: var(--tone);
   span[aria-hidden] { font-size: 9px; }
 }
 .badge--l2 { --mix: 9%; }
 .badge--l3 { --mix: 13%; }
-.badge--l4 { --mix: 18%; border-color: color-mix(in srgb, var(--tone) 45%, transparent); }
+.badge--l4 { --mix: 18%; }
 
 .tile__value { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; min-width: 0; }
 .tile__number { font-size: 26px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; color: var(--text-1); font-variant-numeric: tabular-nums; }
