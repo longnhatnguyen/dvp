@@ -13,7 +13,9 @@ public sealed class QueryPipelineTests(DvpApiFactory factory) : IClassFixture<Dv
     [Fact]
     public void Dashboard_queries_run_logging_then_validation_only()
     {
-        var behaviors = factory.Services.GetServices<IPipelineBehavior<GetThroughputQuery, DashboardResult>>()
+        // Mediator đăng ký Scoped: lấy từ 1 scope như request thật, không từ root (ValidateScopes chặn ở Development).
+        using var services = factory.Services.CreateScope();
+        var behaviors = services.ServiceProvider.GetServices<IPipelineBehavior<GetThroughputQuery, DashboardResult>>()
             .Select(b => b.GetType().GetGenericTypeDefinition()).ToList();
         Assert.Equal([typeof(QueryLoggingBehavior<,>), typeof(PeriodValidationBehavior<,>)], behaviors);
     }
@@ -25,7 +27,8 @@ public sealed class QueryPipelineTests(DvpApiFactory factory) : IClassFixture<Dv
     [InlineData(null, "2030", null, null, "year")]
     public async Task Invalid_period_returns_error_for_one_field(string? type, string? year, string? index, string? compare, string field)
     {
-        var sender = factory.Services.GetRequiredService<ISender>();
+        using var services = factory.Services.CreateScope();
+        var sender = services.ServiceProvider.GetRequiredService<ISender>();
         var scope = AccessScope.Of([Permissions.Throughput], null);
         var result = await sender.Send(new GetThroughputQuery(new PeriodRequest(type, year, index, compare), scope));
         Assert.Null(result.Dashboard);
