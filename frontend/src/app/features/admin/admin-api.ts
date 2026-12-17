@@ -5,6 +5,7 @@ import {
   AuditPage, AuditQuery, CreateUserRequest, CreateUserResponse, Department, MeLite, Role, RoleRequest,
   UpdateUserRequest, UserSummary,
 } from './admin.models';
+import { temporaryPasswordMessage } from './admin-rules';
 
 const BASE = '/api/admin';
 
@@ -116,6 +117,7 @@ export const ADMIN_PERM_REASON = 'Chỉ người giữ vai trò hệ thống m�
 /** Câu báo lỗi chung cho một thao tác ghi. Lỗi theo trường (400 validation) do form tự gắn vào ô. */
 export function problemMessage(p: Problem, notFound = 'Không tìm thấy mục này. Có thể nó vừa bị xoá.'): string {
   if (p.status === 429) return rateLimitMessage(p);
+  if (p.status === 409 && p.code === 'temporary_password') return temporaryPasswordMessage(p.title);
   if (p.status === 409 && p.code && CONFLICT_MESSAGES[p.code]) return CONFLICT_MESSAGES[p.code];
   if (p.status === 404) return notFound;
   // 403 forbidden có title nói rõ lý do (vd. đích có quyền quản trị, contract mục 6): hiện đúng lý do đó.

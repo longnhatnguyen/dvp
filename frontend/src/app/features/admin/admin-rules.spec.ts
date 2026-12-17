@@ -2,7 +2,9 @@
 //       node --test <tmp>/admin-rules.mjs
 import { strictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { adminTargetReadOnly, sameRoleContent, sameUserContent, savedUserPermissions } from './admin-rules';
+import {
+  TEMP_PASSWORD_FALLBACK, adminTargetReadOnly, sameRoleContent, sameUserContent, savedUserPermissions, temporaryPasswordMessage,
+} from './admin-rules';
 import { Role, UserSummary } from './admin.models';
 
 const role = (id: string, permissions: string[], over: Partial<Role> = {}): Role => ({
@@ -88,5 +90,16 @@ describe('sameRoleContent', () => {
     strictEqual(sameRoleContent(base, { ...base, description: 'Khác' }), false);
     strictEqual(sameRoleContent(base, { ...base, permissions: ['tab:throughput'] }), false);
     strictEqual(sameRoleContent(base, { ...base, permissions: ['tab:throughput', 'tab:finance'] }), false);
+  });
+});
+
+describe('temporaryPasswordMessage: 409 temporary_password hiện title của server (contract mục 6)', () => {
+  it('có title: hiện đúng title', () => {
+    const t = 'Có 2 tài khoản giữ vai trò này có mật khẩu do người không giữ vai trò hệ thống cấp.';
+    strictEqual(temporaryPasswordMessage(t), t);
+  });
+  it('không có title hoặc title rỗng: câu dự phòng chỉ đường đặt lại mật khẩu', () => {
+    strictEqual(temporaryPasswordMessage(null), TEMP_PASSWORD_FALLBACK);
+    strictEqual(temporaryPasswordMessage('   '), TEMP_PASSWORD_FALLBACK);
   });
 });

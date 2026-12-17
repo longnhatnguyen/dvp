@@ -27,13 +27,13 @@ const NOTE_H = 72;
       <app-icon name="adminMore" />
     </button>
     <div #menu [id]="id" popover class="menu" role="menu" [attr.aria-label]="label()"
-      (beforetoggle)="place($event)" (toggle)="toggled($event)" (keydown)="onKey($event)">
+      [attr.aria-describedby]="note() ? id + '-note' : null" (beforetoggle)="place($event)" (toggle)="toggled($event)" (keydown)="onKey($event)">
       @for (it of items(); track it.id) {
         <button type="button" role="menuitem" class="item" [class.danger]="it.danger" (click)="choose(it.id)">
           <app-icon [name]="it.icon" [size]="16" />{{ it.label }}
         </button>
       }
-      @if (note(); as n) { <p class="note" role="none">{{ n }}</p> }
+      @if (note(); as n) { <p class="note" role="none" [id]="id + '-note'">{{ n }}</p> }
     </div>
   `,
   styles: `
