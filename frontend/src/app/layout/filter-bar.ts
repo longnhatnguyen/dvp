@@ -1,14 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { DashboardState } from '../core/dashboard-state';
 import { CompareMode, PeriodType } from '../core/models';
-import { DEV_PERIODS, PERIOD_LABEL, basisOf } from '../core/period-rules';
+import { DEV_PERIODS, PERIOD_LABEL } from '../core/period-rules';
 import { PeriodPicker } from './period-picker';
 
 const COMPARE_LABEL: Record<CompareMode, string> = { prev: 'Kỳ trước', yoy: 'Cùng kỳ' };
 const COMPARE_TITLE: Record<CompareMode, string> = { prev: 'So với kỳ liền trước', yoy: 'So với cùng kỳ năm trước' };
-
-/** Ghi chú cách gom số (contract 15.3). */
-const BASIS_NOTE = 'Ngày, tuần, tuỳ chọn: theo ngày tác nghiệp; tháng, quý, năm, lũy kế: theo kỳ ghi nhận chuyến.';
 
 /**
  * Một hàng bộ lọc, áp cho mọi biểu đồ trên trang (contract v1.7 mục 15): kiểu kỳ (ô chọn, vì 7 kiểu + 2 kiểu đang
@@ -40,20 +37,18 @@ const BASIS_NOTE = 'Ngày, tuần, tuỳ chọn: theo ngày tác nghiệp; thán
         <button type="button" class="filters__soon" aria-disabled="true" title="So kế hoạch: Đang phát triển">Kế hoạch<span class="sr-only">: đang phát triển</span></button>
       </div>
 
-      <span class="filters__basis" [title]="basisNote">{{ basis() }}</span>
     </div>
   `,
   styles: `
     .filters { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
     .filters__soon { opacity: 0.55; cursor: not-allowed; }
-    .filters__basis { font-size: 12px; color: var(--text-3); white-space: nowrap; cursor: help; }
     @media (pointer: coarse) { .filters__cmp button { min-height: 38px; } }
     /* Điện thoại: hàng 1 kiểu kỳ + công tắc so sánh, hàng 2 ô kỳ chiếm trọn chiều ngang (đủ chỗ cho 2 ô ngày). */
     @media (max-width: 600px) {
       .filters { gap: 6px 8px; justify-content: space-between; }
       .filters__period { order: 2; flex: 1 1 100%; min-width: 0; }
       .seg button { padding: 0 10px; }
-      .filters__basis, .filters__soon { display: none; }
+      .filters__soon { display: none; }
     }
   `,
 })
@@ -63,11 +58,6 @@ export class FilterBar {
   protected readonly dev = DEV_PERIODS;
   protected readonly compareLabel = COMPARE_LABEL;
   protected readonly compareTitle = COMPARE_TITLE;
-  protected readonly basisNote = BASIS_NOTE;
-
-  protected readonly basis = computed(() =>
-    basisOf(this.state.periodType()) === 'workDate' ? 'Theo ngày tác nghiệp' : 'Theo kỳ ghi nhận chuyến',
-  );
 
   /** Màn hẹp (điện thoại): điều khiển gọn để bộ lọc vừa hai dòng. */
   protected readonly compact = signal(false);
