@@ -54,6 +54,8 @@ public class DvpApiFactory : WebApplicationFactory<Program>
         // Môi trường Development nạp user-secrets của API, nơi có chuỗi kết nối TOS thật. Đè bằng chuỗi rỗng: test không bao giờ
         // chạm TOS thật (đồng bộ trong test dùng TosSyncFactory với TOS giả).
         builder.UseSetting("ConnectionStrings:Tos", "");
+        // Lịch đồng bộ tự động không tự chạy trong test: test lịch gọi SyncScheduler.TickAsync với đồng hồ giả.
+        builder.UseSetting("SyncScheduler:Enabled", "false");
         builder.UseSetting("Seed:DemoPassword", DemoPassword);
         if (AdminPassword is not null) builder.UseSetting("Seed:AdminPassword", AdminPassword);
         if (SeedDemoUsers) builder.UseSetting("Seed:DemoUsers", "true");

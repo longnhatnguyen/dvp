@@ -29,6 +29,11 @@ public static class SyncEndpoints
         sync.MapPut("/vessels/{shipKey}/period", async (string shipKey, VesselPeriodRequest? body, AdminActor actor, HttpContext http, ISender sender) =>
             (await sender.Send(new UpdateVesselPeriodCommand(shipKey, body, actor, NumbersFor(http))))
                 .ToResult(visit => Results.Ok(visit)));
+        // Lịch đồng bộ tự động (contract v1.11 mục 12.5).
+        sync.MapGet("/schedule", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetSyncScheduleQuery(), ct)).ToResult(schedule => Results.Ok(schedule)));
+        sync.MapPut("/schedule", async (SyncScheduleRequest? body, AdminActor actor, ISender sender) =>
+            (await sender.Send(new UpdateSyncScheduleCommand(body, actor))).ToResult(schedule => Results.Ok(schedule)));
         return sync;
     }
 

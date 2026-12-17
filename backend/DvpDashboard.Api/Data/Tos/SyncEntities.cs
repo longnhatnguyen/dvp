@@ -131,3 +131,20 @@ public sealed class SyncRun
     public int StaffRows { get; set; }
     public string? Error { get; set; }
 }
+
+/// <summary>
+/// Lịch đồng bộ tự động (contract v1.11 mục 12.5). Bảng đúng 1 dòng <see cref="SingletonId"/>, có sẵn từ migration (mặc định tắt, 2 giờ):
+/// PUT chỉ cập nhật, không chèn, nên 2 lần lưu cùng lúc không vỡ khoá chính.
+/// </summary>
+public sealed class SyncSchedule
+{
+    public const int SingletonId = 1;
+    public const int DefaultIntervalHours = 2;
+
+    public int Id { get; set; }
+    public bool Enabled { get; set; }
+    public int IntervalHours { get; set; } = DefaultIntervalHours;
+    /// <summary>Null khi chưa ai lưu lịch lần nào.</summary>
+    public string? UpdatedBy { get; set; }
+    public DateTime? UpdatedAtUtc { get; set; }
+}
