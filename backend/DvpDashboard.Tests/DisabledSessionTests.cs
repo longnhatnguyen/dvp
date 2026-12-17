@@ -100,7 +100,8 @@ public sealed class DisabledSessionTests(DvpApiFactory factory) : IClassFixture<
 
             using var d = await disable;
             using var c = await change;
-            Assert.True(allowed.Contains(d.StatusCode), $"Lượt {i}: disable trả {(int)d.StatusCode} {await d.Content.ReadAsStringAsync()}");
+            // Contract mục 6: disable chỉ có 204, kể cả khi người kia vừa đổi mật khẩu (handler tự thử lại).
+            Assert.True(d.StatusCode == HttpStatusCode.NoContent, $"Lượt {i}: disable trả {(int)d.StatusCode} {await d.Content.ReadAsStringAsync()}");
             Assert.True(allowed.Contains(c.StatusCode), $"Lượt {i}: change-password trả {(int)c.StatusCode} {await c.Content.ReadAsStringAsync()}");
             // Kết thúc nào cũng phải để tài khoản ở trạng thái khoá.
             Assert.Equal("disabled", (string?)(await admin.UserAsync(userName))["status"]);
