@@ -102,23 +102,6 @@
       </div>
     }
 
-    @if (role(); as r) {
-      @if (!readOnly()) {
-        <section class="summary" aria-labelledby="rf-sum-t">
-          <h3 id="rf-sum-t">Trước khi lưu</h3>
-          @if (changes().length) {
-            <ul role="status">@for (c of changes(); track c) { <li>{{ c }}</li> }</ul>
-          } @else {
-            <p class="muted" role="status">Chưa có thay đổi nào.</p>
-          }
-          <p>
-            Ảnh hưởng {{ r.userCount ? r.userCount + ' tài khoản đang có vai trò này' : '0 tài khoản (vai trò chưa gán cho ai)' }}.
-            Hiệu lực trong ≤ 1 phút, người dùng không cần đăng nhập lại.
-          </p>
-        </section>
-      }
-    }
-
     <div aria-live="assertive">
       @if (reloaded(); as m) { <div class="alert alert--warning" role="status"><app-icon name="warning" [size]="18" /><p>{{ m }}</p></div> }
       @if (formError(); as e) { <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ e }}</p></div> }

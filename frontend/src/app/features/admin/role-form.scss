@@ -25,17 +25,6 @@
 .opt__name { display: block; }
 .opt__hint { display: block; font-size: 13px; color: var(--text-3); }
 .field__hint { display: flex; gap: 6px; align-items: flex-start; }
-.summary {
-  display: grid;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--surface-2);
-  font-size: 13px;
-  h3 { margin: 0; font-size: 13px; font-weight: 650; }
-  ul { margin: 0; padding-left: 18px; color: var(--text-1); font-weight: 500; }
-  p { margin: 0; color: var(--text-2); }
-}
 @media (pointer: coarse) { .opt { min-height: 44px; } }
 .readonly { margin: 0; padding: 9px 12px; border-radius: 8px; background: var(--surface-2); font-weight: 600; }
 .lock-note { display: flex; gap: 6px; align-items: flex-start; }
