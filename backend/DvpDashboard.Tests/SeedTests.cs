@@ -23,7 +23,7 @@ public sealed class SeedTests
                     await Expect.Status(move, HttpStatusCode.OK);
                 using (var delete = await admin.Session.DeleteAsync($"/api/admin/roles/{await admin.RoleIdAsync("Nhân sự")}"))
                     await Expect.Status(delete, HttpStatusCode.NoContent);
-                using (var rename = await admin.UpdateRoleAsync("Khai thác", newName: "Khai thác cảng", permissions: ["tab:throughput"]))
+                using (var rename = await admin.UpdateRoleAsync("Khai thác", newName: "Khai thác cảng", permissions: ["container.tp_mix.view"]))
                     await Expect.Status(rename, HttpStatusCode.OK);
             }
 
@@ -34,7 +34,7 @@ public sealed class SeedTests
 
             Assert.DoesNotContain("Nhân sự", names);
             Assert.DoesNotContain("Khai thác", names);
-            Assert.Equal(["tab:throughput"], Json.Strings((await restarted.RoleAsync("Khai thác cảng"))["permissions"]));
+            Assert.Equal(["container.tp_mix.view"], Json.Strings((await restarted.RoleAsync("Khai thác cảng"))["permissions"]));
             Assert.Equal(6, names.Count);
             // Tài khoản demo đã có thì không seed lại, kể cả vai trò của nó.
             using var nhanSu = new ApiSession(second);

@@ -19,7 +19,7 @@ public sealed class PermissionRefreshTests(FastClaimsRefreshFactory factory) : I
 
         var admin = await AdminApi.LoginAsync(factory);
         using var _ = admin.Session;
-        using (var update = await admin.UpdateRoleAsync("Tài chính – Kế toán", permissions: ["tab:throughput"]))
+        using (var update = await admin.UpdateRoleAsync("Tài chính – Kế toán", permissions: [.. Rbac.LeavesOf("container.tp_"), .. Rbac.LeavesOf("roro.")]))
             await Expect.Status(update, HttpStatusCode.OK);
 
         // Cùng cookie cũ, không đăng nhập lại.

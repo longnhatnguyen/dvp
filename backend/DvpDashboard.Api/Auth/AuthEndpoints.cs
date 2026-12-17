@@ -38,7 +38,9 @@ public static class AuthEndpoints
             scope.Tabs,
             scope.WorkforceScopeName,
             scope.Admin,
-            scope.Has(Permissions.DataSync));
+            scope.Has(Permissions.DataSync),
+            scope.Permissions,
+            scope.Modules);
     }
 
     public static DepartmentDto? DepartmentOf(string? code, DepartmentCatalog data) =>

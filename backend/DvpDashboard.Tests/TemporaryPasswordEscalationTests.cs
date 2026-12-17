@@ -84,7 +84,7 @@ public sealed class TemporaryPasswordEscalationTests
         var admin = await AdminApi.LoginAsync(factory);
         using var _ = admin.Session;
         await admin.CreateRoleAsync(AuditRole, "admin:audit");
-        await admin.CreateRoleAsync("Nhóm IT", "tab:throughput");
+        await admin.CreateRoleAsync("Nhóm IT", "container.tp_mix.view");
         var assistant = await AssistantAsync(factory, admin);
         using var __ = assistant.Session;
 
@@ -103,7 +103,7 @@ public sealed class TemporaryPasswordEscalationTests
         var admin = await AdminApi.LoginAsync(factory);
         using var _ = admin.Session;
         await admin.CreateRoleAsync(AuditRole, "admin:audit");
-        await admin.CreateRoleAsync("Nhóm IT", "tab:throughput");
+        await admin.CreateRoleAsync("Nhóm IT", "container.tp_mix.view");
         // Tài khoản do quản trị hệ thống tạo và người dùng đã kích hoạt.
         var (targetId, first, _) = await admin.CreateUserAsync("nv.it", null, "Nhóm IT");
         (await AdminApi.ActivateAsync(factory, "nv.it", first)).Session.Dispose();
@@ -136,13 +136,13 @@ public sealed class TemporaryPasswordEscalationTests
         }
         using (var system = await admin.UpdateUserAsync(userName, roleNames: [baseRole, Demo.SystemRole]))
             await Expect.Problem(system, HttpStatusCode.Conflict, "temporary_password");
-        using (var viaRole = await admin.UpdateRoleAsync(baseRole, permissions: ["tab:throughput", "admin:audit"]))
+        using (var viaRole = await admin.UpdateRoleAsync(baseRole, permissions: ["container.tp_mix.view", "admin:audit"]))
         {
             var problem = await Expect.Problem(viaRole, HttpStatusCode.Conflict, "temporary_password");
             Assert.Contains("đặt lại mật khẩu", (string)problem["title"]!, StringComparison.OrdinalIgnoreCase);
         }
         Assert.Equal([baseRole], await RoleNamesAsync(admin, userName));
-        Assert.Equal(["tab:throughput"], Json.Strings((await admin.RoleAsync(baseRole))["permissions"]));
+        Assert.Equal(["container.tp_mix.view"], Json.Strings((await admin.RoleAsync(baseRole))["permissions"]));
 
         // Người biết mật khẩu P đăng nhập: không có quyền quản trị nào.
         using (var intruder = new ApiSession(factory))
@@ -168,34 +168,34 @@ public sealed class TemporaryPasswordEscalationTests
         await using var factory = new DvpApiFactory();
         var admin = await AdminApi.LoginAsync(factory);
         using var _ = admin.Session;
-        await admin.CreateRoleAsync("Nhóm IT", "tab:throughput");
+        await admin.CreateRoleAsync("Nhóm IT", "container.tp_mix.view");
         var assistant = await AssistantAsync(factory, admin);
         using var __ = assistant.Session;
         var (memberId, temporary, _) = await assistant.CreateUserAsync("new.it2", null, "Nhóm IT");
 
-        using (var grant = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["tab:throughput", "admin:audit"]))
+        using (var grant = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["container.tp_mix.view", "admin:audit"]))
             await Expect.Problem(grant, HttpStatusCode.Conflict, "temporary_password");
-        Assert.Equal(["tab:throughput"], Json.Strings((await admin.RoleAsync("Nhóm IT"))["permissions"]));
+        Assert.Equal(["container.tp_mix.view"], Json.Strings((await admin.RoleAsync("Nhóm IT"))["permissions"]));
 
         // Tài khoản bị khoá vẫn tính: mở khoá không đi qua bước kiểm này.
         using (var disable = await admin.Session.PostAsync($"/api/admin/users/{memberId}/disable"))
             await Expect.Status(disable, HttpStatusCode.NoContent);
-        using (var whileDisabled = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["tab:throughput", "admin:audit"]))
+        using (var whileDisabled = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["container.tp_mix.view", "admin:audit"]))
             await Expect.Problem(whileDisabled, HttpStatusCode.Conflict, "temporary_password");
         using (var enable = await admin.Session.PostAsync($"/api/admin/users/{memberId}/enable"))
             await Expect.Status(enable, HttpStatusCode.NoContent);
 
         // Đổi quyền số liệu thì không bị chặn.
-        using (var data = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["tab:throughput", "tab:finance"]))
+        using (var data = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["container.tp_mix.view", "finance.fn_revenue.view"]))
             await Expect.Status(data, HttpStatusCode.OK);
 
         var (owner, _) = await AdminApi.ActivateAsync(factory, "new.it2", temporary);
         owner.Dispose();
-        using (var afterChange = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["tab:throughput", "tab:finance", "admin:audit"]))
+        using (var afterChange = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["container.tp_mix.view", "finance.fn_revenue.view", "admin:audit"]))
             await Expect.Problem(afterChange, HttpStatusCode.Conflict, "temporary_password");
         using (var reset = await admin.Session.PostAsync($"/api/admin/users/{memberId}/reset-password"))
             await Expect.Status(reset, HttpStatusCode.OK);
-        using (var granted = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["tab:throughput", "tab:finance", "admin:audit"]))
+        using (var granted = await admin.UpdateRoleAsync("Nhóm IT", permissions: ["container.tp_mix.view", "finance.fn_revenue.view", "admin:audit"]))
             await Expect.Status(granted, HttpStatusCode.OK);
         Assert.Contains("admin:audit", Json.Strings((await admin.RoleAsync("Nhóm IT"))["permissions"]));
     }

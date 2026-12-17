@@ -226,7 +226,7 @@ public sealed class TosReportingTests
         var (admin, _) = await SessionsAsync(factory);
         await SyncAsync(admin, "2026-11-01", "2026-11-30");
 
-        // Quản trị hệ thống có data:sync nhưng không có tab:throughput.
+        // Quản trị hệ thống có data.sync nhưng không xem được màn Sản lượng.
         var hidden = Json.Objects((await admin.GetObjectAsync("/api/sync/vessels?month=2026-11"))["items"]).Single();
         Assert.Equal("SHIPA2026", (string?)hidden["shipKey"]);
         Assert.Equal("MSC", (string?)hidden["operator"]);
@@ -325,7 +325,7 @@ public sealed class TosReportingTests
     private static async Task<ApiSession> SyncOperatorAsync(DvpApiFactory factory)
     {
         var api = await AdminApi.LoginAsync(factory);
-        await api.CreateRoleAsync("Điều độ dữ liệu", "data:sync", "tab:throughput");
+        await api.CreateRoleAsync("Điều độ dữ liệu", [Rbac.DataSync, .. Rbac.LeavesOf("container.tp_"), .. Rbac.LeavesOf("roro.")]);
         var (_, temporary, _) = await api.CreateUserAsync("dieudo", null, "Điều độ dữ liệu");
         return (await AdminApi.ActivateAsync(factory, "dieudo", temporary)).Session;
     }

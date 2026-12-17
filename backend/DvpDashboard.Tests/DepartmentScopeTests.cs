@@ -12,7 +12,7 @@ namespace DvpDashboard.Tests;
 
 /// <summary>
 /// Test bắt buộc #4 (lọc phòng), #5 (xem toàn bộ), #6 (hồi quy A1: không lộ response giữa người dùng), theo contract v1.6 mục 8:
-/// chấm công TOS không có phòng ban, nên người chỉ xem phòng mình (<c>tab:workforce:own</c>) không nhận số nhân sự nào, chỉ nhận
+/// chấm công TOS không có phòng ban, nên người chỉ xem phòng mình (<c>hr.scope.own</c>) không nhận số nhân sự nào, chỉ nhận
 /// <c>scope</c> để giao diện giải thích. Người xem mọi phòng nhận số toàn cảng. Số kỳ vọng lấy từ dữ liệu TOS giả (<see cref="SyncedPortFixture"/>).
 /// </summary>
 public sealed class DepartmentScopeTests(SyncedPortFixture fixture) : IClassFixture<SyncedPortFixture>
@@ -111,8 +111,8 @@ public sealed class DepartmentScopeTests(SyncedPortFixture fixture) : IClassFixt
     /// PortMetrics vẫn không trả số. Mỗi lớp được kiểm riêng để bỏ 1 lớp là test đỏ.
     /// </summary>
     [Theory]
-    [InlineData(Permissions.WorkforceOwn, "KTVT")]
-    [InlineData(Permissions.Finance, "KTVT")]
+    [InlineData(Permissions.HrScopeOwn, "KTVT")]
+    [InlineData("finance.fn_revenue.view", "KTVT")]
     public async Task Viewer_without_all_scope_never_loads_or_computes_staff_numbers(string permission, string department)
     {
         var facts = Factory.Services.GetRequiredService<SyncedFactSource>();
@@ -120,7 +120,7 @@ public sealed class DepartmentScopeTests(SyncedPortFixture fixture) : IClassFixt
         var nov = new Slice(DateRange.OfMonth(2026, 11), Basis.Recording);
         var window = new DateRange(new DateOnly(2025, 1, 1), new DateOnly(2026, 12, 31));
         var limited = AccessScope.Of([permission], department);
-        var all = AccessScope.Of([Permissions.WorkforceAll], null);
+        var all = AccessScope.Of([Permissions.HrScopeAll], null);
 
         var own = await PortSnapshot.LoadAsync(facts, window, dashboards.DataStart, dashboards.ReportingEnd, PortFactKinds.All, limited, default);
         Assert.Empty(own.Staff);

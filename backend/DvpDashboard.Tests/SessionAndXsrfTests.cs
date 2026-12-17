@@ -43,7 +43,7 @@ public sealed class SessionAndXsrfTests(DvpApiFactory factory) : IClassFixture<D
         await session.LoginAsync(Demo.Admin, factory.DemoPassword);
 
         using var post = await session.PostAsync("/api/admin/roles",
-            new { name = "Không XSRF", description = "", permissions = new[] { "tab:throughput" } }, withXsrf: false);
+            new { name = "Không XSRF", description = "", permissions = new[] { "container.tp_mix.view" } }, withXsrf: false);
         await Expect.Problem(post, HttpStatusCode.BadRequest, "xsrf_invalid");
         using var delete = await session.Http.DeleteAsync("/api/admin/roles/abc");
         await Expect.Problem(delete, HttpStatusCode.BadRequest, "xsrf_invalid");

@@ -29,7 +29,7 @@ public sealed class QueryPipelineTests(DvpApiFactory factory) : IClassFixture<Dv
     {
         using var services = factory.Services.CreateScope();
         var sender = services.ServiceProvider.GetRequiredService<ISender>();
-        var scope = AccessScope.Of([Permissions.Throughput], null);
+        var scope = AccessScope.Of(["container.tp_monthly.view"], null);
         var result = await sender.Send(new GetThroughputQuery(new PeriodRequest(type, year, index, compare), scope));
         Assert.Null(result.Dashboard);
         Assert.Equal(field, result.Error?.Field);
@@ -43,7 +43,7 @@ public sealed class QueryPipelineTests(DvpApiFactory factory) : IClassFixture<Dv
     public async Task Period_validation_behavior_stops_before_handler()
     {
         var behavior = new PeriodValidationBehavior<GetThroughputQuery, DashboardResult>(factory.Services.GetRequiredService<DashboardService>());
-        var scope = AccessScope.Of([Permissions.Throughput], null);
+        var scope = AccessScope.Of(["container.tp_monthly.view"], null);
         var calls = 0;
         MessageHandlerDelegate<GetThroughputQuery, DashboardResult> next = (_, _) =>
         {
@@ -65,7 +65,7 @@ public sealed class QueryPipelineTests(DvpApiFactory factory) : IClassFixture<Dv
     {
         using var services = factory.Services.CreateScope();
         var handler = services.ServiceProvider.GetRequiredService<GetThroughputHandler>();
-        var scope = AccessScope.Of([Permissions.Throughput], null);
+        var scope = AccessScope.Of(["container.tp_monthly.view"], null);
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await handler.Handle(new GetThroughputQuery(new PeriodRequest("shift", null, null, null), scope), default));
     }

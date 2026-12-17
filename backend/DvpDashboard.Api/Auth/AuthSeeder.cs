@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using static DvpDashboard.Api.Auth.Permissions;
+using static DvpDashboard.Api.Auth.PermissionCatalog;
 
 namespace DvpDashboard.Api.Auth;
 
@@ -17,17 +18,21 @@ public static class AuthSeeder
 
     private sealed record DemoAccount(string UserName, string FullName, string? DepartmentCode, string[] Roles);
 
-    /// <summary>Vai trò mẫu (contract mục 4). Admin sửa được quyền của chúng trên giao diện.</summary>
+    /// <summary>
+    /// Vai trò mẫu (contract v1.9 mục 4.5). Admin sửa được quyền của chúng trên giao diện. Quyền bằng đúng kết quả migration
+    /// <c>Rbac3Level</c> trên bảng vai trò mẫu trước v1.9, để DB mới và DB nâng cấp như nhau. "Mọi mã" = mọi mã view và export của nhánh.
+    /// </summary>
     private static readonly SampleRole[] SampleRoles =
     [
         new(SystemRoleName, "Quản lý tài khoản, vai trò, xem nhật ký, đồng bộ TOS. Không xem số liệu.",
             [AdminUsers, AdminRoles, AdminAudit, DataSync], IsSystem: true),
-        new("Ban Giám đốc", "Xem mọi màn số liệu, lương của mọi phòng.", [Throughput, Operations, Finance, WorkforceAll]),
-        new("Khai thác", "Sản lượng và hiệu suất khai thác.", [Throughput, Operations]),
-        new("Kỹ thuật – Cơ giới", "Hiệu suất khai thác.", [Operations]),
-        new("Tài chính – Kế toán", "Màn Tài chính.", [Finance]),
-        new("Nhân sự", "Nhân sự & Lương của mọi phòng.", [WorkforceAll]),
-        new("Trưởng đơn vị", "Nhân sự & Lương của phòng mình.", [WorkforceOwn]),
+        new("Ban Giám đốc", "Xem mọi màn số liệu, lương của mọi phòng.",
+            [.. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("finance."), .. LeavesOf("hr.wf_"), HrScopeAll]),
+        new("Khai thác", "Sản lượng và hiệu suất khai thác.", [.. LeavesOf("container."), .. LeavesOf("roro.")]),
+        new("Kỹ thuật – Cơ giới", "Hiệu suất khai thác.", [.. LeavesOf("container.op_")]),
+        new("Tài chính – Kế toán", "Màn Tài chính.", [.. LeavesOf("finance.")]),
+        new("Nhân sự", "Nhân sự & Lương của mọi phòng.", [.. LeavesOf("hr.wf_"), HrScopeAll]),
+        new("Trưởng đơn vị", "Nhân sự & Lương của phòng mình.", [.. LeavesOf("hr.wf_"), HrScopeOwn]),
     ];
 
     /// <summary>Tài khoản demo (contract mục 9), chỉ seed ở Development hoặc khi bật Seed:DemoUsers.</summary>

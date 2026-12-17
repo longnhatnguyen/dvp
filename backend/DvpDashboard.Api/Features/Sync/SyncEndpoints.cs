@@ -20,18 +20,23 @@ public static class SyncEndpoints
             (await sender.Send(new RunTosSyncCommand(body, actor))).ToResult(run => Results.Ok(run)));
         sync.MapGet("/runs", async (string? page, string? pageSize, string? sort, string? dir, ISender sender, CancellationToken ct) =>
             (await sender.Send(new ListSyncRunsQuery(page, pageSize, sort, dir), ct)).ToResult(status => Results.Ok(status)));
-        // Số sản lượng của chuyến chỉ trả cho người được xem màn Sản lượng (contract v1.5, mục 12.3); data:sync không đủ.
+        // Số của chuyến chỉ trả cho người xem được màn tương ứng (contract v1.9 mục 12.3): container theo màn Sản lượng, RoRo theo màn
+        // RoRo; data.sync không đủ.
         sync.MapGet("/vessels", async (string? month, string? @operator, string? q, string? page, string? pageSize, string? sort, string? dir,
                 HttpContext http, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new ListVesselsQuery(month, @operator, q, page, pageSize, sort, dir, CanSeeThroughput(http)), ct))
+            (await sender.Send(new ListVesselsQuery(month, @operator, q, page, pageSize, sort, dir, NumbersFor(http)), ct))
                 .ToResult(list => Results.Ok(list)));
         sync.MapPut("/vessels/{shipKey}/period", async (string shipKey, VesselPeriodRequest? body, AdminActor actor, HttpContext http, ISender sender) =>
-            (await sender.Send(new UpdateVesselPeriodCommand(shipKey, body, actor, CanSeeThroughput(http))))
+            (await sender.Send(new UpdateVesselPeriodCommand(shipKey, body, actor, NumbersFor(http))))
                 .ToResult(visit => Results.Ok(visit)));
         return sync;
     }
 
-    private static bool CanSeeThroughput(HttpContext http) => AccessScope.From(http.User).Has(Permissions.Throughput);
+    private static VesselNumbers NumbersFor(HttpContext http)
+    {
+        var scope = AccessScope.From(http.User);
+        return new VesselNumbers(Containers: scope.CanView("throughput"), Roro: scope.CanView("roro"));
+    }
 }
 
 /// <summary>Đọc ngày/tháng từ chuỗi theo đúng định dạng contract.</summary>

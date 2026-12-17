@@ -72,20 +72,20 @@ public sealed class ConcurrencyStampTests(DvpApiFactory factory) : IClassFixture
             new { name, description = (string?)formA["description"], permissions, concurrencyStamp = stamp };
 
         // B gỡ quyền throughput; A lưu form cũ sẽ âm thầm cấp lại nếu không có stamp.
-        using (var saveB = await b.PutAsync($"/api/admin/roles/{formA["id"]}", Body(["tab:operations"], original)))
+        using (var saveB = await b.PutAsync($"/api/admin/roles/{formA["id"]}", Body(["container.op_dwell.view"], original)))
         {
             await Expect.Status(saveB, HttpStatusCode.OK);
             Assert.NotEqual(original, Stamp(await Json.ReadObjectAsync(saveB)));
         }
-        using (var staleA = await a.PutAsync($"/api/admin/roles/{formA["id"]}", Body(["tab:throughput", "tab:operations"], original)))
+        using (var staleA = await a.PutAsync($"/api/admin/roles/{formA["id"]}", Body(["container.tp_mix.view", "container.op_dwell.view"], original)))
             await Expect.Problem(staleA, HttpStatusCode.Conflict, "concurrency_conflict");
-        Assert.Equal(["tab:operations"], Json.Strings((await adminA.RoleAsync(name))["permissions"]));
+        Assert.Equal(["container.op_dwell.view"], Json.Strings((await adminA.RoleAsync(name))["permissions"]));
 
-        using (var missing = await a.PutAsync($"/api/admin/roles/{formA["id"]}", Body(["tab:operations"], null)))
+        using (var missing = await a.PutAsync($"/api/admin/roles/{formA["id"]}", Body(["container.op_dwell.view"], null)))
             await Expect.ValidationError(missing, "concurrencyStamp");
 
         var fresh = await adminA.RoleAsync(name);
-        using var saveA = await a.PutAsync($"/api/admin/roles/{fresh["id"]}", Body(["tab:throughput", "tab:operations"], Stamp(fresh)));
+        using var saveA = await a.PutAsync($"/api/admin/roles/{fresh["id"]}", Body(["container.tp_mix.view", "container.op_dwell.view"], Stamp(fresh)));
         await Expect.Status(saveA, HttpStatusCode.OK);
         Assert.NotEqual(Stamp(fresh), Stamp(await Json.ReadObjectAsync(saveA)));
     }

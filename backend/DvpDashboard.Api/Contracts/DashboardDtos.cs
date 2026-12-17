@@ -29,6 +29,7 @@ public sealed record KpiValueDto(
 /// <summary>
 /// Kind: bar-vs-line | line | stacked-bar | hbar | segments | calendar | waterfall.
 /// Series role: actual | compare | part | table (chỉ hiện ở bảng).
+/// <c>Actions</c> (v1.9): tập con của ["view", "export"], luôn có "view"; giao diện chỉ hiện nút tải Excel khi có "export" (contract mục 8).
 /// </summary>
 public sealed record ReportDto(
     string Id,
@@ -46,7 +47,8 @@ public sealed record ReportDto(
     IReadOnlyList<CalendarPointDto>? Calendar = null,
     string? KpiCode = null,
     string? Note = null,
-    string? Source = null);
+    string? Source = null,
+    IReadOnlyList<string>? Actions = null);
 
 public sealed record SeriesDto(
     string Name,

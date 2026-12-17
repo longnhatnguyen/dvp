@@ -48,22 +48,42 @@ internal static class RoleAdmin
         if (name.Length is < 2 or > 64) errors["name"] = ["Tên vai trò dài 2–64 ký tự."];
         if ((body?.Description ?? "").Trim().Length > 200) errors["description"] = ["Mô tả tối đa 200 ký tự."];
 
-        var raw = body?.Permissions ?? [];
-        var permissionErrors = new List<string>();
-        var unknown = raw.Where(p => p is null || !Permissions.Exists(p)).Select(p => p ?? "null").Distinct().ToList();
-        if (unknown.Count > 0) permissionErrors.Add($"Quyền không có trong danh mục: {string.Join(", ", unknown)}.");
-        if (raw.Contains(Permissions.WorkforceAll) && raw.Contains(Permissions.WorkforceOwn))
-            permissionErrors.Add("Không chọn cùng lúc 'Tất cả phòng ban' và 'Chỉ phòng mình'.");
+        var permissionErrors = PermissionErrors(body?.Permissions ?? []);
         if (permissionErrors.Count > 0) errors["permissions"] = permissionErrors.ToArray();
         return errors;
     }
 
-    /// <summary>Bỏ trùng, xếp theo thứ tự danh mục quyền.</summary>
-    internal static List<string> Normalize(IReadOnlyList<string?>? permissions)
+    /// <summary>
+    /// Luật quyền của vai trò (contract v1.9 mục 6), mỗi luật 1 câu liệt kê mã vi phạm. So khớp đúng ký tự: " x", "X" là mã lạ.
+    /// Không có wildcard: tick cả module trên giao diện được gửi lên thành các mã lá.
+    /// </summary>
+    internal static List<string> PermissionErrors(IReadOnlyList<string?> raw)
     {
-        var set = (permissions ?? []).Where(p => p is not null).ToHashSet(StringComparer.Ordinal);
-        return Permissions.All.Select(p => p.Code).Where(set.Contains).ToList();
+        var errors = new List<string>();
+        var unknown = raw.Where(p => p is null || !PermissionCatalog.Exists(p)).Select(p => p ?? "null").Distinct().ToList();
+        if (unknown.Count > 0) errors.Add($"Quyền không có trong danh mục: {string.Join(", ", unknown)}.");
+
+        var codes = PermissionCatalog.Ordered(raw);
+        var set = codes.ToHashSet(StringComparer.Ordinal);
+        var exportWithoutView = PermissionCatalog.Screens.SelectMany(s => s.Reports)
+            .Where(r => r.ExportCode is { } export && set.Contains(export) && !set.Contains(r.ViewCode))
+            .Select(r => r.ExportCode!)
+            .ToList();
+        if (exportWithoutView.Count > 0)
+            errors.Add($"Quyền xuất Excel cần quyền xem cùng báo cáo: {string.Join(", ", exportWithoutView)}.");
+
+        var hasAll = set.Contains(Permissions.HrScopeAll);
+        var hasOwn = set.Contains(Permissions.HrScopeOwn);
+        if (hasAll && hasOwn)
+            errors.Add("Không chọn cùng lúc 'Tất cả phòng ban' và 'Chỉ phòng mình'.");
+        // Phạm vi tính theo tài khoản (hợp các vai trò), nhưng vai trò mang báo cáo Nhân sự vẫn phải tự nói rõ phạm vi của nó.
+        if (!hasAll && !hasOwn && PermissionCatalog.LeavesOf("hr.").Any(set.Contains))
+            errors.Add("Quyền Nhân sự cần chọn phạm vi: tất cả phòng ban hoặc chỉ phòng mình.");
+        return errors;
     }
+
+    /// <summary>Bỏ trùng và mã ngoài danh mục, xếp theo thứ tự danh mục quyền.</summary>
+    internal static List<string> Normalize(IReadOnlyList<string?>? permissions) => PermissionCatalog.Ordered(permissions ?? []);
 
     internal static async Task<Dictionary<string, List<string>>> PermissionsByRoleAsync(AuthDbContext db)
     {
@@ -71,7 +91,7 @@ internal static class RoleAdmin
         return rows.GroupBy(r => r.RoleId).ToDictionary(g => g.Key, g => Normalize(g.Select(r => r.ClaimValue).ToList()));
     }
 
-    internal static bool IsAdminPermission(string permission) => permission.StartsWith("admin:", StringComparison.Ordinal);
+    internal static bool IsAdminPermission(string permission) => permission.StartsWith(Permissions.AdminPrefix, StringComparison.Ordinal);
 
     internal static IdentityRoleClaim<string> NewClaim(string roleId, string permission) =>
         new() { RoleId = roleId, ClaimType = AppClaims.Permission, ClaimValue = permission };
