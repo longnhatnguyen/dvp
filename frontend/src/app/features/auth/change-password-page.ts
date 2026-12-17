@@ -6,6 +6,7 @@ import { AuthService } from '../../core/auth';
 import { Message, passwordChecks, requestError, safeReturnUrl, toProblem } from '../../core/auth-rules';
 import { Icon } from '../../shared/icon';
 import { PasswordField } from './password-field';
+import { ThemeToggle } from '../../shared/theme-toggle';
 
 /**
  * Đổi mật khẩu (báo cáo UX mục 3.4): hai ô, không có ô nhập lại; quy tắc hiện sẵn và cập nhật khi gõ.
@@ -13,10 +14,11 @@ import { PasswordField } from './password-field';
  */
 @Component({
   selector: 'app-change-password-page',
-  imports: [ReactiveFormsModule, RouterLink, Icon, PasswordField],
+  imports: [ReactiveFormsModule, RouterLink, Icon, PasswordField, ThemeToggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
+      <app-theme-toggle />
       <section class="auth-card" aria-labelledby="cp-title">
         <div class="auth-brand">
           <img src="logo.png" alt="" width="44" height="44" />

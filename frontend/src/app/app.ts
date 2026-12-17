@@ -3,15 +3,17 @@ import { RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth';
 import { ThemeService } from './core/theme';
 import { Icon } from './shared/icon';
+import { ThemeToggle } from './shared/theme-toggle';
 
 /** Gốc của app. Khung có điều hướng nằm ở layout/shell (route cha), trang đăng nhập không có khung. */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, Icon],
+  imports: [RouterOutlet, Icon, ThemeToggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (auth.unavailable()) {
       <main class="auth-page">
+        <app-theme-toggle />
         <section class="auth-card" role="alert" aria-labelledby="offline-title">
           <div class="auth-brand">
             <img src="logo.png" alt="" width="44" height="44" />

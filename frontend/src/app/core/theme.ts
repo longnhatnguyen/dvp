@@ -75,6 +75,7 @@ export class ThemeService {
   private initialMode(): ThemeMode {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'light' || saved === 'dark') return saved;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    // Sáng là mặc định, không theo cài đặt hệ điều hành; người dùng tự chuyển sang tối khi cần.
+    return 'light';
   }
 }

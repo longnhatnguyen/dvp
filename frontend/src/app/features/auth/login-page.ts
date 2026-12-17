@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth';
 import { Message, loginError, toProblem } from '../../core/auth-rules';
 import { Icon } from '../../shared/icon';
 import { PasswordField } from './password-field';
+import { ThemeToggle } from '../../shared/theme-toggle';
 
 /** Khoá localStorage giữ tên đăng nhập. Chỉ giữ tên, không giữ mật khẩu hay phiên. */
 const REMEMBER_KEY = 'dvp.rememberedUser';
@@ -15,10 +16,11 @@ const REMEMBER_KEY = 'dvp.rememberedUser';
  */
 @Component({
   selector: 'app-login-page',
-  imports: [ReactiveFormsModule, Icon, PasswordField],
+  imports: [ReactiveFormsModule, Icon, PasswordField, ThemeToggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
+      <app-theme-toggle />
       <section class="auth-card" aria-labelledby="login-title">
         <div class="auth-brand">
           <img src="logo.png" alt="" width="44" height="44" />
