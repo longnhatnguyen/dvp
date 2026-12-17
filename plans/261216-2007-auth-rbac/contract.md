@@ -10,6 +10,8 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 - So sánh: `compare=prev` (kỳ trước liền kề) bên cạnh `yoy`; `plan` vẫn xử lý như `yoy` (chưa có kế hoạch, FE ghi "So kế hoạch: Đang phát triển"). `DashboardDto` thêm `compareStart`, `compareEnd`, `axis`; `PeriodDto` thêm `basis`; `MetaDto` thêm `periodTypes`, `compareModes`, `maxCustomDays` (mục 15).
 - Cách gom số: kỳ tháng/quý/năm/lũy kế theo kỳ ghi nhận của chuyến; kỳ ngày/tuần/tuỳ chọn theo ngày tác nghiệp. Khoảng dừng giữa tháng (kỳ đang lũy kế, kỳ so sánh của nó) chỉ tính tác nghiệp tới ngày cuối khoảng, nên so cùng kỳ của tháng đang chạy không còn lấy trọn tháng năm trước (mục 15.3).
 - Biểu đồ theo thời gian: kỳ ngắn (ngày, tuần, tuỳ chọn ≤ 62 ngày) có trục theo ngày; còn lại theo tháng (mục 15.4).
+- Sửa lỗi so cùng kỳ của kỳ đang lũy kế: v1.6 so 01–17/12/2026 với trọn 12/2025 (ô Sản lượng ra −37,2%). Từ v1.7 kỳ so sánh, cả cột tháng đang chạy trên biểu đồ và đường so sánh của nó, chỉ lấy tới cùng ngày (mục 15.3, 15.4). Áp cho tháng, quý, năm, lũy kế, tuỳ chọn.
+- Làm rõ (không đổi): tháng đã đồng bộ phủ mà TOS không có tác nghiệp thì số đếm/tổng là `0`, số chia (`bph`, `teu_per_call`…) là `null` vì mẫu bằng 0. `null` của số đếm chỉ có khi chưa phủ (mục 8).
 
 **v1.6 (17/12/2026, phase 2b plan 261217-1500): bỏ hết số mock, mọi số lấy từ TOS đã đồng bộ.** Có thay đổi phá vỡ (FE phải sửa):
 - Mọi KPI và báo cáo đọc số TOS đã đồng bộ (mục 12). KPI và báo cáo không có nguồn trong TOS bị **bỏ khỏi response** (không trả null hay 0); danh sách ở mục 13 "Chờ nguồn dữ liệu". Bảng giữ/bỏ từng KPI, báo cáo: mục 8.
@@ -654,6 +656,7 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 | `week`, `custom` ≤ 62 ngày | từng ngày của kỳ, "dd/MM"; `axis = "day"` | mọi ô | ngày tương ứng của khoảng so sánh, tên = `compareLabel` |
 | `custom` > 62 ngày | từng tháng chạm kỳ, cắt theo kỳ (tháng đầu, cuối có thể thiếu ngày), "T1/26"; `axis = "month"` | mọi ô | ô tương ứng của khoảng so sánh, tên = `compareLabel` |
 
+- Ô tháng chứa `dataEnd` bị cắt tại `dataEnd` (ví dụ 01–17/12), ô so sánh của nó cũng vậy (01–17/12 năm trước). Ô sau `dataEnd`: thực hiện null, đường so sánh vẫn là trọn tháng năm trước.
 - Ô theo `basis` của kỳ. Ô chưa phủ hoặc sau `dataEnd` là null. `subtitle`: "Theo tháng năm 2026 · TEU", "Theo ngày tháng 12/2026 · TEU", "Theo ngày 14–20/12/2026 · TEU", "Theo tháng 15/01–20/06/2026 · TEU".
 - `tp_calendar`: ngày tác nghiệp trong kỳ, mọi kiểu kỳ. Sparkline của ô KPI giữ như v1.6 (12 tháng kết thúc ở tháng của ngày cuối kỳ, theo kỳ ghi nhận).
 
