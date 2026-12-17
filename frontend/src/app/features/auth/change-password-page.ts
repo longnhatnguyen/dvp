@@ -22,7 +22,7 @@ import { ThemeToggle } from '../../shared/theme-toggle';
       <section class="auth-card" aria-labelledby="cp-title">
         <div class="auth-brand">
           <img src="logo.png" alt="" width="44" height="44" />
-          <div><b>Cảng Đình Vũ</b><span>Dashboard điều hành</span></div>
+          <div><b>Cảng Đình Vũ</b><span>DVP ONE</span></div>
         </div>
         @if (forced()) {
           <h1 id="cp-title">Đặt mật khẩu mới</h1>
@@ -61,11 +61,11 @@ import { ThemeToggle } from '../../shared/theme-toggle';
           </button>
         </form>
 
-        <p class="auth-foot">
+        <p class="auth-foot auth-foot--action">
           @if (forced()) {
-            <button type="button" class="btn btn--link" (click)="logout()">Đăng xuất</button>
+            <button type="button" class="btn btn--block" (click)="logout()">Đăng xuất</button>
           } @else {
-            <a class="btn btn--link" [routerLink]="backTree()">Huỷ, quay lại</a>
+            <a class="btn btn--block" [routerLink]="backTree()">Huỷ, quay lại</a>
           }
         </p>
       </section>
