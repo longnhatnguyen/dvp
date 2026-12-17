@@ -6,16 +6,14 @@
       @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
     </div>
     <div class="card__actions">
-      @if (!ranked()) {
-        <div class="seg" role="group" aria-label="Kiểu hiển thị">
-          <button type="button" [class.active]="view() === 'chart'" [attr.aria-pressed]="view() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
-            <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
-          </button>
-          <button type="button" [class.active]="view() === 'table'" [attr.aria-pressed]="view() === 'table'" (click)="view.set('table')" title="Xem bảng số liệu">
-            <app-icon name="table" [size]="15" /><span class="seg__label">Bảng</span>
-          </button>
-        </div>
-      }
+      <div class="seg" role="group" aria-label="Kiểu hiển thị">
+        <button type="button" [class.active]="view() === 'chart'" [attr.aria-pressed]="view() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
+          <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
+        </button>
+        <button type="button" [class.active]="view() === 'table'" [attr.aria-pressed]="view() === 'table'" (click)="view.set('table')" title="Xem bảng số liệu">
+          <app-icon name="table" [size]="15" /><span class="seg__label">Bảng</span>
+        </button>
+      </div>
       @if (formula()) {
         <button type="button" class="icon-btn" (click)="showInfo.set(!showInfo())" [attr.aria-expanded]="showInfo()" aria-label="Giải thích số liệu">
           <app-icon name="info" />
@@ -44,14 +42,14 @@
       <span class="sr-only">Đang tải số liệu</span>
     } @else if (isEmpty()) {
       <div class="empty" [style.height.px]="chartHeight()">Chưa có dữ liệu cho kỳ này</div>
-    } @else if (view() === 'table' && !ranked()) {
+    } @else if (view() === 'table') {
       <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: tableHeight() }" />
     } @else {
       <ng-container *ngTemplateOutlet="chartTpl; context: { $implicit: false }" />
     }
   </div>
 
-  @if (ranked() && !loading() && !isEmpty() && rankInfo().more) {
+  @if (ranked() && view() === 'chart' && !loading() && !isEmpty() && rankInfo().more) {
     <div class="card__foot">
       <button type="button" class="link-btn" (click)="openZoom()">Xem tất cả {{ rankInfo().count }} {{ rankInfo().noun }}<span aria-hidden="true"> →</span></button>
     </div>
