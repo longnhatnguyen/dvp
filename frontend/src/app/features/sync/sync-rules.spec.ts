@@ -40,12 +40,15 @@ describe('validateSyncRange (contract 12.1)', () => {
 
 describe('defaultSyncFrom: gợi ý giống luật server', () => {
   test('chưa có lần thành công: 01/01/2025', () => {
-    assert.equal(defaultSyncFrom([]), '2025-01-01');
-    assert.equal(defaultSyncFrom([run({ status: 'failed', to: '2026-12-17' })]), '2025-01-01');
+    assert.equal(defaultSyncFrom([], '2026-12-17'), '2025-01-01');
+    assert.equal(defaultSyncFrom([run({ status: 'failed', to: '2026-12-17' })], '2026-12-17'), '2025-01-01');
   });
   test('có rồi: đầu tháng trước tháng chứa `to` lớn nhất đã thành công, kể cả qua năm', () => {
-    assert.equal(defaultSyncFrom([run({ to: '2026-11-30' }), run({ to: '2026-12-17' }), run({ status: 'failed', to: '2027-01-02' })]), '2026-11-01');
-    assert.equal(defaultSyncFrom([run({ to: '2027-01-05' })]), '2026-12-01');
+    assert.equal(defaultSyncFrom([run({ to: '2026-11-30' }), run({ to: '2026-12-17' }), run({ status: 'failed', to: '2027-01-02' })], '2027-01-31'), '2026-11-01');
+    assert.equal(defaultSyncFrom([run({ to: '2027-01-05' })], '2027-01-31'), '2026-12-01');
+  });
+  test('v1.5: chỉ chọn `to` cũ hơn lần gần nhất thì lấy đầu tháng của `to`', () => {
+    assert.equal(defaultSyncFrom([run({ to: '2026-12-17' })], '2026-03-20'), '2026-03-01');
   });
 });
 

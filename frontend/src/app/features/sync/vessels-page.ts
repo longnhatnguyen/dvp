@@ -82,7 +82,7 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
                 <th scope="col" class="num">TEU</th>
                 <th scope="col" class="num">Cont</th>
                 <th scope="col" class="num">Xe RoRo</th>
-                @if (hasTonnes()) { <th scope="col" class="num">Tấn RoRo</th> }
+                <th scope="col" class="num">Tấn RoRo</th>
                 <th scope="col">Kỳ ghi nhận</th>
                 <th scope="col"><span class="sr-only">Thao tác</span></th>
               </tr>
@@ -102,7 +102,7 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
                   <td class="num">{{ n(v.teu) }}</td>
                   <td class="num">{{ n(v.boxes) }}</td>
                   <td class="num">{{ n(v.roroUnits) }}</td>
-                  @if (hasTonnes()) { <td class="num">{{ n(v.roroTonnes, 1) }}</td> }
+                  <td class="num">{{ n(v.roroTonnes, 1) }}</td>
                   <td>
                     <span class="period">{{ label(v.period) }}</span>
                     @if (v.isManual) {
@@ -189,8 +189,6 @@ export class VesselsPage {
   protected n(v: number | null | undefined, decimals = 0): string {
     return v == null ? '—' : v.toLocaleString('vi-VN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   }
-  /** Cột tấn RoRo chỉ có khi API trả trường này. */
-  protected readonly hasTonnes = computed(() => (this.list() ?? []).some(v => v.roroTonnes !== undefined));
   protected shipName(v: VesselVisit): string {
     return [v.shipId, v.voyage].filter(Boolean).join(' ') || v.shipKey;
   }

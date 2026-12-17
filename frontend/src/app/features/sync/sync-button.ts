@@ -155,7 +155,7 @@ export class SyncButton {
     const toText = this.to() ? displayDay(this.to()) : 'hôm nay';
     if (this.from()) return `Đồng bộ từ ${displayDay(this.from())} đến ${toText}. Số trong khoảng này được thay bằng số mới từ TOS.`;
     if (!this.runs.hasValue()) return `Để trống "Từ ngày" thì máy chủ tự chọn (lần đầu: từ 01/01/2025). Đến ngày để trống là hôm nay.`;
-    return `Để trống "Từ ngày" thì máy chủ tự chọn: từ ${displayDay(defaultSyncFrom(this.runs.value().items))} đến ${toText}.`;
+    return `Để trống "Từ ngày" thì máy chủ tự chọn: từ ${displayDay(defaultSyncFrom(this.runs.value().items, this.to() || this.today))} đến ${toText}.`;
   });
 
   protected summary = runSummary;

@@ -44,8 +44,7 @@ export interface VesselVisit {
   teu: number | null;
   boxes: number | null;
   roroUnits: number | null;
-  /** Tấn RoRo, nếu API có trả. */
-  roroTonnes?: number | null;
+  roroTonnes: number | null;
 }
 
 // ----- Khoảng ngày đồng bộ (12.1) -----
@@ -91,14 +90,15 @@ export function validateSyncRange(from: string, to: string, today: string): Rang
 
 /**
  * Ngày bắt đầu server sẽ tự chọn khi để trống ô "Từ ngày" (contract 12.1): chưa có lần thành công thì 01/01/2025,
- * có rồi thì ngày đầu của tháng trước tháng chứa `to` lớn nhất đã thành công. Chỉ để gợi ý trên form.
+ * có rồi thì ngày đầu của tháng trước tháng chứa `to` lớn nhất đã thành công. v1.5: kết quả lớn hơn `to`
+ * thì lấy ngày đầu tháng của `to`. Chỉ để gợi ý trên form.
  */
-export function defaultSyncFrom(runs: readonly SyncRun[]): string {
+export function defaultSyncFrom(runs: readonly SyncRun[], to: string): string {
   const last = runs.filter(r => r.status === 'succeeded').map(r => r.to).sort().pop();
   if (!last) return FIRST_SYNC_FROM;
   const [y, m] = last.split('-').map(Number);
-  const prev = new Date(Date.UTC(y, m - 2, 1));
-  return prev.toISOString().slice(0, 10);
+  const from = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10);
+  return from > to ? `${to.slice(0, 7)}-01` : from;
 }
 
 export interface SyncFailure {
