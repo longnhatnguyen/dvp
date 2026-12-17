@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DashboardState } from '../../core/dashboard-state';
 import { vnDateTime } from '../../core/data-source';
 import { Icon } from '../../shared/icon';
+import { MonthInput } from '../../shared/month-input';
 import { loadError } from '../admin/admin-api';
 import { PeriodForm } from './period-form';
 import { SyncService } from './sync-api';
@@ -16,7 +17,7 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
  */
 @Component({
   selector: 'app-vessels-page',
-  imports: [Icon, RouterLink, PeriodForm],
+  imports: [Icon, RouterLink, PeriodForm, MonthInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../admin/admin-shared.scss'],
   template: `
@@ -32,10 +33,7 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
 
     <div class="card bar" role="group" aria-label="Chọn tháng">
       <button type="button" class="icon-btn" (click)="go(-1)" [attr.aria-label]="'Tháng trước: ' + label(prev())"><app-icon name="chevronLeft" /></button>
-      <label class="month">
-        <span class="sr-only">Tháng</span>
-        <input class="input" type="month" name="thang" [value]="month()" [max]="current" (change)="setMonth($any($event.target).value)" />
-      </label>
+      <app-month-input class="month" label="Tháng ghi nhận" [value]="month()" [max]="current" (valueChange)="setMonth($event)" />
       <button type="button" class="icon-btn" (click)="go(1)" [disabled]="month() >= current" [attr.aria-label]="'Tháng sau: ' + label(next())"><app-icon name="chevron" /></button>
       <div role="status" class="done">
         @if (done(); as m) { <span><app-icon name="good" [size]="16" />{{ m }}</span> }
@@ -133,7 +131,7 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
     :host { display: block; }
     .lead { margin: -8px 0 16px; max-width: 80ch; font-size: 14px; color: var(--text-2); }
     .bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 16px; padding: 8px 12px; }
-    .month .input { width: 180px; }
+    .month { width: 180px; }
     .done { margin-left: auto; font-size: 13px; color: var(--text-1); span { display: inline-flex; align-items: center; gap: 6px; } .icon { color: var(--good-text); } }
     .stale { opacity: 0.6; }
     .table-wrap { overflow-x: auto; }
@@ -151,7 +149,7 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
     .act .btn { white-space: nowrap; }
     .empty { display: grid; gap: 8px; padding: 32px 16px; text-align: center; color: var(--text-2); p { margin: 0; } }
     .skel { height: 44px; margin-top: 8px; border-radius: 8px; background: var(--surface-2); }
-    @media (max-width: 600px) { .month .input { width: 150px; } .done { margin-left: 0; flex-basis: 100%; } }
+    @media (max-width: 600px) { .month { width: 150px; } .done { margin-left: 0; flex-basis: 100%; } }
   `,
 })
 export class VesselsPage {

@@ -100,59 +100,7 @@ function addMonths(day: string, n: number): string {
       &:disabled { cursor: not-allowed; opacity: 0.5; }
     }
 
-    .cal {
-      position: fixed; inset: auto; margin: 0;
-      width: 296px; padding: 12px;
-      border: 1px solid var(--border); border-radius: 14px;
-      background: var(--surface); color: var(--text-1);
-      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 16px 40px rgba(16, 24, 40, 0.16);
-      opacity: 1; transform: none;
-      transition: opacity 0.14s ease, transform 0.14s ease, overlay 0.14s allow-discrete, display 0.14s allow-discrete;
-      @starting-style { opacity: 0; transform: translateY(-4px); }
-    }
-    .cal:not(:popover-open) { opacity: 0; transform: translateY(-4px); }
-
-    .cal__head { display: flex; align-items: center; gap: 2px; margin-bottom: 8px; }
-    .cal__title { flex: 1; text-align: center; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
-    .cal__nav {
-      display: grid; place-items: center; width: 30px; height: 30px;
-      border: 0; border-radius: 8px; background: transparent; color: var(--text-2); cursor: pointer;
-      &:hover { background: var(--surface-2); color: var(--text-1); }
-    }
-
-    .cal__grid { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; }
-    th { padding: 4px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--text-3); text-align: center; }
-    th.cal__we { color: var(--critical-text); opacity: 0.8; }
-    td { padding: 0; text-align: center; }
-
-    .cal__day {
-      position: relative; width: 100%; aspect-ratio: 1; max-height: 36px;
-      border: 0; border-radius: 9px; background: transparent; color: var(--text-1);
-      font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer;
-      transition: background 0.1s, color 0.1s;
-      &:hover:not(:disabled):not(.is-selected) { background: var(--surface-2); }
-      &:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 1px; }
-      &.is-outside { color: var(--text-3); opacity: 0.55; }
-      &.is-today:not(.is-selected) { color: var(--brand-accent); font-weight: 700; }
-      &.is-today::after {
-        content: ''; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px;
-        border-radius: 50%; background: currentColor;
-      }
-      &.is-selected { background: var(--brand); color: #fff; font-weight: 650; }
-      &:disabled { color: var(--text-3); opacity: 0.35; cursor: not-allowed; }
-    }
-    :host-context([data-theme='dark']) .cal__day.is-selected { background: var(--brand-accent); color: #0b1220; }
-
-    .cal__foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-    .cal__link {
-      padding: 6px 10px; border: 0; border-radius: 8px; background: transparent;
-      color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer;
-      &:hover:not(:disabled) { background: var(--surface-2); color: var(--text-1); }
-      &:disabled { opacity: 0.4; cursor: not-allowed; }
-    }
-    .cal__link--strong { margin-left: auto; color: var(--brand-accent); font-weight: 600; }
-
-    @media (prefers-reduced-motion: reduce) { .cal, .cal__day { transition: none; } }
+    /* Khung lịch (.cal*) dùng chung với ô chọn tháng: nằm ở styles.scss. */
   `,
 })
 export class DateInput {
