@@ -1,6 +1,16 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.8)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.9)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.9 (17/12/2026, phase 3 plan 261217-1500: phân quyền 3 cấp module → báo cáo → thao tác, bám Function List mục 3).** Có thay đổi phá vỡ (⚠):
+- ⚠ Danh mục quyền mới dạng cây cố định (mục 4). Mã `<module>.<báo cáo>.<thao tác>`; module `container`, `roro`, `finance`, `hr`. Thao tác `view`, `export`. Mỗi màn có thêm 1 nút "Chỉ tiêu và cảnh báo" (`*_summary`) cho ô KPI và cảnh báo. Phạm vi Nhân sự `hr.scope.all` / `hr.scope.own`. Đồng bộ là **một** quyền `data.sync`. `admin:*` giữ nguyên.
+- ⚠ Bỏ `tab:throughput`, `tab:operations`, `tab:finance`, `tab:workforce:all`, `tab:workforce:own`, `data:sync`. Migration `Rbac3Level` chuyển mọi vai trò sang mã mới, không thừa không thiếu quyền (mục 4.4). Gửi mã cũ lên API vai trò: 400.
+- ⚠ `GET /api/admin/permissions` trả cây thay cho danh sách phẳng (mục 6). FE bỏ danh mục quyền chép tay (`admin.models.ts` `PERM`, `PERMISSIONS`), lấy cây từ API.
+- Dashboard chỉ trả báo cáo, KPI, cảnh báo người xem được phép, ở mọi màn kể cả Tổng quan (mục 8). `ReportDto.actions` cho biết hiện nút tải Excel hay không.
+- `MeDto` thêm `permissions`, `modules`. Giữ `tabs`, `workforceScope`, `admin`; `canSyncData` giữ tới v2.0 (mục 5).
+- RoRo có quyền riêng, hết "tạm đi theo `tab:throughput`" của v1.7. Hàng rời chưa có mã quyền (chưa có báo cáo). "Xem chi tiết" chưa có mã (chưa có drill-down). Cả hai hiện trên cây ở dạng "Đang phát triển".
+- "Xuất Excel" hiện chỉ ẩn nút, chưa chặn ở server (mục 4.3); chặn thật khi có endpoint xuất ở phase 4.
+- Mục 10 sửa cho khớp route thật của FE (`/container/san-luong`, `/container/khai-thac`, `/roro`, `/hang-roi`; đường dẫn cũ chuyển hướng). Mục 16 mới: test bắt buộc của phân quyền.
 
 **v1.8 (17/12/2026, bám Function List "Lũy kế từ đầu tháng, đầu quý, đầu năm").** Chỉ thêm:
 - Kiểu kỳ `mtd` (lũy kế từ đầu tháng) và `qtd` (lũy kế từ đầu quý), tham số `date`, cách làm như `ytd` (mục 15.1–15.5). Khác `ytd`: có `compare=prev`.
@@ -120,7 +130,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
   - `POST /api/auth/logout`
 
 ## 3. Phòng ban
-(v1.6) Danh mục cố định trong code (`Data/DepartmentCatalog.cs`), seed vào bảng `port.Departments` khi khởi động nếu thiếu mã nào, không bao giờ xoá hay sửa tên đã có. Dùng cho tài khoản (`departmentCode`) và phạm vi `tab:workforce:own`. Không phải số liệu, không lấy từ TOS.
+(v1.6) Danh mục cố định trong code (`Data/DepartmentCatalog.cs`), seed vào bảng `port.Departments` khi khởi động nếu thiếu mã nào, không bao giờ xoá hay sửa tên đã có. Dùng cho tài khoản (`departmentCode`) và phạm vi `hr.scope.own` (trước v1.9: `tab:workforce:own`). Không phải số liệu, không lấy từ TOS.
 
 | code | name |
 |---|---|
@@ -134,46 +144,132 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 | HCNS | Hành chính – Nhân sự |
 
 ## 4. Quyền
-Quyền lưu dưới dạng role claim, type `perm`.
+(v1.9) Quyền lưu dưới dạng role claim, type `perm`, **mỗi claim là 1 mã lá**. Không có wildcard: tick cấp module trên giao diện chỉ là thao tác UI, lưu thành các mã lá. Báo cáo mới thêm sau này phải kèm migration cấp quyền (mục 4.4), không tự mở cho ai.
+
+Danh mục cố định trong code (`Auth/PermissionCatalog.cs`). So khớp mã **đúng từng ký tự** (phân biệt hoa thường, không trim).
+
+### 4.1 Cây quyền
+`V` = có mã `.view`, `X` = có mã `.export`. "Xem chi tiết" chưa có mã (mục 4.3).
+
+| Module | Màn | Nút báo cáo (mã gốc) | Tên hiển thị | V | X | Mở gì |
+|---|---|---|---|---|---|---|
+| `container` Container | Sản lượng (`throughput`) | `container.tp_summary` | Chỉ tiêu và cảnh báo | ✓ | | KPI `teu`, `vessel_calls`, `boxes`, `teu_per_call`, `empty_ratio`; cảnh báo `empty_ratio` |
+| | | `container.tp_monthly` | Sản lượng thông qua | ✓ | ✓ | báo cáo `tp_monthly`; ở Tổng quan: `ov_teu` |
+| | | `container.tp_mix` | Cơ cấu sản lượng | ✓ | ✓ | `tp_mix` |
+| | | `container.tp_lines` | Sản lượng theo hãng khai thác | ✓ | ✓ | `tp_lines` |
+| | | `container.tp_calendar` | Sản lượng theo ngày | ✓ | ✓ | `tp_calendar` |
+| | | `container.tp_calls` | Lượt tàu | ✓ | ✓ | `tp_calls` |
+| | Hiệu suất khai thác (`operations`) | `container.op_summary` | Chỉ tiêu và cảnh báo | ✓ | | KPI `bph`, `port_stay`, `berth_occupancy`, `dwell_time`, `truck_turnaround`; cảnh báo `berth_occupancy` |
+| | | `container.op_productivity` | Năng suất giải phóng tàu | ✓ | ✓ | `op_productivity` |
+| | | `container.op_vessel_time` | Thời gian bình quân 1 lượt tàu ở cảng | ✓ | ✓ | `op_vessel_time` |
+| | | `container.op_occupancy` | Chiếm dụng cầu bến | ✓ | ✓ | `op_occupancy` |
+| | | `container.op_dwell` | Thời gian lưu bãi | ✓ | ✓ | `op_dwell` |
+| | | `container.op_truck` | Thời gian xe qua cảng | ✓ | ✓ | `op_truck` |
+| `roro` RoRo | RoRo (`roro`) | `roro.rr_summary` | Chỉ tiêu | ✓ | | KPI `roro_units`, `roro_tonnes`, `roro_calls`, `roro_units_per_call` |
+| | | `roro.rr_units` | Số xe RoRo | ✓ | ✓ | `rr_units`; ở Tổng quan: `ov_roro_units` |
+| | | `roro.rr_tonnes` | Khối lượng RoRo | ✓ | ✓ | `rr_tonnes` |
+| | | `roro.rr_calls` | Lượt tàu RoRo | ✓ | ✓ | `rr_calls` |
+| | | `roro.rr_mix` | Cơ cấu RoRo theo chiều | ✓ | ✓ | `rr_mix` |
+| | | `roro.rr_operators` | RoRo theo hãng khai thác | ✓ | ✓ | `rr_operators` |
+| `bulk` Hàng rời | — | (chưa có) | Đang phát triển | | | Không mã nào (lý do dưới bảng) |
+| `finance` Tài chính | Tài chính (`finance`) | `finance.fn_summary` | Chỉ tiêu | ✓ | | KPI `revenue`, `revenue_per_teu` |
+| | | `finance.fn_revenue` | Doanh thu | ✓ | ✓ | `fn_revenue` |
+| | | `finance.fn_unit` | Doanh thu trên mỗi TEU | ✓ | ✓ | `fn_unit` |
+| `hr` Nhân sự | Nhân sự (`workforce`) | `hr.wf_summary` | Chỉ tiêu | ✓ | | KPI `headcount`, `teu_per_worker` |
+| | | `hr.wf_productivity` | Năng suất lao động | ✓ | ✓ | `wf_productivity` |
+| | | `hr.wf_headcount` | Lao động khối khai thác | ✓ | ✓ | `wf_headcount` |
+
+Ví dụ mã lá: `container.tp_monthly.view`, `container.tp_monthly.export`, `roro.rr_summary.view`.
+
+Mã ngoài cây báo cáo:
 
 | code | Nhóm | Tên hiển thị |
 |---|---|---|
-| `tab:throughput` | Màn hình | Sản lượng (v1.7: mở cả màn RoRo, tạm tới phase 3) |
-| `tab:operations` | Màn hình | Hiệu suất khai thác |
-| `tab:finance` | Màn hình | Tài chính |
-| `tab:workforce:all` | Nhân sự & Lương | Tất cả phòng ban |
-| `tab:workforce:own` | Nhân sự & Lương | Chỉ phòng mình |
+| `hr.scope.all` | Nhân sự (phạm vi) | Tất cả phòng ban |
+| `hr.scope.own` | Nhân sự (phạm vi) | Chỉ phòng mình |
+| `data.sync` | Dữ liệu | Đồng bộ TOS, sửa kỳ ghi nhận |
 | `admin:users` | Quản trị | Quản lý tài khoản |
 | `admin:roles` | Quản trị | Quản lý vai trò |
 | `admin:audit` | Quản trị | Xem nhật ký |
-| `data:sync` | Dữ liệu | Đồng bộ TOS, sửa kỳ ghi nhận (v1.4, tạm thời: phase 3 map sang mô hình 3 cấp) |
 
-`data:sync` không phải quyền `admin:*`: không chịu các luật riêng của quyền quản trị ở mục 6, không mở thêm tab nào.
+Tổng 49 mã: 22 Container, 11 RoRo, 5 Tài chính, 7 Nhân sự, 1 Dữ liệu, 3 Quản trị. Vai trò rộng nhất (Ban Giám đốc) có 44 claim.
 
-Quyền hiệu lực của một tài khoản là hợp quyền của mọi vai trò nó có:
-- `workforceScope`:
-  - `"all"` nếu có `tab:workforce:all`;
-  - `"own"` nếu có `tab:workforce:own` **và** tài khoản có phòng ban;
-  - `null` nếu không rơi vào hai trường hợp trên.
-- `tabs`, theo thứ tự `overview, throughput, roro, operations, workforce, finance`:
-  - `overview` có khi tài khoản có ít nhất 1 màn số liệu khác;
-  - `roro` (v1.7) có khi có `tab:throughput` (tạm thời, tới phase 3 phân quyền theo module);
-  - `workforce` có khi `workforceScope` khác null.
-- `admin`: tập con của `["users","roles","audit"]`, lấy từ các quyền `admin:*`.
+- **Nút `*_summary` chỉ có `view`:** ô KPI không có nút tải. `*_summary.export` không có trong danh mục (400).
+- **Tổng quan không có mã riêng.** KPI ở Tổng quan theo nút summary của màn gốc (bảng "KPI theo màn" mục 8). `ov_teu` theo `container.tp_monthly`, `ov_roro_units` theo `roro.rr_units`: cùng biểu đồ, cùng số.
+- **Hàng rời chưa có mã:** chưa có báo cáo nào (mẫu Excel hàng rời đang chờ). Mã không mở gì là mã vô nghĩa admin vẫn tick được. Phase 5 thêm `bulk.<báo cáo>.view|export` (và quyền nhập Excel nếu cần) kèm migration. `bulk.*` gửi lên hiện giờ: 400.
+- **`data.sync` không phải quyền `admin:*`:** không chịu các luật riêng của quyền quản trị ở mục 6, không mở màn nào. Bất biến: **không mã nào ngoài 3 mã quản trị bắt đầu bằng `admin:`**, vì luật chống leo thang (mục 6) và các truy vấn kiểm quyền quản trị dựa trên tiền tố này.
 
-DB đã có từ trước v1.4: migration thêm `data:sync` một lần cho mọi vai trò hệ thống. Admin gỡ đi thì không tự thêm lại.
+### 4.2 Quyền hiệu lực
+Hợp quyền của mọi vai trò tài khoản có.
 
+| Trường | Cách tính |
+|---|---|
+| `workforceScope` | `"all"` nếu có `hr.scope.all`; `"own"` nếu có `hr.scope.own` **và** tài khoản có phòng ban; còn lại `null` |
+| Màn `throughput` / `operations` / `roro` / `finance` xem được | Có ít nhất 1 mã `.view` của màn đó (cột "Màn" ở 4.1) |
+| Màn `workforce` xem được | Có ít nhất 1 mã `hr.*.view` **và** `workforceScope` khác null |
+| `overview` | Có ít nhất 1 màn số liệu khác (như trước v1.9) |
+| `tabs` | Các màn xem được, thứ tự `overview, throughput, roro, operations, workforce, finance` (không đổi) |
+| `modules` (v1.9) | Module có ít nhất 1 màn xem được, thứ tự `container, roro, finance, hr`. Không có `bulk` |
+| Báo cáo, KPI, cảnh báo | Mục 8 |
+| `admin` | Tập con của `["users","roles","audit"]`, lấy từ các quyền `admin:*` (không đổi) |
+
+Phạm vi Nhân sự tính theo tài khoản, không theo từng vai trò: vai trò A (`hr.scope.own` + `hr.wf_summary.view`) cộng vai trò B (`hr.scope.all` + `hr.wf_headcount.view`) thì `wf_summary` cũng xem mọi phòng. Giống luật `tab:workforce:*` trước v1.9.
+
+### 4.3 Thao tác
+
+| Thao tác | Mã | Trạng thái | Ghi chú |
+|---|---|---|---|
+| Xem | `.view` | Có | Server lọc: báo cáo không có `.view` thì không dựng, không có trong response |
+| Xuất Excel | `.export` | Có | ⚠ Hiện chỉ ẩn nút: Excel dựng ở trình duyệt từ số đã có trong response, nên **chưa phải ranh giới bảo mật** (người chỉ có `view` vẫn chép được bảng). Chặn thật khi có endpoint xuất phía server (phase 4). Giao diện vai trò ghi rõ điều này cạnh cột "Xuất Excel" |
+| Xem chi tiết (drill-down) | chưa có | Đang phát triển | Chưa có tính năng nào nên chưa có mã. Khi làm drill-down: thêm mã `.detail` kèm migration (mặc định cấp cho ai đang có `.view` cùng báo cáo, trừ khi user chốt khác lúc đó) |
+| Đồng bộ | `data.sync` | Có | Một quyền chung, không theo module (user chốt 17/12/2026) |
+
+### 4.4 Migration `Rbac3Level` (DB auth)
+Chạy trong 1 transaction. Với mỗi vai trò có mã cũ: thêm các mã mới (`INSERT … WHERE NOT EXISTS`), rồi xoá mã cũ. Mọi báo cáo được cấp cả `view` lẫn `export` (trước v1.9 ai xem màn cũng tải được Excel), nút summary cấp `view`.
+
+| Mã cũ | Mã mới |
+|---|---|
+| `tab:throughput` | `container.tp_summary.view`; `container.tp_{monthly,mix,lines,calendar,calls}.{view,export}`; `roro.rr_summary.view`; `roro.rr_{units,tonnes,calls,mix,operators}.{view,export}` (v1.7: RoRo đi theo Sản lượng) |
+| `tab:operations` | `container.op_summary.view`; `container.op_{productivity,vessel_time,occupancy,dwell,truck}.{view,export}` |
+| `tab:finance` | `finance.fn_summary.view`; `finance.fn_{revenue,unit}.{view,export}` |
+| `tab:workforce:all` | `hr.scope.all`; `hr.wf_summary.view`; `hr.wf_{productivity,headcount}.{view,export}` |
+| `tab:workforce:own` | Như dòng trên, thay `hr.scope.all` bằng `hr.scope.own`. Vai trò có cả hai (không tạo được qua API, chỉ khi sửa tay DB) thì chỉ lấy `all`, như cách tính trước v1.9 |
+| `data:sync` | `data.sync` |
+| `admin:*` | Giữ nguyên |
+| Mã lạ khác | Giữ nguyên, không đụng; validate báo lỗi khi admin sửa vai trò đó |
+
+- **Idempotent:** chạy lại không còn mã cũ nên không làm gì; `NOT EXISTS` chống trùng.
+- Vai trò bị đổi claim được đặt `ConcurrencyStamp` mới: form vai trò mở từ trước khi nâng cấp mà lưu lại thì nhận 409 `concurrency_conflict`.
+- Không đổi `SecurityStamp` của tài khoản (đổi là đăng xuất mọi người). Phiên có cookie cấp chưa tới 1 phút trước khi nâng cấp có thể nhận 403 `forbidden_tab` tới lần làm mới claims (≤ 1 phút, mục 2); FE đã tải lại `me` khi gặp 403.
+- Migration không ghi nhật ký.
+- **Down** bỏ mất độ mịn và chỉ **thu hẹp**, không mở rộng quyền (CR7 chốt 17/12/2026):
+
+| Vai trò có | Down thêm |
+|---|---|
+| Ít nhất 1 mã `container.tp_*` | `tab:throughput` |
+| Ít nhất 1 mã `container.op_*` | `tab:operations` |
+| Ít nhất 1 mã `finance.*` | `tab:finance` |
+| `hr.scope.all` (hoặc `own`) và ít nhất 1 mã `hr.wf_*.view` | `tab:workforce:all` (hoặc `own`) |
+| `data.sync` | `data:sync` |
+
+Rồi xoá mọi mã mới. Vai trò chỉ có `roro.*` mất quyền RoRo khi Down, không tự được mở cả màn Sản lượng.
+
+DB đã có từ trước v1.4: migration thêm `data:sync` (v1.9: thành `data.sync`) một lần cho mọi vai trò hệ thống. Admin gỡ đi thì không tự thêm lại.
+
+### 4.5 Vai trò mẫu
 Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò còn rỗng. Sau đó admin sửa quyền, đổi tên hay xoá vai trò thì lần khởi động sau không tạo lại, để vai trò quyền rộng không tự sống lại. Tài khoản admin và demo vẫn seed theo `userName`.
+
+(v1.9) Quyền của vai trò mẫu bằng đúng kết quả migration của bảng trước v1.9, để DB mới và DB nâng cấp như nhau. "Mọi mã" = mọi mã lá trong danh mục của nhánh đó (view và export).
 
 | Vai trò | Quyền | Hệ thống |
 |---|---|---|
-| Quản trị hệ thống | admin:users, admin:roles, admin:audit, data:sync | ✓ |
-| Ban Giám đốc | tab:throughput, tab:operations, tab:finance, tab:workforce:all | |
-| Khai thác | tab:throughput, tab:operations | |
-| Kỹ thuật – Cơ giới | tab:operations | |
-| Tài chính – Kế toán | tab:finance | |
-| Nhân sự | tab:workforce:all | |
-| Trưởng đơn vị | tab:workforce:own | |
+| Quản trị hệ thống | `admin:users`, `admin:roles`, `admin:audit`, `data.sync` | ✓ |
+| Ban Giám đốc | Mọi mã `container.*`, `roro.*`, `finance.*`, `hr.wf_*`; `hr.scope.all` | |
+| Khai thác | Mọi mã `container.*`, `roro.*` | |
+| Kỹ thuật – Cơ giới | Mọi mã `container.op_*` | |
+| Tài chính – Kế toán | Mọi mã `finance.*` | |
+| Nhân sự | Mọi mã `hr.wf_*`; `hr.scope.all` | |
+| Trưởng đơn vị | Mọi mã `hr.wf_*`; `hr.scope.own` | |
 
 ## 5. Endpoints đăng nhập
 | Method, path | Request | Response | Lỗi |
@@ -194,11 +290,16 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
   "tabs": ["overview", "operations", "workforce"],
   "workforceScope": "own",
   "admin": [],
-  "canSyncData": false
+  "canSyncData": false,
+  "permissions": ["container.op_summary.view", "container.op_productivity.view", "container.op_productivity.export", "…", "hr.scope.own"],
+  "modules": ["container", "hr"]
 }
 ```
 - `department` là `null` khi tài khoản không thuộc phòng nào.
-- `canSyncData` (v1.4): có quyền `data:sync`. FE hiện nút "Đồng bộ" và màn kỳ ghi nhận khi là `true`.
+- `canSyncData` (v1.4; v1.9: = có `data.sync`): FE hiện nút "Đồng bộ" và màn kỳ ghi nhận khi là `true`. Giữ tới v2.0 để FE cũ không vỡ; FE mới đọc `permissions`.
+- `permissions` (v1.9): mọi mã hiệu lực (hợp các vai trò), chỉ mã có trong danh mục (mục 4), theo thứ tự danh mục, không trùng. Có cả `admin:*`, `data.sync`. Nút tải Excel thì dùng `ReportDto.actions` (mục 8), không tự suy từ đây.
+- `modules` (v1.9): mục 4.2. FE dựng menu module từ đây.
+- `tabs`, `workforceScope`, `admin`: giữ, không bỏ. `tabs` là đơn vị route (mục 10); `workforceScope` phụ thuộc cả phòng ban nên không suy được từ `permissions`.
 - **Mật khẩu**
   - Dài ≥ 10 ký tự, có ít nhất 1 chữ cái và 1 chữ số.
   - Mật khẩu mới phải khác mật khẩu hiện tại.
@@ -215,7 +316,7 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
 | `POST /api/admin/users/{id}/reset-password` | admin:users | | 200 `{ "temporaryPassword" }`. Gỡ cả khoá tạm, để mật khẩu tạm dùng được ngay. |
 | `POST /api/admin/users/{id}/disable` | admin:users | | 204 |
 | `POST /api/admin/users/{id}/enable` | admin:users | | 204 (gỡ cả khoá tạm) |
-| `GET /api/admin/permissions` | admin:roles | | `[{ "code", "group", "name" }]` theo bảng mục 4 |
+| `GET /api/admin/permissions` | admin:roles | | ⚠ (v1.9) `PermissionTreeDto`, xem dưới. Trước v1.9 là mảng phẳng `[{ "code", "group", "name" }]` |
 | `GET /api/admin/roles` | admin:users **hoặc** admin:roles | | `RoleDto[]` |
 | `POST /api/admin/roles` | admin:roles | `{ "name", "description", "permissions" }` | 201 `RoleDto` |
 | `PUT /api/admin/roles/{id}` | admin:roles | như POST, thêm `concurrencyStamp` | 200 `RoleDto` |
@@ -236,8 +337,50 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
   "concurrencyStamp": "3f0c…"
 }
 // RoleDto
-{ "id": "…", "name": "Trưởng đơn vị", "description": "…", "permissions": ["tab:workforce:own"], "userCount": 3, "system": false, "concurrencyStamp": "9a1e…" }
+{ "id": "…", "name": "Trưởng đơn vị", "description": "…", "permissions": ["hr.wf_summary.view", "hr.wf_productivity.view", "hr.wf_productivity.export", "hr.wf_headcount.view", "hr.wf_headcount.export", "hr.scope.own"], "userCount": 3, "system": false, "concurrencyStamp": "9a1e…" }
 ```
+
+**Cây quyền (v1.9), `GET /api/admin/permissions`**
+
+```json
+// PermissionTreeDto
+{
+  "actions": [
+    { "code": "view", "name": "Xem", "status": "active" },
+    { "code": "export", "name": "Xuất Excel", "status": "active" },
+    { "code": "detail", "name": "Xem chi tiết", "status": "coming_soon" }
+  ],
+  "modules": [
+    { "code": "container", "name": "Container", "status": "active",
+      "screens": [
+        { "code": "throughput", "name": "Sản lượng",
+          "reports": [
+            { "code": "container.tp_summary", "name": "Chỉ tiêu và cảnh báo",
+              "permissions": [ { "code": "container.tp_summary.view", "action": "view" } ] },
+            { "code": "container.tp_monthly", "name": "Sản lượng thông qua",
+              "permissions": [ { "code": "container.tp_monthly.view", "action": "view" }, { "code": "container.tp_monthly.export", "action": "export" } ] }
+          ] }
+      ],
+      "scope": null },
+    { "code": "bulk", "name": "Hàng rời", "status": "coming_soon", "screens": [], "scope": null },
+    { "code": "hr", "name": "Nhân sự", "status": "active", "screens": [ … ],
+      "scope": [ { "code": "hr.scope.all", "name": "Tất cả phòng ban" }, { "code": "hr.scope.own", "name": "Chỉ phòng mình" } ] }
+  ],
+  "groups": [
+    { "code": "data", "name": "Dữ liệu", "permissions": [ { "code": "data.sync", "name": "Đồng bộ TOS, sửa kỳ ghi nhận" } ] },
+    { "code": "admin", "name": "Quản trị", "permissions": [ { "code": "admin:users", "name": "Quản lý tài khoản" }, … ] }
+  ]
+}
+```
+- Thứ tự mảng là thứ tự hiển thị, đúng mục 4.1. `status = "coming_soon"`: FE hiện mờ, không tick được, không có mã.
+- `screens` chỉ để gom nhóm trên giao diện (Container có 2 màn); mã quyền không chứa màn.
+- ⚠ FE bỏ `PERM`, `PERMISSIONS` chép tay trong `features/admin/admin.models.ts`, lấy cây từ endpoint này (một nguồn duy nhất).
+- Giao diện vai trò:
+  - module → màn → báo cáo, cột Xem / Xuất Excel / Xem chi tiết (mờ);
+  - checkbox cấp module và cấp màn chọn mọi mã lá `view` và `export` của nhánh (tri-state);
+  - tick Xuất tự tick Xem; bỏ Xem tự bỏ Xuất;
+  - radio phạm vi Nhân sự; "Đồng bộ" ở nhóm Dữ liệu.
+- `RoleDto.permissions`: mảng mã lá theo thứ tự danh mục.
 
 **Trạng thái tài khoản (`status`)**
 - `disabled`: Admin đã khoá.
@@ -257,7 +400,7 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
 | `departmentCode` | `null` hoặc một mã có trong mục 3 |
 | `roleIds` | Có ít nhất 1 vai trò, và vai trò nào cũng phải tồn tại |
 
-Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` là null, trả lỗi `errors.departmentCode`.
+Nếu tài khoản có vai trò chứa `hr.scope.own` (trước v1.9: `tab:workforce:own`) mà `departmentCode` là null, trả lỗi `errors.departmentCode`.
 
 *Vai trò*
 
@@ -265,7 +408,19 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 |---|---|
 | `name` | 2–64 ký tự |
 | `description` | ≤ 200 ký tự |
-| `permissions` | Phải nằm trong danh mục quyền. Không được có đồng thời `tab:workforce:all` và `tab:workforce:own`. |
+| `permissions` | (v1.9) Theo bảng "Validate quyền của vai trò" dưới đây |
+
+*Validate quyền của vai trò (v1.9).* 400 `validation`, mọi lỗi gom vào `errors.permissions` (mảng câu tiếng Việt, mỗi luật 1 câu, liệt kê mã vi phạm).
+
+| Luật | Ví dụ bị từ chối | Câu lỗi |
+|---|---|---|
+| Mã phải có trong danh mục (mục 4), khớp đúng ký tự | `tab:throughput`, `data:sync`, `Container.tp_monthly.view`, `" container.tp_monthly.view"`, `container.tp_summary.export`, `container.tp_monthly.detail`, `bulk.x.view`, `container.*`, `null` | "Quyền không có trong danh mục: …" |
+| `export` cần `view` cùng báo cáo | `container.tp_mix.export` thiếu `container.tp_mix.view` | "Quyền xuất Excel cần quyền xem cùng báo cáo: …" |
+| Không cùng lúc 2 phạm vi Nhân sự | `hr.scope.all` + `hr.scope.own` | "Không chọn cùng lúc 'Tất cả phòng ban' và 'Chỉ phòng mình'." |
+| Báo cáo Nhân sự cần phạm vi | `hr.wf_summary.view` không kèm `hr.scope.*` | "Quyền Nhân sự cần chọn phạm vi: tất cả phòng ban hoặc chỉ phòng mình." |
+
+- Trùng mã: bỏ trùng, không lỗi. Danh sách rỗng: hợp lệ.
+- `hr.scope.*` không kèm báo cáo Nhân sự nào: hợp lệ, không mở gì.
 
 **Xung đột (409)**
 
@@ -289,7 +444,7 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 
 Lý do: tài khoản chỉ có `admin:users` không được tự nâng mình lên quản trị hệ thống, kể cả đường vòng là đặt lại mật khẩu của quản trị hệ thống rồi đăng nhập thay (VAN_DIJK N1). FE hiện các lựa chọn đó ở dạng chỉ đọc kèm lý do khi người đang đăng nhập không giữ vai trò hệ thống.
 
-Chấp nhận: người có `admin:users` gán được vai trò số liệu (kể cả Ban Giám đốc) cho tài khoản thường, và người có `admin:roles` sửa được quyền `tab:*` của vai trò. Đó là bản chất của hai quyền này; nhật ký ghi lại mọi lần.
+Chấp nhận: người có `admin:users` gán được vai trò số liệu (kể cả Ban Giám đốc) cho tài khoản thường, và người có `admin:roles` sửa được quyền số liệu (`container.*`, `roro.*`, `finance.*`, `hr.*`) và `data.sync` của vai trò (v1.9). Luật chống leo thang ở trên giữ nguyên ở v1.9: vẫn dựa trên tiền tố `admin:`. Đó là bản chất của hai quyền này; nhật ký ghi lại mọi lần.
 
 ## 7. Nhật ký
 `GET /api/admin/audit?from=2026-12-01&to=2026-12-16&user=kythuat&action=login&page=1&pageSize=50`
@@ -344,7 +499,7 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
   1. 401;
   2. 403 `must_change_password`;
   3. 404 nếu tab không tồn tại;
-  4. 403 `forbidden_tab`;
+  4. 403 `forbidden_tab` (màn không xem được theo mục 4.2);
   5. 400 nếu kỳ sai.
 
   Gọi tab workforce hoặc finance thành công thì ghi `view.workforce` hoặc `view.finance`, kèm kỳ và phạm vi.
@@ -387,21 +542,24 @@ Chưa gán `kpiCode`: `tp_mix`, `tp_lines`, `tp_calendar`, `rr_mix`, `rr_operato
 - `detail`: KPI dạng % ghi chênh lệch bằng điểm %, ví dụ `"31,2% · ngưỡng 25,0% (+6,2 điểm %)"`.
 - **FE:** có `value` và `reference` thì tự định dạng theo mục 11. Liên kết sâu theo `kpiCode` (khớp `report.kpiCode`).
 
-**Lọc theo quyền**
+**Lọc theo quyền (v1.9, thay bản cũ)**
 
-Tất cả đều làm ở server, trước khi tính.
+Tất cả làm ở server, **trước khi tính**: báo cáo không được xem thì không dựng.
 
-*Overview:* chỉ giữ KPI nào có màn gốc được phép.
-
-| Màn gốc | KPI ở Tổng quan |
+| Khối | Có trong response khi |
 |---|---|
-| throughput | teu, vessel_calls |
-| roro (v1.7) | roro_units, roro_tonnes |
-| operations | bph, port_stay |
+| Báo cáo `X` ở màn của nó | Có `<module>.X.view` (mục 4.1) |
+| `ov_teu` / `ov_roro_units` (Tổng quan) | Có `container.tp_monthly.view` / `roro.rr_units.view` |
+| KPI, ở màn gốc và ở Tổng quan | Có `<module>.<màn>_summary.view` của màn gốc KPI (bảng "KPI theo màn" ở trên). KPI Nhân sự thêm điều kiện `workforceScope = "all"` (v1.6) |
+| Cảnh báo (`alerts`, chỉ ở Tổng quan) | KPI của cảnh báo hiện được theo dòng trên |
 
-- (v1.7) Bỏ dòng finance (`revenue`), workforce (`teu_per_worker`): Tổng quan chỉ còn Container và RoRo. Người chỉ có quyền Tài chính hoặc Nhân sự vẫn có tab `overview` (mục 4) nhưng Tổng quan trống (`kpis = []`, `reports = []`).
-- Báo cáo `ov_teu` cần quyền throughput; `ov_roro_units` cần quyền xem màn `roro`.
-- Cảnh báo sinh từ mọi KPI trong registry; giữ khi màn gốc của KPI được phép.
+- Màn xem được nhưng thiếu nút summary: `kpis = []`. Thiếu mọi báo cáo: `reports = []`. FE xử lý như màn trống.
+- ⚠ Ô KPI hoặc cảnh báo có `kpiCode` mà người xem không có báo cáo tương ứng: FE không tìm thấy thẻ để nhảy tới thì chỉ chuyển sang màn (`tab`), không báo lỗi.
+- Người chỉ có Tài chính hoặc Nhân sự vẫn có tab `overview` (mục 4.2) nhưng Tổng quan trống (`kpis = []`, `reports = []`), như v1.7.
+- Response không bao giờ chứa id báo cáo, mã KPI hay cảnh báo ngoài quyền, ở mọi màn.
+- Chấp nhận (không đổi): `revenue_per_teu`, `teu_per_worker` dùng TEU làm mẫu số, nên người có Tài chính hoặc Nhân sự suy được một phần sản lượng.
+
+**`ReportDto.actions`** (v1.9): mảng con của `["view", "export"]`, luôn có `"view"`. Có `"export"` khi có mã `.export` của báo cáo (`ov_*` theo mã nguồn ở bảng trên). FE chỉ hiện nút tải Excel khi có `"export"`. Thêm `"detail"` khi có drill-down.
 
 *Phạm vi `own` (v1.6):* số nhân sự lấy từ chấm công TOS (`PR_TIMEKEEPING_DATA`), bảng này không có phòng ban, chỉ có khối khai thác. Không lọc được theo phòng thì không trả số:
 - màn workforce: `kpis = []`, `reports = []`, `scope` khác null;
@@ -437,16 +595,23 @@ Tất cả đều làm ở server, trước khi tính.
 |---|---|---|
 | `/dang-nhap` | Đăng nhập (không có khung) | Chưa đăng nhập. Đã đăng nhập thì chuyển về trang đầu. |
 | `/doi-mat-khau` | Đổi mật khẩu (không có khung) | Đã đăng nhập. Khi bị bắt đổi thì không có nút huỷ. |
-| `/tong-quan`, `/san-luong`, `/khai-thac`, `/nhan-su`, `/tai-chinh` | 5 màn số liệu | Có quyền với tab tương ứng |
-| `/ro-ro` (v1.7) | Màn RoRo | Tab `roro` |
+| `/tong-quan` | Tổng quan | Tab `overview` |
+| `/container` | Module Container | Chuyển sang màn con đầu tiên xem được (`throughput` rồi `operations`), giữ query của bộ lọc kỳ |
+| `/container/san-luong`, `/container/khai-thac` | Sản lượng, Hiệu suất khai thác | Lần lượt tab `throughput`, `operations` |
+| `/roro` (v1.7) | Màn RoRo | Tab `roro` |
+| `/hang-roi` | Hàng rời, "Đang phát triển" | Tab `throughput` hoặc `operations` (tức `me.modules` có `container`) |
+| `/tai-chinh`, `/nhan-su` | Tài chính, Nhân sự: hiện là trang "Đang phát triển" (endpoint vẫn chạy) | Lần lượt tab `finance`, `workforce` |
+| `/san-luong`, `/khai-thac`, `/ro-ro` | Đường dẫn cũ | Chuyển sang `/container/san-luong`, `/container/khai-thac`, `/roro`, để link đã chia sẻ còn dùng được |
 | `/quan-tri/tai-khoan`, `/quan-tri/vai-tro`, `/quan-tri/nhat-ky` | Quản trị | Lần lượt cần `admin` users, roles, audit |
-| `/quan-tri/dong-bo`, `/quan-tri/ky-ghi-nhan` | Lịch sử đồng bộ, kỳ ghi nhận chuyến tàu (v1.5.2) | Cần `data:sync` (`me.canSyncData`) |
+| `/quan-tri/dong-bo`, `/quan-tri/ky-ghi-nhan` | Lịch sử đồng bộ, kỳ ghi nhận chuyến tàu (v1.5.2) | Cần `data.sync` (v1.9: `me.permissions`; `me.canSyncData` vẫn đúng tới v2.0) |
 | `/khong-co-quyen` | "Bạn không có quyền xem màn này" | |
 | `''` và `**` | Chuyển về trang đầu | |
 
+- (v1.9) Route màn số liệu vẫn guard theo `me.tabs`. Menu theo module (Tổng quan · Container · RoRo · Hàng rời · Tài chính · Nhân sự) dựng từ `me.modules`; mục Hàng rời hiện khi có `container`.
+
 **Trang đầu** chọn theo thứ tự sau:
 1. Tab đầu tiên trong `me.tabs`.
-2. Nếu không có tab nào: trang quản trị đầu tiên được phép (thứ tự tài khoản, vai trò, nhật ký, rồi `/quan-tri/dong-bo` nếu có `data:sync`).
+2. Nếu không có tab nào: trang quản trị đầu tiên được phép (thứ tự tài khoản, vai trò, nhật ký, rồi `/quan-tri/dong-bo` nếu có `data.sync`).
 3. Nếu cũng không có quyền quản trị: `/khong-co-quyen`.
 
 **Chuyển trang và giữ trạng thái**
@@ -478,7 +643,7 @@ Tất cả đều làm ở server, trước khi tính.
 - Số đếm (TEU, lượt tàu, người) và số % không theo mục này; chúng dùng `decimals` của KPI.
 
 ## 12. Đồng bộ TOS (v1.4, mở rộng ở v1.6)
-(v1.6) Mọi số của dashboard lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng hợp trong DB dashboard. **Chỉ chạy khi người có quyền bấm**, chưa có lịch tự động. Mọi endpoint mục này cần `data:sync` (403 `forbidden` nếu thiếu).
+(v1.6) Mọi số của dashboard lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng hợp trong DB dashboard. **Chỉ chạy khi người có quyền bấm**, chưa có lịch tự động. Mọi endpoint mục này cần `data.sync` (v1.9; trước là `data:sync`), 403 `forbidden` nếu thiếu.
 
 ### 12.1 Endpoints
 | Method, path | Request | Response | Lỗi |
@@ -563,7 +728,7 @@ Mỗi chuyến (`ShipKey`) có 1 kỳ ghi nhận (tháng). **Số theo tháng, q
 - `GET …/vessels?month=`: chuyến có kỳ ghi nhận hoặc kỳ mặc định bằng `month`, để thấy cả chuyến đã bị chuyển sang tháng khác. Sắp theo `atd`, rồi `lastWorkAt`.
 - Giờ trong DTO là UTC (TOS lưu giờ Việt Nam, đổi bằng trừ 7 giờ). Trường không có ở TOS là null.
 - `teu`, `boxes`: sản lượng thông qua (12.2) của chuyến, mọi ngày đã đồng bộ. `roroUnits`, `roroTonnes`: số xe và tấn RoRo.
-- (v1.5) Người gọi không có `tab:throughput`: 4 trường số trên là `null`, kể cả ở response của `PUT`. Định danh chuyến, hãng, mốc giờ và kỳ ghi nhận vẫn trả đủ.
+- (v1.5, đổi ở v1.9) `teu`, `boxes` có số khi người gọi xem được màn `throughput`; `roroUnits`, `roroTonnes` có số khi xem được màn `roro` (mục 4.2); không thì `null`, kể cả ở response của `PUT`. Định danh chuyến, hãng, mốc giờ và kỳ ghi nhận vẫn trả đủ. Trước v1.9 cả 4 trường theo `tab:throughput`; sau migration kết quả như cũ.
 
 ### 12.4 Màn Sản lượng (đổi ở v1.4)
 | Báo cáo | Thay đổi |
@@ -582,7 +747,7 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 | `fn_revenue_mix` (doanh thu theo dịch vụ) | Tài chính | `INV_DFT_DTL` theo `TRF_CODE` chỉ cộng được khoảng một nửa doanh thu `INV_VAT` cùng kỳ (đã đo T1–T5/2026), chưa có bảng nhóm mã cước | Bảng nhóm mã cước do phòng Thương vụ/Kế toán duyệt |
 | `payroll`, `avg_income`, `payroll_per_teu`; `wf_structure`, `wf_payroll_per_teu` | Nhân sự | TOS không có bảng lương; `PR_SHIFT_QUANTITY.PaymentOutput` chỉ vài trăm nghìn đồng mỗi tháng, không phải quỹ lương | `IGREEN_QLNS.BangLuong*` |
 | `overtime_hours`, `wf_overtime` | Nhân sự | `PR_TIMEKEEPING_DATA` không có giờ công từ 07/2025, không có cột giờ làm thêm | `IGREEN_QLNS.ChamCong` |
-| `wf_dept`, lọc `tab:workforce:own` theo phòng | Nhân sự | Chấm công TOS không có phòng ban | `IGREEN_QLNS.CanBo.MaDonVi` |
+| `wf_dept`, lọc `hr.scope.own` theo phòng | Nhân sự | Chấm công TOS không có phòng ban | `IGREEN_QLNS.CanBo.MaDonVi` |
 | `gcr`, `op_cranes` | Khai thác, Tổng quan | `QUAYJOB.QCList` trống ở 99% dòng 2026, `StartDate` trống 75%: không biết cẩu nào làm, làm bao lâu | Hỏi quản trị TOS cột cẩu thật |
 | `yard_occupancy`, `op_yard`, cảnh báo khu bãi | Khai thác | Không có sức chứa bãi | Sức chứa từng khu do phòng Khai thác cấp |
 | `equipment_availability`, `op_equipment` | Khai thác | Không có giờ hỏng thiết bị | Hệ thống bảo trì |
@@ -671,3 +836,23 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 
 ### 15.5 `MetaDto` (thêm)
 `periodTypes: ["day","week","month","quarter","year","mtd","qtd","ytd","custom"]` (v1.8 thêm `mtd`, `qtd`), `compareModes: ["prev","yoy"]`, `maxCustomDays: 366`. Bộ chọn ngày/tuần dùng `dataStart`, `dataEnd`: ngày chọn được trong `[dataStart, dataEnd]`; tuần chọn được khi chạm khoảng đó. `defaultPeriod` vẫn là tháng chứa `dataEnd`.
+
+## 16. Test bắt buộc của phân quyền (v1.9)
+
+| # | Test | Bắt lỗi gì |
+|---|---|---|
+| 1 | Migration tương đương: mọi tập con của 6 mã dữ liệu cũ (64 tổ hợp, gồm mọi vai trò mẫu) × có/không phòng ban: `tabs`, `workforceScope`, `canSyncData`, tập KPI/báo cáo/cảnh báo mỗi màn trước = sau. **Bảng kỳ vọng dựng bằng bản sao `AccessScope` v1.8 chạy thật, chỉ nằm trong project test, không chép tay** (chép tay sai thì migration sai mà test vẫn xanh) | Chuyển thừa/thiếu quyền |
+| 2 | Up 2 lần không sinh claim trùng; Up → Down → Up ra cùng tập; Down của vai trò chỉ có `roro.*` không thêm `tab:throughput` | Không idempotent, Down mở rộng quyền |
+| 3 | Sau Up: vai trò bị đổi có `ConcurrencyStamp` mới; PUT với stamp cũ → 409 | Form cũ ghi đè |
+| 4 | Không lộ: user chỉ có `container.tp_monthly.view` → throughput `reports = [tp_monthly]`, `kpis = []`; overview chỉ `ov_teu`, `kpis = []`, `alerts = []`; roro, operations 403. User chỉ có `container.tp_summary.view` → overview có `teu`, `vessel_calls`, có thể có cảnh báo `empty_ratio`, không có `ov_teu`. Kiểm bằng tìm chuỗi trên **toàn bộ JSON** (không có id/mã ngoài quyền) | Lộ dữ liệu, kể cả Tổng quan |
+| 5 | `actions`: có/không `"export"` đúng theo mã; `ov_teu` theo `container.tp_monthly.export` | Nút tải sai |
+| 6 | Validate: từng ví dụ ở bảng validate mục 6 → 400 `errors.permissions`; trùng mã được gộp; `hr.scope.own` thiếu phòng ở form tài khoản → `errors.departmentCode` | Mã giả, hoa thường, khoảng trắng, export thiếu view |
+| 7 | Leo thang: chỉ `admin:users` gán vai trò có `admin:*` → 403; chỉ `admin:roles` tạo vai trò có `admin:*` → 403; chỉ `admin:roles` tạo vai trò toàn quyền số liệu + `data.sync` → 201 (chấp nhận); bất biến "chỉ 3 mã bắt đầu bằng `admin:`" | Luật tiền tố bị phá |
+| 8 | Đồng bộ: chỉ có `data.sync` gọi API mục 12 → được; không có → 403; danh sách chuyến: chỉ xem được `throughput` → `teu` có số, `roroUnits` null; chỉ `roro` → ngược lại | Đồng bộ và số chuyến |
+| 9 | Gỡ `container.tp_monthly.view` khỏi vai trò → request sau khoảng làm mới claims (test đặt 0 giây) không còn `tp_monthly` | Gỡ quyền ≤ 1 phút |
+| 10 | Danh mục ↔ code: mọi id báo cáo `TabReports` dựng ra (người toàn quyền, mọi màn) có nút trong danh mục, và ngược lại; mọi KPI trong bảng "KPI theo màn" có màn gốc có nút summary | Thêm báo cáo quên danh mục thì không ai thấy (hoặc mã thừa) |
+| 11 | Cookie: tài khoản có cả 49 mã, đo tổng độ dài header `Set-Cookie` sau login; assert < 8 KB, in số đo ra output | Header phình |
+| 12 | `GET /api/admin/permissions`: mọi mã lá trong cây thuộc danh mục validate và ngược lại; `bulk` không có mã; cần `admin:roles` | Cây và validate lệch nhau |
+| 13 | FE (spec `node --test`): tri-state module/màn; tick Xuất tự tick Xem; bỏ Xem bỏ Xuất; mục `coming_soon` không tick được; payload theo thứ tự cây | Giao diện gửi mã sai |
+
+Test cũ dùng mã `tab:*`, `data:sync` đổi sang mã mới; ý nghĩa test giữ nguyên.
