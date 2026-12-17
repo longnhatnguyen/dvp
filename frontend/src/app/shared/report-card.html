@@ -81,6 +81,7 @@
           }
         </table>
       </div>
+      @if (table().footnote; as note) { <p class="table-note">{{ note }}</p> }
     } @else if (report().kind === 'segments') {
       <div class="segments">
         @for (g of segments(); track g.label) {

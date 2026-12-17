@@ -1,7 +1,7 @@
 // Khoá quy tắc số tiền của contract mục 11 (BE và FE như nhau). Chạy bằng esbuild + node:test.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatParts, formatShort, formatValue, gap } from './format';
+import { formatParts, formatShort, formatSignedPercent, formatValue, gap } from './format';
 
 test('contract mục 11: ví dụ trong bảng', () => {
   assert.equal(formatValue(26_512_300_000, 'currency', 1, 'VND'), '26,5 tỷ đ');
@@ -25,6 +25,14 @@ test('contract mục 11: ngưỡng đổi đơn vị', () => {
   assert.deepEqual(formatParts(999_999, 'currency', 0, 'VND'), { value: '999.999', unit: 'đ' });
   assert.deepEqual(formatParts(1_000_000, 'currency', 0, 'VND'), { value: '1,00', unit: 'triệu đ' });
   assert.deepEqual(formatParts(1_000_000_000, 'currency', 0, 'VND'), { value: '1,00', unit: 'tỷ đ' });
+});
+
+test('contract mục 11: ngưỡng "triệu" tính trên số sau khi làm tròn hiển thị', () => {
+  // 999.999,6 làm tròn thành 1.000.000: phải ghi "1,00 triệu", không phải "1.000.000 đ".
+  assert.equal(formatValue(999_999.6, 'currency', 0, 'VND'), '1,00 triệu đ');
+  assert.equal(formatValue(-999_999.6, 'currency', 0, 'VND'), '−1,00 triệu đ');
+  assert.equal(formatValue(999_999.4, 'currency', 0, 'VND'), '999.999 đ');
+  assert.equal(formatShort(999_999.5, 'currency', 0), '1,00 triệu');
 });
 
 test('contract mục 11: từ 999.950.000 trở lên ghi "tỷ"', () => {
@@ -68,4 +76,18 @@ test('chênh lệch: bằng mốc sau làm tròn (như API) thì không tô màu
   const g = gap(25.9801, 26, 'number', 1);
   assert.equal(g.text, '0,0 (−0,1%)');
   assert.equal(g.met, true);
+});
+
+test('chênh lệch: % làm tròn về 0 thì không gắn dấu', () => {
+  // Mỗi phần mang dấu của chính số đã làm tròn, như ca "0,0 (−0,1%)".
+  assert.equal(gap(100_001, 100_000, 'number', 0).text, '+1 (0,0%)');
+  assert.equal(gap(99_999, 100_000, 'number', 0).text, '−1 (0,0%)');
+  assert.equal(gap(100_000.4, 100_000, 'number', 0).text, '0 (0,0%)');
+});
+
+test('tăng trưởng: % làm tròn về 0 thì không có dấu + hay − giả', () => {
+  assert.equal(formatSignedPercent(0.04), '0,0%');
+  assert.equal(formatSignedPercent(-0.04), '0,0%');
+  assert.equal(formatSignedPercent(0.05), '+0,1%');
+  assert.equal(formatSignedPercent(-2.34), '−2,3%');
 });

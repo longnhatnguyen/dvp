@@ -49,12 +49,20 @@ function badDirection(report: Report, direction: Direction | null): 'up' | 'down
   return null;
 }
 
-/** Mức của một cột so với các ngưỡng: vượt ngưỡng nghiêm trọng, vượt ngưỡng cảnh báo hoặc lệch chỉ tiêu. */
-function barStatus(v: number | null, thresholds: Threshold[], bad: 'up' | 'down' | null, decimals: number): BarStatus {
+/**
+ * Cảnh báo cẩu của API chỉ bật khi năng suất dưới 0,9 × chỉ tiêu (DashboardService.Alerts). API không gửi hệ số này,
+ * nên chép ở đây: cột cẩu tô "Cần theo dõi" đúng khi mục "Cần chú ý" có cẩu đó.
+ */
+const TARGET_ALERT_RATIO: Record<string, number> = { op_cranes: 0.9 };
+
+/**
+ * Mức của một cột so với các ngưỡng: vượt ngưỡng nghiêm trọng, vượt ngưỡng cảnh báo hoặc lệch chỉ tiêu.
+ * So trên số thô như cảnh báo của API (khu bãi 85,04% là quá tải dù hiện "85,0%"), không trên số đã làm tròn.
+ */
+function barStatus(v: number | null, thresholds: Threshold[], bad: 'up' | 'down' | null, targetRatio: number): BarStatus {
   if (v == null || bad === null) return null;
-  const f = 10 ** decimals;
-  const x = Math.round(v * f) / f;
-  const beyond = (t: Threshold) => (bad === 'up' ? x > t.value : x < t.value);
+  const limit = (t: Threshold) => (t.severity === 'target' ? t.value * targetRatio : t.value);
+  const beyond = (t: Threshold) => (bad === 'up' ? v > limit(t) : v < limit(t));
   if (thresholds.some(t => t.severity === 'critical' && beyond(t))) return 'critical';
   if (thresholds.some(t => t.severity !== 'critical' && beyond(t))) return 'warning';
   return null;
@@ -65,6 +73,15 @@ export const BRIDGE_ID = 'fe_profit_bridge';
 
 /** Chênh lệch "Khác" (lợi nhuận không khớp doanh thu − chi phí) chỉ hiện khi quá 0,1 tỷ. */
 const BRIDGE_OTHER_MIN = 1e8;
+
+/**
+ * Tác động của một cột chênh trong cầu lợi nhuận. Chênh hiện ra "0 đ" thì trung tính: không ghi tăng/giảm, không tô
+ * xanh đỏ. Biểu đồ và bảng dùng chung hàm này để nói cùng một điều.
+ */
+export function bridgeEffect(v: number): 'up' | 'down' | 'none' {
+  const shown = Math.round(v);
+  return shown > 0 ? 'up' : shown < 0 ? 'down' : 'none';
+}
 
 /**
  * Cầu lợi nhuận (P1-1): từ lợi nhuận KH (hoặc cùng kỳ, theo "So với") qua chênh lệch doanh thu và chênh lệch chi phí
@@ -306,7 +323,8 @@ function hbar(report: Report, p: ChartPalette, direction: Direction | null): Cha
   } as const;
   const thresholds = report.thresholds ?? [];
   const bad = badDirection(report, direction);
-  const status = actual.data.map(v => barStatus(v, thresholds, bad, report.decimals));
+  const targetRatio = TARGET_ALERT_RATIO[report.id] ?? 1;
+  const status = actual.data.map(v => barStatus(v, thresholds, bad, targetRatio));
   const statusText = { warning: p.dark ? '#fbb315' : '#8a5300', critical: p.dark ? '#f47a7a' : '#b42318' };
   const max = Math.max(...actual.data.map(v => v ?? 0), ...(report.thresholds ?? []).map(t => t.value));
   // Đơn vị đếm đã ghi ở phụ đề thẻ → cột số chỉ giữ "%" và "tỷ đ".
@@ -451,29 +469,36 @@ function calendar(report: Report, p: ChartPalette): ChartOption {
   };
 }
 
-/** Cầu lợi nhuận dạng thanh ngang: đọc từ trên xuống như báo cáo kết quả kinh doanh, nhãn dài không bị dính. */
+/**
+ * Cầu lợi nhuận dạng thanh ngang: đọc từ trên xuống như báo cáo kết quả kinh doanh, nhãn dài không bị dính.
+ * Mỗi cột là đoạn [min(đầu, cuối), max(đầu, cuối)]: phần đế trong suốt tới min, phần thân dài |cuối − đầu|. Hai series
+ * xếp chồng bằng stackStrategy "all" để đế âm cộng được với thân dương; mặc định "samesign" vẽ mọi cột từ 0 khi lỗ.
+ */
 function waterfall(report: Report, p: ChartPalette, compare: CompareMode): ChartOption {
   const values = report.series[0].data.map(v => v ?? 0);
   const scale = axisScale(maxAbs(values), report.format);
   const last = values.length - 1;
   // Cầu lợi nhuận: cột giữa tô theo tác động lên lợi nhuận (tốt xanh, xấu đỏ). Cơ cấu thì toàn xám (P1-3).
   const bridge = report.id === BRIDGE_ID;
+  const ends = (i: number) => i === 0 || i === last;
   let running = 0;
   const bases: number[] = [];
   const bars: { value: number; itemStyle: object }[] = [];
   values.forEach((v, i) => {
-    if (i === 0 || i === last) {
-      bases.push(0);
+    const from = ends(i) ? 0 : running;
+    const to = ends(i) ? v : running + v;
+    running = to;
+    bases.push(Math.min(from, to));
+    if (ends(i)) {
       // Mốc so của cầu (KH tô viền theo IBCS, cùng kỳ xám nhạt); thực hiện và tổng của cơ cấu xám đậm.
       const plan = bridge && i === 0 && compare === 'plan';
       const color = bridge && i === 0 ? (plan ? p.surface : neutral(p)) : p.inkMuted;
-      bars.push({ value: Math.abs(v), itemStyle: { color, borderColor: plan ? p.inkMuted : undefined, borderWidth: plan ? 1.5 : 0, borderRadius: [0, 4, 4, 0] } });
-      running = v;
+      // Cột âm (lỗ) chạy từ 0 sang trái: bo góc ở đầu bên trái.
+      const radius = v < 0 ? [4, 0, 0, 4] : [0, 4, 4, 0];
+      bars.push({ value: Math.abs(v), itemStyle: { color, borderColor: plan ? p.inkMuted : undefined, borderWidth: plan ? 1.5 : 0, borderRadius: radius } });
     } else {
-      const from = running;
-      running += v;
-      bases.push(Math.min(from, running));
-      const color = bridge ? (v >= 0 ? p.status.good : p.status.critical) : neutral(p);
+      const effect = bridgeEffect(v);
+      const color = bridge && effect !== 'none' ? (effect === 'up' ? p.status.good : p.status.critical) : neutral(p);
       bars.push({ value: Math.abs(v), itemStyle: { color, borderRadius: 2 } });
     }
   });
@@ -487,9 +512,10 @@ function waterfall(report: Report, p: ChartPalette, compare: CompareMode): Chart
         const x = raw as TooltipParam & { dataIndex: number };
         const v = values[x.dataIndex];
         if (bridge) {
-          const delta = x.dataIndex !== 0 && x.dataIndex !== last;
-          const effect = delta ? (v >= 0 ? ' · tăng lợi nhuận' : ' · giảm lợi nhuận') : '';
-          return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${delta && v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(report, Math.abs(v))}${effect}`;
+          const effect = ends(x.dataIndex) ? 'none' : bridgeEffect(v);
+          const effectText = effect === 'up' ? ' · tăng lợi nhuận' : effect === 'down' ? ' · giảm lợi nhuận' : '';
+          const sign = effect === 'up' ? '+' : effect === 'down' || (ends(x.dataIndex) && v < 0) ? '−' : '';
+          return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${sign}${fmt(report, Math.abs(v))}${effectText}`;
         }
         const share = values[0] ? ` · ${formatValue((Math.abs(v) / values[0]) * 100, 'percent', 1, '%')} doanh thu` : '';
         return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${v < 0 ? '−' : ''}${fmt(report, Math.abs(v))}${share}`;
@@ -500,15 +526,17 @@ function waterfall(report: Report, p: ChartPalette, compare: CompareMode): Chart
       type: 'category',
       inverse: true,
       data: report.categories,
-      axisLine: { lineStyle: { color: p.axis } },
+      // Giữ trục danh mục ở mép trái khi có giá trị âm (mặc định nằm tại 0 và đè lên cột lỗ).
+      axisLine: { onZero: false, lineStyle: { color: p.axis } },
       axisTick: { show: false },
       axisLabel: { color: p.ink, fontSize: 12 },
     },
     series: [
-      { type: 'bar', stack: 'wf', silent: true, data: bases, itemStyle: { color: 'transparent' }, tooltip: { show: false } },
+      { type: 'bar', stack: 'wf', stackStrategy: 'all', silent: true, data: bases, itemStyle: { color: 'transparent' }, tooltip: { show: false } },
       {
         type: 'bar',
         stack: 'wf',
+        stackStrategy: 'all',
         barMaxWidth: 20,
         data: bars,
         label: {
@@ -520,8 +548,9 @@ function waterfall(report: Report, p: ChartPalette, compare: CompareMode): Chart
           formatter: (x: { dataIndex: number }) => {
             const v = values[x.dataIndex];
             if (!bridge) return formatScaled(v, scale, 1);
-            // Cầu: số theo contract mục 11 để khớp ô KPI ("+1,50 tỷ", "27,5 tỷ").
-            const sign = x.dataIndex === 0 || x.dataIndex === last ? '' : v > 0 ? '+' : v < 0 ? '−' : '';
+            // Cầu: số theo contract mục 11 để khớp ô KPI ("+1,50 tỷ", "27,5 tỷ", lỗ "−1,23 tỷ").
+            const effect = ends(x.dataIndex) ? 'none' : bridgeEffect(v);
+            const sign = effect === 'up' ? '+' : effect === 'down' || (ends(x.dataIndex) && v < 0) ? '−' : '';
             return sign + formatShort(Math.abs(v), 'currency', 1);
           },
         },
