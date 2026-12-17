@@ -77,11 +77,12 @@ public sealed class DashboardService(IPortDataSource data)
     public async ValueTask<DashboardResult> HandleAsync(
         DashboardQuery query, PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportDto>> reports, CancellationToken ct)
     {
-        // PeriodValidationBehavior đã chặn tham số sai. Dựng lại kỳ ở đây (thuần, rẻ) và vẫn trả lỗi thay vì ném
-        // nếu handler bị gọi không qua pipeline.
+        // Tham số kỳ chỉ được kiểm ở PeriodValidationBehavior (1 chỗ duy nhất trả lỗi 400). Ở đây chỉ dựng lại kỳ (thuần, rẻ);
+        // tới được đây với tham số sai nghĩa là handler bị gọi không qua pipeline: lỗi lập trình, không phải lỗi người dùng.
         var resolved = query.Period.Resolve(this);
-        if (resolved.Error is { } error) return DashboardResult.Invalid(error);
-        return DashboardResult.Ok(await BuildAsync(query.Tab, resolved.Period!, resolved.Yoy, query.Scope, needs, reports, ct));
+        var period = resolved.Period ?? throw new InvalidOperationException(
+            $"{query.GetType().Name} tới handler với tham số kỳ sai ({resolved.Error?.Field}): phải gửi qua ISender để PeriodValidationBehavior kiểm.");
+        return DashboardResult.Ok(await BuildAsync(query.Tab, period, resolved.Yoy, query.Scope, needs, reports, ct));
     }
 
     private async Task<DashboardDto> BuildAsync(string tab, Period period, bool yoy, AccessScope scope,

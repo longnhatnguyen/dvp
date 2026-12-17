@@ -12,11 +12,13 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPortDatabase();
 // PortMetrics không là singleton: mỗi request tạo 1 bản trên số liệu đã nạp theo kỳ và quyền của người xem (DashboardService).
 builder.Services.AddSingleton<DashboardService>();
-// Mediator (source generator): mỗi màn số liệu 1 query + handler. Log ngoài cùng, rồi kiểm tham số kỳ.
+// Mediator (source generator): mỗi màn số liệu và mỗi thao tác quản trị 1 query/command + handler. Log ngoài cùng, rồi kiểm tham số kỳ.
+// Scoped: handler quản trị cần UserManager/AuthDbContext của chính request (cùng unit of work với filter GuardPrivilegedTarget);
+// Singleton sẽ giữ chúng từ root (captive dependency). Lifetime được sinh lúc biên dịch: đổi ở đây là đổi code sinh ra.
 // Không thêm behavior cache: cache theo URL từng làm lộ số liệu giữa người dùng (xem ghi chú no-store bên dưới).
 builder.Services.AddMediator(options =>
 {
-    options.ServiceLifetime = ServiceLifetime.Singleton;
+    options.ServiceLifetime = ServiceLifetime.Scoped;
     options.PipelineBehaviors = [typeof(QueryLoggingBehavior<,>), typeof(PeriodValidationBehavior<,>)];
 });
 // Mọi lỗi có "code" và "title" tiếng Việt, kể cả lỗi do framework sinh (contract mục 1).
