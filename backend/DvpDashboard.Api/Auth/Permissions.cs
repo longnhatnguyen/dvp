@@ -3,41 +3,33 @@ namespace DvpDashboard.Api.Auth;
 /// <summary>Tên các claim riêng của ứng dụng, đặt trong cookie phiên.</summary>
 public static class AppClaims
 {
-    /// <summary>Quyền, lưu dưới dạng role claim (contract mục 4).</summary>
+    /// <summary>Quyền, lưu dưới dạng role claim, mỗi claim 1 mã lá (contract mục 4).</summary>
     public const string Permission = "perm";
     public const string FullName = "full_name";
     public const string Department = "department";
     public const string MustChangePassword = "must_change_password";
 }
 
-/// <summary>Danh mục quyền (contract mục 4).</summary>
+/// <summary>
+/// Mã quyền ngoài cây báo cáo (contract v1.9 mục 4.1). Mã báo cáo và thứ tự của mọi mã: <see cref="PermissionCatalog"/>.
+/// </summary>
 public static class Permissions
 {
-    public const string Throughput = "tab:throughput";
-    public const string Operations = "tab:operations";
-    public const string Finance = "tab:finance";
-    public const string WorkforceAll = "tab:workforce:all";
-    public const string WorkforceOwn = "tab:workforce:own";
+    /// <summary>
+    /// Bất biến: chỉ 3 mã này bắt đầu bằng <see cref="AdminPrefix"/>. Luật chống leo thang (contract mục 6) và các truy vấn kiểm quyền
+    /// quản trị trong <c>AdminProblems</c> dựa trên tiền tố, nên thêm mã khác mang tiền tố này là mở đường vòng quanh luật đó.
+    /// </summary>
+    public const string AdminPrefix = "admin:";
     public const string AdminUsers = "admin:users";
     public const string AdminRoles = "admin:roles";
     public const string AdminAudit = "admin:audit";
-    /// <summary>Đồng bộ TOS và sửa kỳ ghi nhận chuyến tàu (contract v1.4). Không phải quyền admin:*, không mở tab nào.</summary>
-    public const string DataSync = "data:sync";
 
-    public sealed record Definition(string Code, string Group, string Name);
+    /// <summary>Đồng bộ TOS và sửa kỳ ghi nhận chuyến tàu. Không phải quyền admin:*, không mở màn nào. Trước v1.9 là <c>data:sync</c>.</summary>
+    public const string DataSync = "data.sync";
 
-    public static readonly IReadOnlyList<Definition> All =
-    [
-        new(Throughput, "Màn hình", "Sản lượng"),
-        new(Operations, "Màn hình", "Hiệu suất khai thác"),
-        new(Finance, "Màn hình", "Tài chính"),
-        new(WorkforceAll, "Nhân sự & Lương", "Tất cả phòng ban"),
-        new(WorkforceOwn, "Nhân sự & Lương", "Chỉ phòng mình"),
-        new(AdminUsers, "Quản trị", "Quản lý tài khoản"),
-        new(AdminRoles, "Quản trị", "Quản lý vai trò"),
-        new(AdminAudit, "Quản trị", "Xem nhật ký"),
-        new(DataSync, "Dữ liệu", "Đồng bộ TOS, sửa kỳ ghi nhận"),
-    ];
+    /// <summary>Phạm vi Nhân sự mọi phòng. Khác <see cref="HrScopeOwn"/>: có cả hai thì tính là mọi phòng (validate không cho lưu cả hai).</summary>
+    public const string HrScopeAll = "hr.scope.all";
 
-    public static bool Exists(string code) => All.Any(p => p.Code == code);
+    /// <summary>Phạm vi Nhân sự phòng mình: cần tài khoản có phòng ban, không thì như không có phạm vi.</summary>
+    public const string HrScopeOwn = "hr.scope.own";
 }

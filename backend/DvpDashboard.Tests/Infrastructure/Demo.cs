@@ -31,23 +31,32 @@ public static class Demo
 
     public sealed record Account(
         string UserName, string? DepartmentCode, string[] Roles, string[] Tabs, string? WorkforceScope, string[] Admin,
-        string[] OverviewKpis);
+        string[] OverviewKpis, string[] Modules, string[] Permissions);
 
     public static readonly Account[] Accounts =
     [
-        new(Admin, null, [SystemRole], [], null, ["users", "roles", "audit"], []),
-        // Tổng quan v1.7 chỉ có Container và RoRo; RoRo tạm đi theo quyền Sản lượng (contract mục 4, 8).
+        new(Admin, null, [SystemRole], [], null, ["users", "roles", "audit"], [], [],
+            Ordered([Rbac.DataSync, .. Rbac.AdminCodes])),
+        // Tổng quan v1.7 chỉ có Container và RoRo. Quyền của vai trò mẫu theo contract v1.9 mục 4.5.
         new(Bgd, null, ["Ban Giám đốc"], ["overview", "throughput", "roro", "operations", "workforce", "finance"], "all", [],
-            ["teu", "vessel_calls", "bph", "port_stay", "roro_units", "roro_tonnes"]),
+            ["teu", "vessel_calls", "bph", "port_stay", "roro_units", "roro_tonnes"], ["container", "roro", "finance", "hr"],
+            Ordered([.. Rbac.LeavesOf("container."), .. Rbac.LeavesOf("roro."), .. Rbac.LeavesOf("finance."), .. Rbac.LeavesOf("hr.wf_"), Rbac.ScopeAll])),
         new(KhaiThac, "KTCT", ["Khai thác", "Trưởng đơn vị"], ["overview", "throughput", "roro", "operations", "workforce"], "own", [],
-            ["teu", "vessel_calls", "bph", "port_stay", "roro_units", "roro_tonnes"]),
+            ["teu", "vessel_calls", "bph", "port_stay", "roro_units", "roro_tonnes"], ["container", "roro", "hr"],
+            Ordered([.. Rbac.LeavesOf("container."), .. Rbac.LeavesOf("roro."), .. Rbac.LeavesOf("hr.wf_"), Rbac.ScopeOwn])),
         new(KyThuat, "KTVT", ["Kỹ thuật – Cơ giới", "Trưởng đơn vị"], ["overview", "operations", "workforce"], "own", [],
-            ["bph", "port_stay"]),
+            ["bph", "port_stay"], ["container", "hr"],
+            Ordered([.. Rbac.LeavesOf("container.op_"), .. Rbac.LeavesOf("hr.wf_"), Rbac.ScopeOwn])),
         new(TaiChinh, "TCKT", ["Tài chính – Kế toán", "Trưởng đơn vị"], ["overview", "workforce", "finance"], "own", [],
-            []),
+            [], ["finance", "hr"],
+            Ordered([.. Rbac.LeavesOf("finance."), .. Rbac.LeavesOf("hr.wf_"), Rbac.ScopeOwn])),
         new(NhanSu, "HCNS", ["Nhân sự"], ["overview", "workforce"], "all", [],
-            []),
+            [], ["hr"],
+            Ordered([.. Rbac.LeavesOf("hr.wf_"), Rbac.ScopeAll])),
     ];
+
+    /// <summary>Theo thứ tự danh mục, như <c>me.permissions</c> (contract mục 5).</summary>
+    private static string[] Ordered(string[] codes) => Rbac.All.Where(codes.Contains).ToArray();
 
     public static Account Get(string userName) => Accounts.Single(a => a.UserName == userName);
 

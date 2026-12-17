@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace DvpDashboard.Api.Features.Sync;
 
 /// <summary>Sửa tay hoặc bỏ sửa tay kỳ ghi nhận của 1 chuyến, lý do bắt buộc (contract mục 12.3).</summary>
-/// <remarks><paramref name="CanSeeNumbers"/>: người gọi có <c>tab:throughput</c>; không có thì response không có số sản lượng.</remarks>
-public sealed record UpdateVesselPeriodCommand(string ShipKey, VesselPeriodRequest? Body, AdminActor Actor, bool CanSeeNumbers)
+/// <remarks><paramref name="Numbers"/>: nhóm số của chuyến người gọi được xem; nhóm không được xem thì null trong response.</remarks>
+public sealed record UpdateVesselPeriodCommand(string ShipKey, VesselPeriodRequest? Body, AdminActor Actor, VesselNumbers Numbers)
     : ICommand<Result<VesselVisitDto>>;
 
 public sealed class UpdateVesselPeriodHandler(IDbContextFactory<PortDbContext> factory, AuditLog audit, TimeProvider time)
@@ -61,7 +61,7 @@ public sealed class UpdateVesselPeriodHandler(IDbContextFactory<PortDbContext> f
             $"Kỳ ghi nhận chuyến {visit.ShipKey}: {SyncDates.Month(before)} → {SyncDates.Month(visit.Period)}"
             + (period is null ? " (về mặc định)" : "") + $". Lý do: {reason}");
 
-        var totals = await VesselTotals.LoadAsync(db, [visit.ShipKey], command.CanSeeNumbers, cancellationToken);
+        var totals = await VesselTotals.LoadAsync(db, [visit.ShipKey], command.Numbers, cancellationToken);
         return totals.Dto(visit);
     }
 

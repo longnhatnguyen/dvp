@@ -24,6 +24,8 @@ public sealed class PermissionMatrixTests(DvpApiFactory factory) : IClassFixture
         Assert.Equal(expected.Tabs, Json.Strings(me["tabs"]));
         Assert.Equal(expected.WorkforceScope, (string?)me["workforceScope"]);
         Assert.Equal(expected.Admin, Json.Strings(me["admin"]));
+        Assert.Equal(expected.Modules, Json.Strings(me["modules"]));
+        Assert.Equal(expected.Permissions, Json.Strings(me["permissions"]));
         Assert.Equal(expected.Roles.Order(), Json.Strings(me["roles"]).Order());
         if (expected.DepartmentCode is null)
         {
@@ -58,7 +60,7 @@ public sealed class PermissionMatrixTests(DvpApiFactory factory) : IClassFixture
 
         await session.GetArrayAsync("/api/admin/users");
         await session.GetArrayAsync("/api/admin/roles");
-        await session.GetArrayAsync("/api/admin/permissions");
+        await session.GetObjectAsync("/api/admin/permissions"); // v1.9: cây quyền
         await session.GetObjectAsync("/api/admin/audit");
 
         using var bgd = new ApiSession(factory);

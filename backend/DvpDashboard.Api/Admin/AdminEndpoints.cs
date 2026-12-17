@@ -19,7 +19,7 @@ public static class AdminEndpoints
         var admin = api.MapGroup("/admin");
         admin.MapGet("/departments", (DepartmentCatalog data) => data.Departments.Select(d => new DepartmentDto(d.Code, d.Name)).ToList())
             .RequirePermission(Permissions.AdminUsers);
-        admin.MapGet("/permissions", () => Permissions.All).RequirePermission(Permissions.AdminRoles);
+        admin.MapGet("/permissions", PermissionCatalog.Tree).RequirePermission(Permissions.AdminRoles);
         admin.MapGet("/audit", async (string? from, string? to, string? user, string? action, string? page, string? pageSize, string? sort,
                 string? dir, ISender sender, CancellationToken ct) =>
                 (await sender.Send(new GetAuditPageQuery(from, to, user, action, page, pageSize, sort, dir), ct)).ToResult(value => Results.Ok(value)))

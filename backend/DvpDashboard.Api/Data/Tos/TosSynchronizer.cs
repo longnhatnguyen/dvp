@@ -197,7 +197,7 @@ public sealed class TosSynchronizer(
 
     /// <summary>
     /// Lỗi ghi vào lịch sử và nhật ký (contract v1.5, mục 12.1): chỉ loại lỗi và mã lỗi. Message của SqlException có thể chứa
-    /// tên đăng nhập, máy chủ, bảng, cột; người có quyền data:sync không cần thấy. Chi tiết đầy đủ đã ghi vào ILogger.
+    /// tên đăng nhập, máy chủ, bảng, cột; người có quyền data.sync không cần thấy. Chi tiết đầy đủ đã ghi vào ILogger.
     /// </summary>
     public static string SafeError(Exception ex)
     {

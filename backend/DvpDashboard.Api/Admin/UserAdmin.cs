@@ -84,7 +84,7 @@ internal static partial class UserAdmin
         if (department is null && roles.Count > 0 && !errors.ContainsKey("departmentCode"))
         {
             var ownRoleIds = await db.RoleClaims
-                .Where(c => ids.Contains(c.RoleId) && c.ClaimType == AppClaims.Permission && c.ClaimValue == Permissions.WorkforceOwn)
+                .Where(c => ids.Contains(c.RoleId) && c.ClaimType == AppClaims.Permission && c.ClaimValue == Permissions.HrScopeOwn)
                 .Select(c => c.RoleId)
                 .ToListAsync();
             if (ownRoleIds.Count > 0)

@@ -43,7 +43,9 @@ public sealed class TosSyncTests
         var status = await admin.GetObjectAsync("/api/sync/runs");
         Assert.Null((string?)status["lastSuccessAt"]);
         Assert.Empty(Json.Objects(status["items"]));
-        Assert.Contains("data:sync", Json.Objects(await admin.GetArrayAsync("/api/admin/permissions")).Select(p => (string)p["code"]!));
+        var tree = await admin.GetObjectAsync("/api/admin/permissions");
+        Assert.Contains("data.sync", Json.Objects(tree["groups"]).SelectMany(g => Json.Objects(g["permissions"])).Select(p => (string)p["code"]!));
+        Assert.Contains("data.sync", Json.Strings(adminMe["permissions"]));
     }
 
     [Fact]
@@ -165,7 +167,7 @@ public sealed class TosSyncTests
             Assert.True((bool)visit["isManual"]!);
             Assert.Equal("2026-10", (string?)visit["period"]);
             Assert.Equal("2026-11", (string?)visit["defaultPeriod"]);
-            Assert.Null(visit["teu"]); // quản trị hệ thống không có tab:throughput (contract v1.5)
+            Assert.Null(visit["teu"]); // quản trị hệ thống không xem được màn Sản lượng (contract v1.5, v1.9)
         }
 
         // TOS sửa số của chuyến, rồi đồng bộ lại: số mới vào, kỳ sửa tay vẫn giữ.

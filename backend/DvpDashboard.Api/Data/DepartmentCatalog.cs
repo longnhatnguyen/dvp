@@ -6,7 +6,7 @@ namespace DvpDashboard.Api.Data;
 public sealed record Department(string Code, string Name);
 
 /// <summary>
-/// Danh mục phòng ban (contract mục 3): danh mục cố định cho tài khoản và phạm vi <c>tab:workforce:own</c>, không phải số liệu.
+/// Danh mục phòng ban (contract mục 3): danh mục cố định cho tài khoản và phạm vi <c>hr.scope.own</c>, không phải số liệu.
 /// Seed vào bảng khi khởi động nếu thiếu mã nào; không xoá, không sửa tên đã có (admin có thể đã dựa vào tên đó).
 /// Singleton, nạp 1 lần lúc khởi động (<see cref="LoadAsync"/>).
 /// </summary>

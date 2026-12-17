@@ -23,8 +23,8 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
     };
 
     /// <summary>
-    /// Tab chi tiết chứa KPI — dùng làm đích khi bấm vào ô KPI/cảnh báo ở Tổng quan,
-    /// và là "màn gốc" quyết định ai được thấy KPI đó.
+    /// Tab chi tiết chứa KPI — dùng làm đích khi bấm vào ô KPI/cảnh báo ở Tổng quan, và là "màn gốc" mà nút "Chỉ tiêu và cảnh báo"
+    /// (<c>*_summary</c>) quyết định ai được thấy KPI đó (contract v1.9 mục 8).
     /// </summary>
     private static readonly Dictionary<string, string> HomeTab = Tabs
         .Where(t => t.Key != "overview")
@@ -128,7 +128,7 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
     /// <paramref name="needs"/>: nhóm số liệu màn cần; thiếu nhóm nào mà KPI/báo cáo lại đọc thì <see cref="PortSnapshot"/> ném lỗi.
     /// </remarks>
     public async ValueTask<DashboardResult> HandleAsync(
-        DashboardQuery query, PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportDto>> reports, CancellationToken ct)
+        DashboardQuery query, PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportSpec>> reports, CancellationToken ct)
     {
         // Tham số kỳ chỉ được kiểm ở PeriodValidationBehavior (1 chỗ duy nhất trả lỗi 400). Ở đây chỉ dựng lại kỳ (thuần, rẻ);
         // tới được đây với tham số sai nghĩa là handler bị gọi không qua pipeline: lỗi lập trình, không phải lỗi người dùng.
@@ -139,7 +139,7 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
     }
 
     private async Task<DashboardDto> BuildAsync(string tab, Period period, Comparison comparison, AccessScope scope,
-        PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportDto>> reports, CancellationToken ct)
+        PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportSpec>> reports, CancellationToken ct)
     {
         var axis = ReportAxis.For(period, comparison, ReportingEnd);
         // Nạp đúng các khoảng màn sẽ đọc: kỳ, kỳ so sánh, xu hướng 12 tháng của ô KPI, mọi ô biểu đồ và ô so sánh của chúng.
@@ -150,7 +150,11 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
         var metrics = new PortMetrics(snapshot, scope);
         var ctx = new ReportContext(metrics, period, comparison, axis, scope);
         var kpis = Tabs[tab].Where(c => IsKpiVisible(c, scope)).Select(c => Kpi(metrics, c, period, comparison)).ToList();
-        var built = reports(ctx).Select(r => r with { Source = PortMetrics.SourceTos }).ToList();
+        // Lọc trên id trước khi dựng: báo cáo ngoài quyền không được tính, không có trong response (contract v1.9 mục 8).
+        var built = reports(ctx)
+            .Where(spec => scope.CanViewReport(spec.Id))
+            .Select(spec => spec.Build(spec.Id) with { Source = PortMetrics.SourceTos, Actions = scope.ReportActions(spec.Id) })
+            .ToList();
         return new DashboardDto(
             tab,
             ToDto(period),
@@ -176,12 +180,12 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
     }
 
     /// <summary>
-    /// KPI hiện được khi người xem có quyền xem màn gốc của nó. KPI nhân sự chỉ cho người xem mọi phòng: chấm công TOS không có phòng ban,
-    /// nên phạm vi "own" không có số nào để lọc (contract v1.6 mục 8).
+    /// KPI hiện được (ở màn gốc lẫn Tổng quan, kèm cảnh báo của nó) khi người xem có nút summary của màn gốc (contract v1.9 mục 8).
+    /// KPI nhân sự chỉ cho người xem mọi phòng: chấm công TOS không có phòng ban, nên phạm vi "own" không có số nào để lọc (v1.6).
     /// </summary>
     private static bool IsKpiVisible(string code, AccessScope scope) =>
         HomeTab.TryGetValue(code, out var home)
-        && scope.CanView(home)
+        && scope.CanViewSummary(home)
         && !(home == "workforce" && scope.Workforce != WorkforceScope.All);
 
     /// <summary>Báo cho giao diện biết màn Nhân sự bị giới hạn vào 1 phòng (và vì thế trống, contract v1.6 mục 8).</summary>

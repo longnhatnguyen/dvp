@@ -70,7 +70,7 @@ api.MapAdminEndpoints();
 
 api.MapGet("/meta", (DashboardService service, HttpContext http) => service.GetMetaAsync(http.RequestAborted))
     .RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
-// Đồng bộ TOS (contract mục 12), cần quyền data:sync.
+// Đồng bộ TOS (contract mục 12), cần quyền data.sync (v1.9).
 api.MapSyncEndpoints();
 
 // Thứ tự kiểm tra theo contract mục 8: 401 → 403 must_change_password → 404 → 403 forbidden_tab → 400.

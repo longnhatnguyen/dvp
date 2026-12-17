@@ -24,6 +24,7 @@ public sealed class AdminLockInterleavingTests
 {
     private const string BaseRole = "Khai thác";
     private const string RoleR = "Vai trò R";
+    private const string DataCode = "container.tp_mix.view";
 
     /// <summary>
     /// I1-bis, UpdateRole ↔ UpdateUser: sửa vai trò R thêm admin:audit đã kiểm "không tài khoản nào có mật khẩu do trợ lý cấp
@@ -36,7 +37,7 @@ public sealed class AdminLockInterleavingTests
         await using var factory = new GatedApiFactory(gate);
         var admin = await AdminApi.LoginAsync(factory);
         using var _ = admin.Session;
-        await admin.CreateRoleAsync(RoleR, Permissions.Throughput);
+        await admin.CreateRoleAsync(RoleR, DataCode);
         var assistant = await AssistantAsync(factory, admin);
         using var __ = assistant.Session;
         // Trợ lý tạo tài khoản: mật khẩu do người không giữ vai trò hệ thống cấp.
@@ -47,7 +48,7 @@ public sealed class AdminLockInterleavingTests
         var roleBody = new
         {
             name = RoleR, description = (string?)role["description"],
-            permissions = new[] { Permissions.Throughput, Permissions.AdminAudit }, concurrencyStamp = (string?)role["concurrencyStamp"],
+            permissions = new[] { DataCode, Permissions.AdminAudit }, concurrencyStamp = (string?)role["concurrencyStamp"],
         };
         var userBody = new
         {
@@ -80,7 +81,7 @@ public sealed class AdminLockInterleavingTests
         await using var factory = new GatedApiFactory(gate);
         var admin = await AdminApi.LoginAsync(factory);
         using var _ = admin.Session;
-        await admin.CreateRoleAsync(RoleR, Permissions.Throughput);
+        await admin.CreateRoleAsync(RoleR, DataCode);
         await admin.CreateUserAsync("gan.r", null, BaseRole);
 
         var roleId = await admin.RoleIdAsync(RoleR);
@@ -118,7 +119,7 @@ public sealed class AdminLockInterleavingTests
         await using var factory = new GatedApiFactory(gate);
         var admin = await AdminApi.LoginAsync(factory);
         using var _ = admin.Session;
-        await admin.CreateRoleAsync(RoleR, Permissions.Throughput);
+        await admin.CreateRoleAsync(RoleR, DataCode);
         var assistant = await AssistantAsync(factory, admin);
         using var __ = assistant.Session;
 
@@ -126,7 +127,7 @@ public sealed class AdminLockInterleavingTests
         var roleBody = new
         {
             name = RoleR, description = (string?)role["description"],
-            permissions = new[] { Permissions.Throughput, Permissions.AdminAudit }, concurrencyStamp = (string?)role["concurrencyStamp"],
+            permissions = new[] { DataCode, Permissions.AdminAudit }, concurrencyStamp = (string?)role["concurrencyStamp"],
         };
         var createBody = new { userName = "moi.r", fullName = "Người thử moi.r", departmentCode = (string?)null, roleIds = new[] { (string)role["id"]! } };
 
@@ -140,7 +141,7 @@ public sealed class AdminLockInterleavingTests
 
         await Expect.Status(create, HttpStatusCode.Created);
         await Expect.Problem(granted, HttpStatusCode.Conflict, "temporary_password");
-        Assert.Equal([Permissions.Throughput], Json.Strings((await admin.RoleAsync(RoleR))["permissions"]).ToArray());
+        Assert.Equal([DataCode], Json.Strings((await admin.RoleAsync(RoleR))["permissions"]).ToArray());
     }
 
     /// <summary>

@@ -33,9 +33,9 @@ public sealed class ListSyncRunsHandler(IDbContextFactory<PortDbContext> factory
 /// Danh sách chuyến (contract v1.6 mục 12.1, 14). <paramref name="Month"/>: kỳ ghi nhận hoặc kỳ mặc định bằng tháng này, để thấy cả
 /// chuyến đã bị chuyển sang tháng khác. <paramref name="Operator"/>: hãng, khớp đúng. <paramref name="Q"/>: ShipKey chứa chuỗi này.
 /// </summary>
-/// <remarks><paramref name="CanSeeNumbers"/>: người gọi có <c>tab:throughput</c>. Không có thì không đọc số sản lượng, trả null.</remarks>
+/// <remarks><paramref name="Numbers"/>: nhóm số của chuyến người gọi được xem; nhóm không được xem thì không đọc, trả null.</remarks>
 public sealed record ListVesselsQuery(
-    string? Month, string? Operator, string? Q, string? Page, string? PageSize, string? Sort, string? Dir, bool CanSeeNumbers)
+    string? Month, string? Operator, string? Q, string? Page, string? PageSize, string? Sort, string? Dir, VesselNumbers Numbers)
     : IQuery<Result<PageDto<VesselVisitDto>>>;
 
 public sealed class ListVesselsHandler(IDbContextFactory<PortDbContext> factory)
@@ -74,7 +74,7 @@ public sealed class ListVesselsHandler(IDbContextFactory<PortDbContext> factory)
         var total = await visits.CountAsync(cancellationToken);
         if (paging.IsBeyond(total)) return new PageDto<VesselVisitDto>([], total, paging.Page, paging.PageSize);
         var page = await Ordered(visits, paging).Skip((int)paging.Skip).Take(paging.PageSize).ToListAsync(cancellationToken);
-        var totals = await VesselTotals.LoadAsync(db, page.Select(v => v.ShipKey).ToList(), query.CanSeeNumbers, cancellationToken);
+        var totals = await VesselTotals.LoadAsync(db, page.Select(v => v.ShipKey).ToList(), query.Numbers, cancellationToken);
         return new PageDto<VesselVisitDto>(page.Select(totals.Dto).ToList(), total, paging.Page, paging.PageSize);
     }
 
@@ -98,28 +98,31 @@ public sealed class ListVesselsHandler(IDbContextFactory<PortDbContext> factory)
 }
 
 /// <summary>
+/// Nhóm số của chuyến người gọi được xem (contract v1.9 mục 12.3). <paramref name="Containers"/> (teu, boxes): xem được màn Sản lượng.
+/// <paramref name="Roro"/> (roroUnits, roroTonnes): xem được màn RoRo. Trước v1.9 cả hai theo tab:throughput; sau migration kết quả như cũ.
+/// </summary>
+public sealed record VesselNumbers(bool Containers, bool Roro);
+
+/// <summary>
 /// Sản lượng của từng chuyến trên mọi ngày đã đồng bộ: TEU và số cont dỡ/xếp, số xe và tấn RoRo.
-/// Người gọi không được xem màn Sản lượng thì không truy vấn, các trường số là null.
+/// Nhóm số người gọi không được xem thì không truy vấn, các trường của nhóm đó là null.
 /// </summary>
 internal sealed class VesselTotals
 {
-    private static readonly VesselTotals Hidden = new(null, null);
-
     private readonly Dictionary<string, (int Teu, int Boxes)>? _containers;
     private readonly Dictionary<string, (int Units, decimal Tonnes)>? _roro;
 
     private VesselTotals(Dictionary<string, (int, int)>? containers, Dictionary<string, (int, decimal)>? roro) =>
         (_containers, _roro) = (containers, roro);
 
-    public static async Task<VesselTotals> LoadAsync(PortDbContext db, List<string> keys, bool canSeeNumbers, CancellationToken ct)
+    public static async Task<VesselTotals> LoadAsync(PortDbContext db, List<string> keys, VesselNumbers numbers, CancellationToken ct)
     {
-        if (!canSeeNumbers) return Hidden;
-        var containers = await db.ContainerDaily
+        var containers = !numbers.Containers ? null : await db.ContainerDaily
             .Where(c => keys.Contains(c.ShipKey) && (c.JobType == TosRules.Discharge || c.JobType == TosRules.Load))
             .GroupBy(c => c.ShipKey)
             .Select(g => new { g.Key, Teu = g.Sum(c => c.Teu), Boxes = g.Sum(c => c.Boxes) })
             .ToDictionaryAsync(x => x.Key, x => (x.Teu, x.Boxes), ct);
-        var roro = await db.RoroDaily
+        var roro = !numbers.Roro ? null : await db.RoroDaily
             .Where(r => keys.Contains(r.ShipKey))
             .GroupBy(r => r.ShipKey)
             .Select(g => new { g.Key, Units = g.Sum(r => r.Units), Tonnes = g.Sum(r => r.Tonnes) })
@@ -129,9 +132,8 @@ internal sealed class VesselTotals
 
     public VesselVisitDto Dto(VesselVisit v)
     {
-        if (_containers is null || _roro is null) return SyncDtos.Of(v, null, null, null, null);
-        var (teu, boxes) = _containers.GetValueOrDefault(v.ShipKey);
-        var (units, tonnes) = _roro.GetValueOrDefault(v.ShipKey);
-        return SyncDtos.Of(v, teu, boxes, units, (double)tonnes);
+        (int Teu, int Boxes)? container = _containers is null ? null : _containers.GetValueOrDefault(v.ShipKey);
+        (int Units, decimal Tonnes)? roro = _roro is null ? null : _roro.GetValueOrDefault(v.ShipKey);
+        return SyncDtos.Of(v, container?.Teu, container?.Boxes, roro?.Units, (double?)roro?.Tonnes);
     }
 }

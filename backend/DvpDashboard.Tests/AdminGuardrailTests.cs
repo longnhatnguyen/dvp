@@ -114,10 +114,10 @@ public sealed class AdminGuardrailTests
         // Tự thêm admin:audit vào vai trò của mình, hoặc cấp admin:users cho vai trò thường: 403.
         using (var self = await roleAdmin.UpdateRoleAsync("Quản lý vai trò", permissions: ["admin:roles", "admin:audit"]))
             await Expect.Problem(self, HttpStatusCode.Forbidden, "forbidden");
-        using (var other = await roleAdmin.UpdateRoleAsync("Khai thác", permissions: ["tab:throughput", "tab:operations", "admin:users"]))
+        using (var other = await roleAdmin.UpdateRoleAsync("Khai thác", permissions: ["container.tp_mix.view", "container.op_dwell.view", "admin:users"]))
             await Expect.Problem(other, HttpStatusCode.Forbidden, "forbidden");
         // Quyền xem số liệu thì sửa được.
-        using (var data = await roleAdmin.UpdateRoleAsync("Khai thác", permissions: ["tab:throughput"]))
+        using (var data = await roleAdmin.UpdateRoleAsync("Khai thác", permissions: ["container.tp_mix.view"]))
             await Expect.Status(data, HttpStatusCode.OK);
 
         Assert.Equal(["admin:roles"], Json.Strings((await admin.RoleAsync("Quản lý vai trò"))["permissions"]));
@@ -208,19 +208,19 @@ public sealed class AdminGuardrailTests
         var roleAdmin = new AdminApi(session);
 
         using (var create = await session.PostAsync("/api/admin/roles",
-                   new { name = "Quản trị lậu", description = "", permissions = new[] { "tab:finance", "admin:users" } }))
+                   new { name = "Quản trị lậu", description = "", permissions = new[] { "finance.fn_revenue.view", "admin:users" } }))
             await Expect.Problem(create, HttpStatusCode.Forbidden, "forbidden");
         // Vai trò đang có admin:*: bỏ hết quyền quản trị cũng không được (tính cả trước khi sửa), xoá cũng không.
-        using (var strip = await roleAdmin.UpdateRoleAsync("Kiểm soát nhật ký", permissions: ["tab:throughput"]))
+        using (var strip = await roleAdmin.UpdateRoleAsync("Kiểm soát nhật ký", permissions: ["container.tp_mix.view"]))
             await Expect.Problem(strip, HttpStatusCode.Forbidden, "forbidden");
         using (var delete = await session.DeleteAsync($"/api/admin/roles/{await roleAdmin.RoleIdAsync("Kiểm soát nhật ký")}"))
             await Expect.Problem(delete, HttpStatusCode.Forbidden, "forbidden");
         Assert.Equal(["admin:audit"], Json.Strings((await admin.RoleAsync("Kiểm soát nhật ký"))["permissions"]));
 
-        // Vai trò chỉ có tab:* thì tạo, sửa, xoá được.
-        var created = await roleAdmin.CreateRoleAsync("Chỉ xem tài chính", "tab:finance");
-        Assert.Equal(["tab:finance"], Json.Strings(created["permissions"]));
-        using (var edit = await roleAdmin.UpdateRoleAsync("Chỉ xem tài chính", permissions: ["tab:finance", "tab:throughput"]))
+        // Vai trò chỉ có quyền số liệu thì tạo, sửa, xoá được.
+        var created = await roleAdmin.CreateRoleAsync("Chỉ xem tài chính", "finance.fn_revenue.view");
+        Assert.Equal(["finance.fn_revenue.view"], Json.Strings(created["permissions"]));
+        using (var edit = await roleAdmin.UpdateRoleAsync("Chỉ xem tài chính", permissions: ["container.tp_mix.view", "finance.fn_revenue.view"]))
             await Expect.Status(edit, HttpStatusCode.OK);
         using (var remove = await session.DeleteAsync($"/api/admin/roles/{created["id"]}"))
             await Expect.Status(remove, HttpStatusCode.NoContent);
@@ -241,7 +241,7 @@ public sealed class AdminGuardrailTests
             await Expect.Problem(strip, HttpStatusCode.Conflict, "system_role");
 
         var after = await admin.RoleAsync(Demo.SystemRole);
-        Assert.Equal(["admin:audit", "admin:roles", "admin:users", "data:sync"], Json.Strings(after["permissions"]).Order());
+        Assert.Equal(["admin:audit", "admin:roles", "admin:users", "data.sync"], Json.Strings(after["permissions"]).Order());
     }
 
     [Fact]
@@ -272,7 +272,7 @@ public sealed class AdminGuardrailTests
                    new { userName = "BGD", fullName = "Trùng tên", departmentCode = (string?)null, roleIds = new[] { roleId } }))
             await Expect.Problem(user, HttpStatusCode.Conflict, "username_taken");
         using (var role = await admin.Session.PostAsync("/api/admin/roles",
-                   new { name = "ban giám đốc", description = "", permissions = new[] { "tab:finance" } }))
+                   new { name = "ban giám đốc", description = "", permissions = new[] { "finance.fn_revenue.view" } }))
             await Expect.Problem(role, HttpStatusCode.Conflict, "role_name_taken");
     }
 
@@ -291,7 +291,7 @@ public sealed class AdminGuardrailTests
                    new { userName = "phong.la", fullName = "Phòng lạ", departmentCode = "XYZ", roleIds = new[] { ownRoleId } }))
             await Expect.ValidationError(unknownDepartment, "departmentCode");
         using (var role = await admin.Session.PostAsync("/api/admin/roles",
-                   new { name = "Cả hai phạm vi", description = "", permissions = new[] { "tab:workforce:all", "tab:workforce:own" } }))
+                   new { name = "Cả hai phạm vi", description = "", permissions = new[] { "hr.scope.all", "hr.scope.own" } }))
             await Expect.ValidationError(role, "permissions");
         using (var unknownPermission = await admin.Session.PostAsync("/api/admin/roles",
                    new { name = "Quyền lạ", description = "", permissions = new[] { "tab:bi-mat" } }))
