@@ -26,7 +26,7 @@ public static class AuthEndpoints
         return auth;
     }
 
-    public static MeDto BuildMe(ClaimsPrincipal user, IPortDataSource data)
+    public static MeDto BuildMe(ClaimsPrincipal user, DepartmentCatalog data)
     {
         var scope = AccessScope.From(user);
         return new MeDto(
@@ -41,11 +41,11 @@ public static class AuthEndpoints
             scope.Has(Permissions.DataSync));
     }
 
-    public static DepartmentDto? DepartmentOf(string? code, IPortDataSource data) =>
+    public static DepartmentDto? DepartmentOf(string? code, DepartmentCatalog data) =>
         code is null ? null : new DepartmentDto(code, data.Departments.FirstOrDefault(d => d.Code == code)?.Name ?? code);
 
     private static async Task<IResult> Login(HttpContext http, UserManager<AppUser> users,
-        SignInManager<AppUser> signIn, AuditLog audit, IPortDataSource data, AccountLocks locks, AuthDbContext db)
+        SignInManager<AppUser> signIn, AuditLog audit, DepartmentCatalog data, AccountLocks locks, AuthDbContext db)
     {
         // Chỉ nhận JSON: form của trang khác không gửi được vào đây (login không kiểm XSRF).
         var (body, bodyError) = await ReadJsonAsync<LoginRequest>(http);
@@ -112,7 +112,7 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
-    private static IResult Me(HttpContext http, IAntiforgery antiforgery, IPortDataSource data, IHostEnvironment env)
+    private static IResult Me(HttpContext http, IAntiforgery antiforgery, DepartmentCatalog data, IHostEnvironment env)
     {
         // Antiforgery tự ghi Cache-Control "no-cache, no-store" (vẫn có no-store). Đặt sẵn giá trị đó để nó không log cảnh báo ghi đè.
         http.Response.Headers.CacheControl = "no-cache, no-store";

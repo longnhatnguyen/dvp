@@ -12,8 +12,8 @@ public sealed record GetOverviewQuery(PeriodRequest Period, AccessScope Scope) :
 
 public sealed class GetOverviewHandler(DashboardService dashboards) : IQueryHandler<GetOverviewQuery, DashboardResult>
 {
-    /// <summary>Cảnh báo xét mọi KPI người xem được thấy, nên cần mọi nhóm số liệu.</summary>
-    private const PortFactKinds Needs = PortFactKinds.All;
+    /// <summary>KPI và cảnh báo của Tổng quan: sản lượng, thời gian tàu, chiếm dụng cầu bến, doanh thu, chấm công.</summary>
+    private const PortFactKinds Needs = PortFactKinds.Containers | PortFactKinds.Vessels | PortFactKinds.Revenue | PortFactKinds.Staff;
 
     public ValueTask<DashboardResult> Handle(GetOverviewQuery query, CancellationToken cancellationToken) =>
         dashboards.HandleAsync(query, Needs, TabReports.Overview, cancellationToken);

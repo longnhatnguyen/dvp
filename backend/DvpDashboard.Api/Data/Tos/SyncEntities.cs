@@ -68,6 +68,44 @@ public sealed class VesselVisit
     public DateOnly Period => ManualPeriod ?? DefaultPeriod;
 }
 
+/// <summary>Lượt xe qua cổng của 1 ngày (theo TimeIn), chỉ các lượt có thời gian hợp lệ (<see cref="TosRules.MaxTruckMinutes"/>).</summary>
+public sealed class GateDaily
+{
+    public long Id { get; set; }
+    public DateOnly Day { get; set; }
+    public int Trucks { get; set; }
+    /// <summary>Tổng phút trong cảng của các lượt trên.</summary>
+    public decimal Minutes { get; set; }
+}
+
+/// <summary>Cont rời bãi trong 1 ngày (theo DateOut), chỉ các cont có thời gian lưu hợp lệ (<see cref="TosRules.MaxDwellDays"/>).</summary>
+public sealed class DwellDaily
+{
+    public long Id { get; set; }
+    public DateOnly Day { get; set; }
+    public int Containers { get; set; }
+    /// <summary>Tổng số ngày lưu bãi của các cont trên.</summary>
+    public decimal Days { get; set; }
+}
+
+/// <summary>Doanh thu hoá đơn VAT hợp lệ của 1 ngày (theo INV_DATE), đã quy đổi VND, chưa VAT.</summary>
+public sealed class RevenueDaily
+{
+    public long Id { get; set; }
+    public DateOnly Day { get; set; }
+    public int Invoices { get; set; }
+    public decimal Amount { get; set; }
+}
+
+/// <summary>Số cán bộ khối khai thác có chấm công trong 1 tháng. Gom theo tháng vì số người khác nhau không cộng được từ số theo ngày.</summary>
+public sealed class StaffMonthly
+{
+    public long Id { get; set; }
+    /// <summary>Ngày đầu tháng.</summary>
+    public DateOnly Month { get; set; }
+    public int Headcount { get; set; }
+}
+
 /// <summary>Một lần đồng bộ (contract mục 12.1).</summary>
 public sealed class SyncRun
 {
@@ -87,5 +125,9 @@ public sealed class SyncRun
     public int ContainerRows { get; set; }
     public int RoroRows { get; set; }
     public int VesselRows { get; set; }
+    public int GateRows { get; set; }
+    public int DwellRows { get; set; }
+    public int RevenueRows { get; set; }
+    public int StaffRows { get; set; }
     public string? Error { get; set; }
 }

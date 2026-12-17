@@ -20,8 +20,9 @@ public sealed record PeriodRequest(string? PeriodType, string? Year, string? Ind
     /// </summary>
     public PeriodResolution Resolve(DashboardService dashboards)
     {
+        // "plan" vẫn nhận để giao diện cũ không vỡ, nhưng xử lý như "yoy": TOS không có kế hoạch (contract v1.6 mục 8).
         if (Compare is not (null or "plan" or "yoy"))
-            return PeriodResolution.Invalid("compare", "Chế độ so sánh phải là 'plan' hoặc 'yoy'.");
+            return PeriodResolution.Invalid("compare", "Chế độ so sánh phải là 'yoy' (hoặc 'plan', được xử lý như 'yoy').");
         if (!TryParseOptionalInt(Year, out var year))
             return PeriodResolution.Invalid("year", "Năm không hợp lệ.");
         if (!TryParseOptionalInt(Index, out var index))
@@ -35,7 +36,7 @@ public sealed record PeriodRequest(string? PeriodType, string? Year, string? Ind
                 : "index";
             return PeriodResolution.Invalid(field, "Kỳ báo cáo không hợp lệ hoặc nằm ngoài phạm vi dữ liệu.");
         }
-        return new PeriodResolution(period, Compare == "yoy", null);
+        return new PeriodResolution(period, null);
     }
 
     // Tham số số nguyên tuỳ chọn: thiếu hoặc rỗng là null; sai kiểu hoặc lặp (year=1&year=2 → "1,2") là lỗi.
@@ -52,9 +53,9 @@ public sealed record PeriodRequest(string? PeriodType, string? Year, string? Ind
 public sealed record ValidationError(string Field, string Message);
 
 /// <summary>Kỳ đã dựng, hoặc lỗi của đúng 1 trường.</summary>
-public sealed record PeriodResolution(Period? Period, bool Yoy, ValidationError? Error)
+public sealed record PeriodResolution(Period? Period, ValidationError? Error)
 {
-    public static PeriodResolution Invalid(string field, string message) => new(null, false, new ValidationError(field, message));
+    public static PeriodResolution Invalid(string field, string message) => new(null, new ValidationError(field, message));
 }
 
 /// <summary>Query có tham số kỳ báo cáo cần kiểm trước khi tới handler.</summary>

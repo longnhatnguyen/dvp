@@ -4,8 +4,8 @@ using DvpDashboard.Api.Kpi;
 
 namespace DvpDashboard.Api.Features;
 
-/// <summary>Ngữ cảnh dựng báo cáo cho 1 kỳ + chế độ so sánh + phạm vi quyền của người xem.</summary>
-public sealed class ReportContext(PortMetrics metrics, Period period, bool yoy, AccessScope scope)
+/// <summary>Ngữ cảnh dựng báo cáo cho 1 kỳ + phạm vi quyền của người xem. So sánh luôn là cùng kỳ năm trước (contract v1.6).</summary>
+public sealed class ReportContext(PortMetrics metrics, Period period, AccessScope scope)
 {
     private static readonly string[] MonthNames = Enumerable.Range(1, 12).Select(m => $"T{m}").ToArray();
 
@@ -13,7 +13,6 @@ public sealed class ReportContext(PortMetrics metrics, Period period, bool yoy, 
     public AccessScope Scope => scope;
     public Period Period => period;
     public DateRange Range => period.Range;
-    public bool Yoy => yoy;
 
     public IReadOnlyList<string> MonthLabels => MonthNames;
 
@@ -24,9 +23,9 @@ public sealed class ReportContext(PortMetrics metrics, Period period, bool yoy, 
     public IReadOnlyList<int> Highlight =>
         Enumerable.Range(0, 12).Where(i => YearMonths[i].Start >= Range.Start && YearMonths[i].Start <= Range.End).ToList();
 
-    public string CompareSeriesName(KpiDefinition def) => yoy ? $"Năm {period.Year - 1}" : def.TargetLabel;
+    public string CompareSeriesName => $"Năm {period.Year - 1}";
 
-    /// <summary>Số thực hiện của 1 tháng. Tháng chưa có số (sau ngày cuối của mock, hoặc chưa đồng bộ TOS) là null, không phải 0.</summary>
+    /// <summary>Số thực hiện của 1 tháng. Tháng chưa có số (chưa đồng bộ đủ, hoặc sau ngày cuối đã đồng bộ) là null, không phải 0.</summary>
     public double? ActualOrNull(string code, DateRange month) => metrics.Value(code, month);
 }
 
@@ -35,47 +34,34 @@ public static class ReportFactory
     /// <summary>Tên nhóm khi gom theo hãng tàu, cẩu, khu bãi, phòng ban. Khoá rỗng gom chung một nhóm thay vì làm vỡ ToDictionary.</summary>
     public static string Label(string? key) => string.IsNullOrWhiteSpace(key) ? "Không xác định" : key;
 
-    /// <summary>Cột thực hiện theo tháng + đường so sánh (kế hoạch/chỉ tiêu hoặc cùng kỳ) — cùng 1 trục.</summary>
+    /// <summary>Cột thực hiện theo tháng + đường cùng kỳ năm trước — cùng 1 trục.</summary>
     public static ReportDto MonthlyCompare(ReportContext ctx, string id, string title, string code, string? subtitle = null)
     {
         var def = KpiRegistry.Get(code);
         var actual = ctx.YearMonths.Select(m => ctx.ActualOrNull(code, m)).ToList();
         var compare = ctx.YearMonths
-            .Select(m => ctx.Yoy ? ctx.Metrics.Value(code, m.ShiftYears(-1)) : ctx.Metrics.Target(code, m))
+            .Select(m => m.ShiftYears(-1) is var previous && previous.Start >= ctx.Metrics.DataStart ? ctx.Metrics.Value(code, previous) : null)
             .ToList();
 
         return new ReportDto(
             id, title, subtitle ?? $"Theo tháng năm {ctx.Period.Year} · {def.Unit}", "bar-vs-line",
             def.Unit, def.Format, def.Decimals, ctx.MonthLabels,
-            [new SeriesDto("Thực hiện", "actual", actual), new SeriesDto(ctx.CompareSeriesName(def), "compare", compare)],
+            [new SeriesDto("Thực hiện", "actual", actual), new SeriesDto(ctx.CompareSeriesName, "compare", compare)],
             Highlight: ctx.Highlight, KpiCode: code);
     }
 
-    /// <summary>Nhiều KPI cùng đơn vị theo tháng (một trục duy nhất).</summary>
-    public static ReportDto MonthlyLines(ReportContext ctx, string id, string title, params string[] codes)
-    {
-        var first = KpiRegistry.Get(codes[0]);
-        var series = codes
-            .Select(c => new SeriesDto(KpiRegistry.Get(c).Name, "actual", ctx.YearMonths.Select(m => ctx.ActualOrNull(c, m)).ToList()))
-            .ToList();
-        return new ReportDto(
-            id, title, $"Theo tháng năm {ctx.Period.Year} · {first.Unit}", "line",
-            first.Unit, first.Format, first.Decimals, ctx.MonthLabels, series, Highlight: ctx.Highlight);
-    }
-
     /// <summary>
-    /// Cột chồng theo tháng — các thành phần của một tổng. Thành phần mock thường cộng ra 0 khi không có dòng nào, nên tháng sau
-    /// ngày cuối của mock được bỏ trống ở đây. <paramref name="synced"/> = thành phần đọc số TOS, tự trả null cho tháng chưa đồng bộ.
+    /// Cột chồng theo tháng — các thành phần của một tổng. Tháng chưa phủ đồng bộ (<see cref="PortMetrics.Covers"/>) để trống,
+    /// không phải 0: thành phần cộng từ danh sách rỗng ra 0 nên phải chặn ở đây.
     /// </summary>
     public static ReportDto MonthlyStacked(
         ReportContext ctx, string id, string title, string unit, string format, int decimals,
         IReadOnlyList<(string Name, Func<DateRange, double?> Value)> parts,
-        string? kpiCode = null, bool synced = false)
+        string? kpiCode = null)
     {
-        var lastWithData = synced ? ctx.Metrics.ReportingEnd : ctx.Metrics.DataEnd;
         var series = parts
             .Select(p => new SeriesDto(p.Name, "part",
-                ctx.YearMonths.Select(m => m.Start > lastWithData ? null : p.Value(m)).ToList()))
+                ctx.YearMonths.Select(m => ctx.Metrics.Covers(m) ? p.Value(m) : null).ToList()))
             .ToList();
         return new ReportDto(
             id, title, $"Theo tháng năm {ctx.Period.Year} · {unit}", "stacked-bar",

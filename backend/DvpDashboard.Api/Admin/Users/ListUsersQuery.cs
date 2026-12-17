@@ -9,7 +9,7 @@ namespace DvpDashboard.Api.Admin.Users;
 /// <summary>Danh sách tài khoản, lọc theo tên đăng nhập hoặc họ tên.</summary>
 public sealed record ListUsersQuery(string? Search) : IQuery<List<UserSummaryDto>>;
 
-public sealed class ListUsersHandler(AuthDbContext db, IPortDataSource data) : IQueryHandler<ListUsersQuery, List<UserSummaryDto>>
+public sealed class ListUsersHandler(AuthDbContext db, DepartmentCatalog data) : IQueryHandler<ListUsersQuery, List<UserSummaryDto>>
 {
     public async ValueTask<List<UserSummaryDto>> Handle(ListUsersQuery query, CancellationToken cancellationToken)
     {

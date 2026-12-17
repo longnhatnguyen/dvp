@@ -1,4 +1,3 @@
-using System.Globalization;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
 using DvpDashboard.Api.Data.Tos;
@@ -7,47 +6,95 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DvpDashboard.Api.Features.Sync;
 
-/// <summary>Lịch sử đồng bộ, mới nhất trước (contract mục 12.1).</summary>
-public sealed record ListSyncRunsQuery(string? Limit) : IQuery<Result<SyncStatusDto>>;
+/// <summary>Lịch sử đồng bộ, mới nhất trước, phân trang (contract v1.6 mục 12.1, 14).</summary>
+public sealed record ListSyncRunsQuery(string? Page, string? PageSize, string? Sort, string? Dir) : IQuery<Result<SyncStatusDto>>;
 
 public sealed class ListSyncRunsHandler(IDbContextFactory<PortDbContext> factory) : IQueryHandler<ListSyncRunsQuery, Result<SyncStatusDto>>
 {
+    private static readonly SortField[] Sorts = [new("startedAt", DescendingByDefault: true)];
+
     public async ValueTask<Result<SyncStatusDto>> Handle(ListSyncRunsQuery query, CancellationToken cancellationToken)
     {
-        var limit = 20;
-        if (!string.IsNullOrWhiteSpace(query.Limit)
-            && (!int.TryParse(query.Limit, NumberStyles.Integer, CultureInfo.InvariantCulture, out limit) || limit is < 1 or > 100))
-            return ApiError.Validation("limit", "Số dòng phải từ 1 đến 100.");
+        var errors = new Dictionary<string, string[]>();
+        var paging = PageRequest.Parse(query.Page, query.PageSize, query.Sort, query.Dir, 20, Sorts, errors);
+        if (errors.Count > 0) return ApiError.Validation(errors);
 
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var runs = await db.SyncRuns.OrderByDescending(r => r.Id).Take(limit).ToListAsync(cancellationToken);
+        var total = await db.SyncRuns.CountAsync(cancellationToken);
         var lastSuccess = await db.SyncRuns.Where(r => r.Status == SyncRun.Succeeded).MaxAsync(r => r.FinishedAtUtc, cancellationToken);
-        return new SyncStatusDto(IsoTime.Utc(lastSuccess), runs.Select(SyncDtos.Of).ToList());
+        // Id tăng theo thứ tự bắt đầu: sắp theo Id vừa đúng startedAt vừa ổn định khi 2 lần bắt đầu cùng giờ.
+        var runs = paging.IsBeyond(total) ? [] : await (paging.Descending ? db.SyncRuns.OrderByDescending(r => r.Id) : db.SyncRuns.OrderBy(r => r.Id))
+            .Skip((int)paging.Skip).Take(paging.PageSize).ToListAsync(cancellationToken);
+        return new SyncStatusDto(IsoTime.Utc(lastSuccess), runs.Select(SyncDtos.Of).ToList(), total, paging.Page, paging.PageSize);
     }
 }
 
-/// <summary>Chuyến có kỳ ghi nhận hoặc kỳ mặc định bằng tháng đã chọn (contract mục 12.3).</summary>
+/// <summary>
+/// Danh sách chuyến (contract v1.6 mục 12.1, 14). <paramref name="Month"/>: kỳ ghi nhận hoặc kỳ mặc định bằng tháng này, để thấy cả
+/// chuyến đã bị chuyển sang tháng khác. <paramref name="Operator"/>: hãng, khớp đúng. <paramref name="Q"/>: ShipKey chứa chuỗi này.
+/// </summary>
 /// <remarks><paramref name="CanSeeNumbers"/>: người gọi có <c>tab:throughput</c>. Không có thì không đọc số sản lượng, trả null.</remarks>
-public sealed record ListVesselsQuery(string? Month, bool CanSeeNumbers) : IQuery<Result<IReadOnlyList<VesselVisitDto>>>;
+public sealed record ListVesselsQuery(
+    string? Month, string? Operator, string? Q, string? Page, string? PageSize, string? Sort, string? Dir, bool CanSeeNumbers)
+    : IQuery<Result<PageDto<VesselVisitDto>>>;
 
 public sealed class ListVesselsHandler(IDbContextFactory<PortDbContext> factory)
-    : IQueryHandler<ListVesselsQuery, Result<IReadOnlyList<VesselVisitDto>>>
+    : IQueryHandler<ListVesselsQuery, Result<PageDto<VesselVisitDto>>>
 {
-    public async ValueTask<Result<IReadOnlyList<VesselVisitDto>>> Handle(ListVesselsQuery query, CancellationToken cancellationToken)
+    private const int MaxSearchLength = 64;
+
+    private static readonly SortField[] Sorts = [new("atd"), new("shipKey"), new("operator"), new("period")];
+
+    public async ValueTask<Result<PageDto<VesselVisitDto>>> Handle(ListVesselsQuery query, CancellationToken cancellationToken)
     {
-        if (!SyncDates.TryParseMonth(query.Month, out var month))
-            return ApiError.Validation("month", "Tháng phải có dạng yyyy-MM.");
+        var errors = new Dictionary<string, string[]>();
+        DateOnly? month = null;
+        if (!string.IsNullOrWhiteSpace(query.Month))
+        {
+            if (SyncDates.TryParseMonth(query.Month, out var parsed)) month = parsed;
+            else errors["month"] = ["Tháng phải có dạng yyyy-MM."];
+        }
+        var search = query.Q?.Trim();
+        if (search is { Length: > MaxSearchLength }) errors["q"] = [$"Chuỗi tìm tối đa {MaxSearchLength} ký tự."];
+        var paging = PageRequest.Parse(query.Page, query.PageSize, query.Sort, query.Dir, 50, Sorts, errors);
+        if (errors.Count > 0) return ApiError.Validation(errors);
 
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var visits = await db.VesselVisits
-            .Where(v => v.DefaultPeriod == month || v.ManualPeriod == month)
-            .ToListAsync(cancellationToken);
-        var totals = await VesselTotals.LoadAsync(db, visits.Select(v => v.ShipKey).ToList(), query.CanSeeNumbers, cancellationToken);
-        return visits
-            .OrderBy(v => v.Atd ?? DateTime.MaxValue).ThenBy(v => v.LastWork ?? DateTime.MaxValue).ThenBy(v => v.ShipKey, StringComparer.Ordinal)
-            .Select(v => totals.Dto(v))
-            .ToList();
+        var visits = db.VesselVisits.AsQueryable();
+        if (month is { } m) visits = visits.Where(v => v.DefaultPeriod == m || v.ManualPeriod == m);
+        if (!string.IsNullOrWhiteSpace(query.Operator))
+        {
+            // Collation của DB không phân biệt hoa thường: so sánh bằng là đủ, không cần ToUpper trong SQL.
+            var op = query.Operator.Trim();
+            visits = visits.Where(v => v.Operator == op);
+        }
+        // Contains của EF dịch thành LIKE có escape ký tự đại diện (%, _), không nối chuỗi.
+        if (!string.IsNullOrEmpty(search)) visits = visits.Where(v => v.ShipKey.Contains(search));
+
+        var total = await visits.CountAsync(cancellationToken);
+        if (paging.IsBeyond(total)) return new PageDto<VesselVisitDto>([], total, paging.Page, paging.PageSize);
+        var page = await Ordered(visits, paging).Skip((int)paging.Skip).Take(paging.PageSize).ToListAsync(cancellationToken);
+        var totals = await VesselTotals.LoadAsync(db, page.Select(v => v.ShipKey).ToList(), query.CanSeeNumbers, cancellationToken);
+        return new PageDto<VesselVisitDto>(page.Select(totals.Dto).ToList(), total, paging.Page, paging.PageSize);
     }
+
+    /// <summary>
+    /// Mặc định như trước v1.6: theo ATD, chuyến chưa rời cuối cùng, rồi theo tác nghiệp cuối. Mọi cách sắp kết thúc bằng ShipKey
+    /// (khoá chính) để chuyển trang không lặp hay sót chuyến.
+    /// </summary>
+    private static IQueryable<VesselVisit> Ordered(IQueryable<VesselVisit> visits, PageRequest paging) => (paging.Sort, paging.Descending) switch
+    {
+        ("shipKey", false) => visits.OrderBy(v => v.ShipKey),
+        ("shipKey", true) => visits.OrderByDescending(v => v.ShipKey),
+        ("operator", false) => visits.OrderBy(v => v.Operator).ThenBy(v => v.ShipKey),
+        ("operator", true) => visits.OrderByDescending(v => v.Operator).ThenBy(v => v.ShipKey),
+        ("period", false) => visits.OrderBy(v => v.ManualPeriod ?? v.DefaultPeriod).ThenBy(v => v.ShipKey),
+        ("period", true) => visits.OrderByDescending(v => v.ManualPeriod ?? v.DefaultPeriod).ThenBy(v => v.ShipKey),
+        (_, false) => visits.OrderBy(v => v.Atd == null).ThenBy(v => v.Atd).ThenBy(v => v.LastWork == null).ThenBy(v => v.LastWork)
+            .ThenBy(v => v.ShipKey),
+        _ => visits.OrderBy(v => v.Atd == null).ThenByDescending(v => v.Atd).ThenBy(v => v.LastWork == null)
+            .ThenByDescending(v => v.LastWork).ThenBy(v => v.ShipKey),
+    };
 }
 
 /// <summary>

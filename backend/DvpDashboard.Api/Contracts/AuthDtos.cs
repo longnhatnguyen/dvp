@@ -49,7 +49,8 @@ public sealed record RoleRequest(string? Name, string? Description, IReadOnlyLis
 
 public sealed record AuditDto(string At, string UserName, string Action, string Detail, string? Ip);
 
-public sealed record AuditPageDto(IReadOnlyList<AuditDto> Items, int Total);
+/// <summary>Một trang nhật ký (contract v1.6 mục 7, 14).</summary>
+public sealed record AuditPageDto(IReadOnlyList<AuditDto> Items, int Total, int Page, int PageSize) : IPage<AuditDto>;
 
 public static class IsoTime
 {

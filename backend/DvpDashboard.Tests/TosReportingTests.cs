@@ -1,81 +1,80 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
 using DvpDashboard.Api.Data.Tos;
 using DvpDashboard.Tests.Infrastructure;
+using Microsoft.Data.SqlClient;
 
 namespace DvpDashboard.Tests;
 
 /// <summary>
-/// Số TOS trên dashboard sau review phase 2 (contract v1.5): cảnh báo, giới hạn kỳ, độ phủ đồng bộ, lỗi đồng bộ,
+/// Số TOS trên dashboard (contract v1.6): so cùng kỳ, giới hạn kỳ, độ phủ đồng bộ, lỗi đồng bộ,
 /// kỳ sửa tay ngoài ±3 tháng, số của chuyến theo quyền.
 /// </summary>
 public sealed class TosReportingTests
 {
-    private const string Nov = "periodType=month&year=2026&index=11&compare=plan";
-    private const string Dec = "periodType=month&year=2026&index=12&compare=plan";
+    private const string Nov = "periodType=month&year=2026&index=11";
+    private const string Dec = "periodType=month&year=2026&index=12";
 
+    /// <summary>Contract v1.6: không còn kế hoạch, <c>compare=plan</c> vẫn nhận nhưng trả số so cùng kỳ.</summary>
     [Fact]
-    public async Task Synced_kpis_do_not_raise_alerts_against_the_mock_plan()
-    {
-        await using var factory = new TosSyncFactory();
-        // 10 TEU thật so với kế hoạch mock hàng chục nghìn TEU: trước v1.5 ra cảnh báo nghiêm trọng vô nghĩa.
-        factory.Tos
-            .Move("2026-11-10", "SHIPA2026", "DS", "2", 10)
-            .Move("2026-11-10", "SHIPA2026", "LD", "2", 10, fullEmpty: "E")
-            .Ship("SHIPA2026", atd: "2026-11-12 08:00");
-        var (admin, bgd) = await SessionsAsync(factory);
-        await SyncAsync(admin, "2026-11-01", "2026-11-30");
-
-        var alerts = Json.Alerts(await bgd.GetObjectAsync($"/api/dashboard/overview?{Nov}"));
-        Assert.DoesNotContain(alerts, a => (string?)a["kpiCode"] is "teu" or "vessel_calls");
-        Assert.All(alerts, a => Assert.Contains((string?)a["source"], new[] { "tos", "mock" }));
-        // Cảnh báo khu bãi (mock) vẫn còn, ghi rõ là mock.
-        Assert.Contains(alerts, a => (string?)a["reportId"] == "op_yard" && (string?)a["source"] == "mock");
-        Assert.All(alerts.Where(a => (string?)a["kpiCode"] is "teu" or "vessel_calls" or "boxes" or "teu_per_call" or "empty_ratio"),
-            a => Assert.Equal("tos", (string?)a["source"]));
-    }
-
-    [Fact]
-    public async Task Synced_kpis_compared_with_the_mock_plan_have_no_status()
+    public async Task Plan_compare_is_served_as_same_period_last_year()
     {
         await using var factory = new TosSyncFactory();
         factory.Tos
+            .Move("2025-11-10", "SHIPB2025", "DS", "2", 4)
+            .Ship("SHIPB2025", atd: "2025-11-12 08:00")
             .Move("2026-11-10", "SHIPA2026", "DS", "2", 10)
-            .Move("2026-11-10", "SHIPA2026", "LD", "2", 10, fullEmpty: "E")
             .Ship("SHIPA2026", atd: "2026-11-12 08:00");
         var (admin, bgd) = await SessionsAsync(factory);
-        await SyncAsync(admin, "2026-11-01", "2026-11-30");
+        await SyncAsync(admin, "2025-10-01", "2026-11-30");
 
-        var throughput = await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}");
-        foreach (var code in new[] { "teu", "vessel_calls" })
+        foreach (var compare in new[] { "plan", "yoy" })
         {
-            var kpi = Json.Kpi(throughput, code);
-            Assert.Equal("tos", (string?)kpi["source"]);
-            Assert.Equal("mock", (string?)kpi["targetSource"]);
-            Assert.NotNull((double?)kpi["target"]); // vẫn trả kế hoạch để hiện kèm nhãn mock
-            Assert.Equal("none", (string?)kpi["status"]);
+            var throughput = await bgd.GetObjectAsync($"/api/dashboard/throughput?periodType=month&year=2026&index=11&compare={compare}");
+            Assert.Equal("yoy", (string?)throughput["compare"]);
+            Assert.Equal("Cùng kỳ 2025", (string?)throughput["compareLabel"]);
+            var teu = Json.Kpi(throughput, "teu");
+            Assert.Equal(10, (double?)teu["value"]);
+            Assert.Equal(4, (double?)teu["previous"]);
+            Assert.Null((double?)teu["target"]);
+            Assert.Equal("none", (string?)teu["status"]);
+            Assert.Equal(4, CompareSeries(Report(throughput, "tp_monthly")).ElementAt(10));
         }
-        // Chỉ tiêu cố định không phải mock: KPI TOS vẫn được đánh giá (50% rỗng so với chỉ tiêu).
-        var empty = Json.Kpi(throughput, "empty_ratio");
-        Assert.Equal("fixed", (string?)empty["targetSource"]);
-        Assert.NotEqual("none", (string?)empty["status"]);
-        // KPI mock so với kế hoạch mock vẫn được đánh giá như cũ.
-        Assert.NotEqual("none", (string?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/finance?{Nov}"), "revenue")["status"]);
+    }
+
+    /// <summary>Năm trước chưa đồng bộ: "cùng kỳ" là chưa có (null), không phải 0.</summary>
+    [Fact]
+    public async Task Previous_year_not_synced_has_no_previous_number()
+    {
+        await using var factory = new TosSyncFactory();
+        factory.Tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 10).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        var (admin, bgd) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+
+        var teu = Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}"), "teu");
+        Assert.Equal(10, (double?)teu["value"]);
+        Assert.Null((double?)teu["previous"]);
     }
 
     [Fact]
-    public async Task Reporting_period_reaches_the_last_synced_day_and_mock_tabs_return_empty()
+    public async Task Reporting_period_reaches_the_last_synced_day()
     {
         await using var factory = new TosSyncFactory();
         factory.Tos
             .Move("2026-12-05", "SHIPD2026", "DS", "2", 10)
             .Move("2026-12-06", "SHIPD2026", "LD", "4", 3)
-            .Ship("SHIPD2026", atd: "2026-12-06 20:00");
+            .Ship("SHIPD2026", atd: "2026-12-06 20:00")
+            .Invoice("2026-12-05", 1_600_000);
         var (admin, bgd) = await SessionsAsync(factory);
 
-        Assert.Equal("2026-11-30", (string?)(await bgd.GetObjectAsync("/api/meta"))["dataEnd"]);
-        using (var beforeSync = await bgd.GetAsync($"/api/dashboard/throughput?{Dec}"))
-            await Expect.ValidationError(beforeSync, "index");
+        // Chưa đồng bộ: kỳ chọn được tới hôm nay, từ tháng đầu sau ngày đồng bộ mặc định (01/12/2024), mọi số trống.
+        var before = await bgd.GetObjectAsync("/api/meta");
+        Assert.Equal(TosRules.TodayInVietnam(TimeProvider.System).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            (string?)before["dataEnd"]);
+        Assert.Equal("2025-01-01", (string?)before["dataStart"]);
+        Assert.False((bool)before["simulated"]!);
+        Assert.Null((double?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}"), "teu")["value"]);
 
         await SyncAsync(admin, "2026-11-01", "2026-12-17");
 
@@ -91,14 +90,9 @@ public sealed class TosReportingTests
         Assert.Equal(16, MonthValue(Report(throughput, "tp_monthly"), "Thực hiện", 12));
 
         var finance = await bgd.GetObjectAsync($"/api/dashboard/finance?{Dec}");
-        Assert.True((bool)finance["simulated"]!);
-        Assert.All(Json.Objects(finance["kpis"]), k => Assert.Null((double?)k["value"]));
-        Assert.All(Json.Objects(finance["reports"]).Where(r => (int?)r["categories"]?.AsArray().Count == 12),
-            r => Assert.All(Json.Objects(r["series"]).Where(s => (string?)s["role"] is "actual" or "part"),
-                s => Assert.Null((double?)s["data"]![11])));
-        // Báo cáo theo kỳ (thác nước, xếp hạng) không có điểm nào, không phải các điểm 0.
-        Assert.All(Json.Objects(finance["reports"]).Where(r => (string?)r["kind"] is "waterfall" or "hbar"),
-            r => Assert.All(Json.Objects(r["series"]), s => Assert.Empty(s["data"]!.AsArray())));
+        Assert.False((bool)finance["simulated"]!);
+        Assert.Equal(1_600_000, (double?)Json.Kpi(finance, "revenue")["value"]);
+        Assert.Equal(100_000, (double?)Json.Kpi(finance, "revenue_per_teu")["value"]);
 
         foreach (var tab in new[] { "overview", "operations", "workforce" })
         {
@@ -107,6 +101,37 @@ public sealed class TosReportingTests
         }
     }
 
+    /// <summary>
+    /// Quý và năm lũy kế tới ngày cuối đã đồng bộ: số của kỳ bằng tổng các tháng đã có, không lệch vì tháng chưa tới
+    /// (contract v1.6 mục 8).
+    /// </summary>
+    [Fact]
+    public async Task Quarter_and_year_to_date_equal_the_sum_of_their_months()
+    {
+        await using var factory = new TosSyncFactory();
+        factory.Tos
+            .Move("2026-01-10", "SHIPJ2026", "DS", "2", 7).Ship("SHIPJ2026", atd: "2026-01-12 08:00")
+            .Move("2026-10-10", "SHIPO2026", "DS", "2", 10).Ship("SHIPO2026", atd: "2026-10-12 08:00")
+            .Move("2026-11-10", "SHIPN2026", "DS", "4", 5).Ship("SHIPN2026", atd: "2026-11-12 08:00")
+            .Invoice("2026-01-10", 700).Invoice("2026-10-10", 1_000).Invoice("2026-11-10", 500);
+        var (admin, bgd) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2025-12-01", "2026-11-30");
+
+        var q4 = await bgd.GetObjectAsync("/api/dashboard/finance?periodType=quarter&year=2026&index=4");
+        var year = await bgd.GetObjectAsync("/api/dashboard/finance?periodType=year&year=2026");
+        Assert.Equal("2026-11-30", (string?)q4["period"]!["end"]);
+        Assert.True((bool)q4["period"]!["partial"]!);
+        Assert.Equal(1_500, (double?)Json.Kpi(q4, "revenue")["value"]);
+        Assert.Equal(2_200, (double?)Json.Kpi(year, "revenue")["value"]);
+        Assert.Equal(2_200, Json.Objects(Report(year, "fn_revenue")["series"]).First()["data"]!.AsArray().Sum(v => (double?)v ?? 0));
+        // revenue_per_teu của kỳ = tổng doanh thu / tổng TEU, không phải bình quân các tháng.
+        Assert.Equal(1_500 / 20.0, (double?)Json.Kpi(q4, "revenue_per_teu")["value"]);
+
+        var throughputYear = await bgd.GetObjectAsync("/api/dashboard/throughput?periodType=year&year=2026");
+        Assert.Equal(27, (double?)Json.Kpi(throughputYear, "teu")["value"]);
+    }
+
+    /// <summary>Contract v1.6 mục 8, "Độ phủ": số của 1 tháng chỉ có khi đã đồng bộ liền từ đầu tháng liền trước tới hết kỳ.</summary>
     [Fact]
     public async Task Month_synced_only_in_part_has_no_number_until_fully_covered()
     {
@@ -117,13 +142,51 @@ public sealed class TosReportingTests
             .Ship("SHIPA2026", atd: "2026-11-21 08:00");
         var (admin, bgd) = await SessionsAsync(factory);
 
-        await SyncAsync(admin, "2026-11-01", "2026-11-15");
+        await SyncAsync(admin, "2026-10-01", "2026-11-15");
+        await SyncAsync(admin, "2026-11-20", "2026-11-30"); // ngày cuối đã đồng bộ là 30/11, nhưng còn khe 16–19/11
         var half = await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}");
         Assert.Null((double?)Json.Kpi(half, "teu")["value"]);
         Assert.Null(MonthValue(Report(half, "tp_monthly"), "Thực hiện", 11));
 
-        await SyncAsync(admin, "2026-11-16", "2026-11-30");
+        await SyncAsync(admin, "2026-11-16", "2026-11-19");
         Assert.Equal(15, (double?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}"), "teu")["value"]);
+    }
+
+    /// <summary>Khe đúng 1 ngày cũng là chưa phủ (biên của <c>SyncCoverage.Covers</c>).</summary>
+    [Fact]
+    public async Task One_missing_day_leaves_the_month_without_a_number()
+    {
+        await using var factory = new TosSyncFactory();
+        factory.Tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 10).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        var (admin, bgd) = await SessionsAsync(factory);
+
+        await SyncAsync(admin, "2026-10-01", "2026-11-14");
+        await SyncAsync(admin, "2026-11-16", "2026-11-30");
+        Assert.Null((double?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}"), "teu")["value"]);
+
+        await SyncAsync(admin, "2026-11-15", "2026-11-15");
+        Assert.Equal(10, (double?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}"), "teu")["value"]);
+    }
+
+    /// <summary>
+    /// Đồng bộ trọn tháng 11 mà chưa đồng bộ tháng 10: chưa có số. Chuyến rời cảng đầu tháng 11 có thể làm hàng từ cuối tháng 10,
+    /// nên số tháng 11 chỉ đủ khi đã đồng bộ từ đầu tháng liền trước (<c>TosRules.CoverageStart</c>).
+    /// </summary>
+    [Fact]
+    public async Task Month_needs_the_previous_month_synced_too()
+    {
+        await using var factory = new TosSyncFactory();
+        factory.Tos
+            .Move("2026-10-31", "SHIPA2026", "DS", "2", 6)
+            .Move("2026-11-01", "SHIPA2026", "LD", "2", 4)
+            .Ship("SHIPA2026", atd: "2026-11-01 08:00");
+        var (admin, bgd) = await SessionsAsync(factory);
+
+        await SyncAsync(admin, "2026-11-01", "2026-11-30");
+        Assert.Null((double?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}"), "teu")["value"]);
+
+        await SyncAsync(admin, "2026-10-01", "2026-10-31");
+        Assert.Equal(10, (double?)Json.Kpi(await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}"), "teu")["value"]);
     }
 
     [Fact]
@@ -164,7 +227,7 @@ public sealed class TosReportingTests
         await SyncAsync(admin, "2026-11-01", "2026-11-30");
 
         // Quản trị hệ thống có data:sync nhưng không có tab:throughput.
-        var hidden = Json.Objects(await admin.GetArrayAsync("/api/sync/vessels?month=2026-11")).Single();
+        var hidden = Json.Objects((await admin.GetObjectAsync("/api/sync/vessels?month=2026-11"))["items"]).Single();
         Assert.Equal("SHIPA2026", (string?)hidden["shipKey"]);
         Assert.Equal("MSC", (string?)hidden["operator"]);
         Assert.Equal("2026-11", (string?)hidden["period"]);
@@ -177,7 +240,7 @@ public sealed class TosReportingTests
             Assert.Null((await Json.ReadObjectAsync(put))["teu"]);
 
         var operatorSession = await SyncOperatorAsync(factory);
-        var visible = Json.Objects(await operatorSession.GetArrayAsync("/api/sync/vessels?month=2026-11")).Single();
+        var visible = Json.Objects((await operatorSession.GetObjectAsync("/api/sync/vessels?month=2026-11"))["items"]).Single();
         Assert.Equal(20, (int)visible["teu"]!);
         Assert.Equal(10, (int)visible["boxes"]!);
         Assert.Equal(2, (int)visible["roroUnits"]!);
@@ -211,6 +274,26 @@ public sealed class TosReportingTests
         Assert.Equal("Chưa cấu hình kết nối TOS.", TosSynchronizer.SafeError(new TosNotConfiguredException("ConnectionStrings:Tos")));
         var generic = TosSynchronizer.SafeError(new InvalidOperationException("Invalid column name 'SECRET_COL' in dbo.QUAYJOB, login 'sa'"));
         Assert.Equal("Lỗi InvalidOperationException.", generic);
+    }
+
+    /// <summary>Lỗi SQL thật (kể cả khi bị bọc trong exception khác): chỉ giữ mã lỗi, không giữ thông điệp có tên bảng/cột.</summary>
+    [Fact]
+    public async Task Sql_errors_keep_only_the_error_number()
+    {
+        var sql = await Assert.ThrowsAsync<SqlException>(async () =>
+        {
+            await using var connection = new SqlConnection(TestDatabase.ConnectionString("master"));
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT SECRET_COL FROM dbo.SECRET_QUAYJOB";
+            await command.ExecuteScalarAsync();
+        });
+        Assert.Contains("SECRET_QUAYJOB", sql.Message); // đối chứng: thông điệp gốc có chứa thứ không được lộ
+
+        Assert.Equal($"Lỗi SQL Server (mã {sql.Number}).", TosSynchronizer.SafeError(sql));
+        var wrapped = TosSynchronizer.SafeError(new InvalidOperationException("bọc ngoài", sql));
+        Assert.Equal($"Lỗi SQL Server (mã {sql.Number}).", wrapped);
+        Assert.DoesNotContain("SECRET", wrapped);
     }
 
     [Fact]
@@ -256,6 +339,9 @@ public sealed class TosReportingTests
 
     private static JsonObject Report(JsonObject dashboard, string id) =>
         Json.Objects(dashboard["reports"]).Single(r => (string?)r["id"] == id);
+
+    private static IEnumerable<double?> CompareSeries(JsonObject report) =>
+        Json.Objects(report["series"]).Single(s => (string?)s["role"] == "compare")["data"]!.AsArray().Select(v => (double?)v);
 
     private static double? MonthValue(JsonObject report, string series, int month) =>
         (double?)Json.Objects(report["series"]).Single(s => (string?)s["name"] == series)["data"]![month - 1];

@@ -18,53 +18,10 @@ namespace DvpDashboard.Api.Migrations.Port
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("port")
-                .HasAnnotation("ProductVersion", "9.0.23")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.Berth", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
-                    b.ToTable("Berths", "port");
-                });
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.CraneShift", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Crane")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateOnly>("Date")
-                        .HasColumnType("date");
-
-                    b.Property<double>("Hours")
-                        .HasColumnType("float");
-
-                    b.Property<int>("Moves")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Date");
-
-                    b.ToTable("CraneShifts", "port");
-                });
 
             modelBuilder.Entity("DvpDashboard.Api.Data.Department", b =>
                 {
@@ -86,124 +43,6 @@ namespace DvpDashboard.Api.Migrations.Port
                         .IsUnique();
 
                     b.ToTable("Departments", "port");
-                });
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.EquipmentMonth", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("AvailabilityPct")
-                        .HasColumnType("float");
-
-                    b.Property<DateOnly>("Month")
-                        .HasColumnType("date");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<int>("Units")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Month", "Type")
-                        .IsUnique();
-
-                    b.ToTable("Equipment", "port");
-                });
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.FinanceLine", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("Amount")
-                        .HasColumnType("float");
-
-                    b.Property<string>("Item")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.Property<DateOnly>("Month")
-                        .HasColumnType("date");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Month", "Kind", "Item")
-                        .IsUnique();
-
-                    b.ToTable("FinanceLines", "port");
-                });
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.GateDay", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateOnly>("Date")
-                        .HasColumnType("date");
-
-                    b.Property<double>("DwellDays")
-                        .HasColumnType("float");
-
-                    b.Property<int>("Trucks")
-                        .HasColumnType("int");
-
-                    b.Property<double>("TurnaroundMinutes")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Date")
-                        .IsUnique();
-
-                    b.ToTable("GateDays", "port");
-                });
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.PlanMonth", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("Cost")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Headcount")
-                        .HasColumnType("float");
-
-                    b.Property<DateOnly>("Month")
-                        .HasColumnType("date");
-
-                    b.Property<double>("OvertimeHours")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Payroll")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Revenue")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Teu")
-                        .HasColumnType("float");
-
-                    b.Property<double>("VesselCalls")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Month")
-                        .IsUnique();
-
-                    b.ToTable("Plans", "port");
                 });
 
             modelBuilder.Entity("DvpDashboard.Api.Data.Tos.ContainerDaily", b =>
@@ -266,6 +105,84 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("ContainerDaily", "port");
                 });
 
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.DwellDaily", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Containers")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Days")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Day")
+                        .IsUnique();
+
+                    b.ToTable("DwellDaily", "port");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.GateDaily", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Minutes")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<int>("Trucks")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Day")
+                        .IsUnique();
+
+                    b.ToTable("GateDaily", "port");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.RevenueDaily", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Invoices")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Day")
+                        .IsUnique();
+
+                    b.ToTable("RevenueDaily", "port");
+                });
+
             modelBuilder.Entity("DvpDashboard.Api.Data.Tos.RoroDaily", b =>
                 {
                     b.Property<long>("Id")
@@ -317,6 +234,28 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("RoroDaily", "port");
                 });
 
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.StaffMonthly", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Headcount")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Month")
+                        .IsUnique();
+
+                    b.ToTable("StaffMonthly", "port");
+                });
+
             modelBuilder.Entity("DvpDashboard.Api.Data.Tos.SyncRun", b =>
                 {
                     b.Property<long>("Id")
@@ -326,6 +265,9 @@ namespace DvpDashboard.Api.Migrations.Port
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
                     b.Property<int>("ContainerRows")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DwellRows")
                         .HasColumnType("int");
 
                     b.Property<string>("Error")
@@ -338,12 +280,21 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.Property<DateOnly>("From")
                         .HasColumnType("date");
 
+                    b.Property<int>("GateRows")
+                        .HasColumnType("int");
+
                     b.Property<string>("RequestedBy")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<int>("RevenueRows")
+                        .HasColumnType("int");
+
                     b.Property<int>("RoroRows")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StaffRows")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("StartedAtUtc")
@@ -429,134 +380,6 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.HasIndex("ManualPeriod");
 
                     b.ToTable("VesselVisits", "port");
-                });
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.VesselCall", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Berth")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<double>("BerthHours")
-                        .HasColumnType("float");
-
-                    b.Property<int>("Boxes20")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Boxes40")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Cranes")
-                        .HasColumnType("int");
-
-                    b.Property<DateOnly>("Date")
-                        .HasColumnType("date");
-
-                    b.Property<double>("DomesticTeu")
-                        .HasColumnType("float");
-
-                    b.Property<double>("EmptyTeu")
-                        .HasColumnType("float");
-
-                    b.Property<double>("ExportTeu")
-                        .HasColumnType("float");
-
-                    b.Property<double>("ImportTeu")
-                        .HasColumnType("float");
-
-                    b.Property<string>("Line")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("Moves")
-                        .HasColumnType("int");
-
-                    b.Property<double>("OtherHours")
-                        .HasColumnType("float");
-
-                    b.Property<double>("WaitHours")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Date");
-
-                    b.ToTable("VesselCalls", "port");
-                });
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.WorkforceMonth", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("Allowance")
-                        .HasColumnType("float");
-
-                    b.Property<double>("BasicPay")
-                        .HasColumnType("float");
-
-                    b.Property<string>("Department")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("DepartmentCode")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.Property<int>("Headcount")
-                        .HasColumnType("int");
-
-                    b.Property<DateOnly>("Month")
-                        .HasColumnType("date");
-
-                    b.Property<double>("OutputPay")
-                        .HasColumnType("float");
-
-                    b.Property<double>("OvertimeHours")
-                        .HasColumnType("float");
-
-                    b.Property<double>("OvertimePay")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("DepartmentCode", "Month");
-
-                    b.HasIndex("Month", "DepartmentCode")
-                        .IsUnique();
-
-                    b.ToTable("Workforce", "port");
-                });
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.YardDay", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Block")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
-
-                    b.Property<double>("CapacityTeu")
-                        .HasColumnType("float");
-
-                    b.Property<DateOnly>("Date")
-                        .HasColumnType("date");
-
-                    b.Property<double>("UsedTeu")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Date", "Block")
-                        .IsUnique();
-
-                    b.ToTable("YardDays", "port");
                 });
 #pragma warning restore 612, 618
         }

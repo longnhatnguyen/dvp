@@ -14,9 +14,6 @@ public sealed record RunTosSyncCommand(SyncRequest? Body, AdminActor Actor) : IC
 public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFactory<PortDbContext> factory, AuditLog audit, TimeProvider time)
     : ICommandHandler<RunTosSyncCommand, Result<SyncRunDto>>
 {
-    /// <summary>Lần đầu (chưa có lần thành công) lấy từ ngày này.</summary>
-    public static readonly DateOnly FirstSyncFrom = new(2025, 1, 1);
-
     private static readonly DateOnly Earliest = new(2015, 1, 1);
     private const int MaxDays = 1096;
 
@@ -60,13 +57,13 @@ public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFa
     }
 
     /// <summary>
-    /// Chưa đồng bộ lần nào: <see cref="FirstSyncFrom"/>. Đã có: đầu tháng trước tháng chứa ngày cuối lớn nhất đã đồng bộ thành công,
+    /// Chưa đồng bộ lần nào: <see cref="TosRules.FirstSyncFrom"/>. Đã có: đầu tháng trước tháng chứa ngày cuối lớn nhất đã đồng bộ thành công,
     /// để lấy lại số TOS bị sửa muộn và kỳ ghi nhận của chuyến giáp tháng.
     /// </summary>
     private async Task<DateOnly> DefaultFromAsync(CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var lastTo = await db.SyncRuns.Where(r => r.Status == SyncRun.Succeeded).MaxAsync(r => (DateOnly?)r.To, ct);
-        return lastTo is { } last ? TosRules.MonthOf(last).AddMonths(-1) : FirstSyncFrom;
+        return lastTo is { } last ? TosRules.MonthOf(last).AddMonths(-1) : TosRules.FirstSyncFrom;
     }
 }

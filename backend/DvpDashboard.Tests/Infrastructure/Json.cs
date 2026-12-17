@@ -43,6 +43,25 @@ public static class Json
         }
     }
 
+    /// <summary>Mọi giá trị số ở bất cứ đâu trong cây JSON.</summary>
+    public static IEnumerable<double> AllNumbers(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var (_, value) in obj)
+                    foreach (var n in AllNumbers(value)) yield return n;
+                break;
+            case JsonArray array:
+                foreach (var item in array)
+                    foreach (var n in AllNumbers(item)) yield return n;
+                break;
+            case JsonValue value when value.TryGetValue<double>(out var number):
+                yield return number;
+                break;
+        }
+    }
+
     public static JsonObject Kpi(JsonObject dashboard, string code) =>
         Objects(dashboard["kpis"]).SingleOrDefault(k => (string?)k["code"] == code)
         ?? throw new Xunit.Sdk.XunitException($"Không có KPI '{code}' trong tab {(string?)dashboard["tab"]}.");

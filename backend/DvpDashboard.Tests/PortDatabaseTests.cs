@@ -1,135 +1,83 @@
-using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Data;
-using DvpDashboard.Api.Data.Mock;
-using DvpDashboard.Api.Kpi;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace DvpDashboard.Tests;
 
-/// <summary>DB số liệu cảng seed từ bộ sinh mock phải chứa đúng từng dòng, đúng thứ tự của bản mock.</summary>
+/// <summary>
+/// DB số liệu cảng (contract v1.6): không còn số mock, chỉ còn danh mục phòng ban seed cố định. Mọi số có sau lần đồng bộ TOS đầu tiên.
+/// </summary>
 public sealed class PortDatabaseTests : IAsyncLifetime
 {
     private readonly string _database = TestDatabase.NewName();
-    private readonly MockPortDataSource _mock = new();
 
     private DbContextOptions<PortDbContext> Options => new DbContextOptionsBuilder<PortDbContext>()
         .UseSqlServer(TestDatabase.ConnectionString(_database)).Options;
 
     private PortDbContext NewContext() => new(Options);
 
-    private async Task<EfPortDataSource> NewSourceAsync()
+    private async Task<DepartmentCatalog> NewCatalogAsync()
     {
-        var source = new EfPortDataSource(new PooledDbContextFactory<PortDbContext>(Options));
-        await source.LoadCatalogAsync();
-        return source;
+        var catalog = new DepartmentCatalog(new PooledDbContextFactory<PortDbContext>(Options));
+        await catalog.LoadAsync();
+        return catalog;
     }
-
-    private static readonly DateRange AllYears = new(new DateOnly(2024, 1, 1), new DateOnly(2026, 12, 31));
 
     public async Task InitializeAsync()
     {
         await using var db = NewContext();
         await db.Database.MigrateAsync();
-        await PortDatabase.SeedAsync(db);
+        await DepartmentCatalog.SeedAsync(db);
     }
 
     public Task DisposeAsync() => TestDatabase.DropAsync(_database);
 
-    private static Task<List<T>> InOrder<T>(DbSet<T> set) where T : class =>
-        set.AsNoTracking().OrderBy(x => EF.Property<long>(x, PortDbContext.IdColumn)).ToListAsync();
-
     [Fact]
-    public async Task Seeded_rows_equal_mock_rows_in_order()
+    public async Task Fresh_database_has_the_department_catalog_in_seed_order_and_no_numbers()
     {
+        var catalog = await NewCatalogAsync();
+        Assert.Equal(DepartmentCatalog.Seed, catalog.Departments);
+
         await using var db = NewContext();
-
-        Assert.Equal(_mock.Departments, await InOrder(db.Departments));
-        Assert.Equal(MockPortDataSource.BerthNames, (await InOrder(db.Berths)).Select(b => b.Name));
-        Assert.Equal(_mock.VesselCalls, await InOrder(db.VesselCalls));
-        Assert.Equal(_mock.CraneShifts, await InOrder(db.CraneShifts));
-        Assert.Equal(_mock.YardDays, await InOrder(db.YardDays));
-        Assert.Equal(_mock.GateDays, await InOrder(db.GateDays));
-        Assert.Equal(_mock.Equipment, await InOrder(db.Equipment));
-        Assert.Equal(_mock.Workforce, await InOrder(db.Workforce));
-        Assert.Equal(_mock.Plans, await InOrder(db.Plans));
-
-        var lines = await db.FinanceLines.AsNoTracking().OrderBy(f => f.Id).ToListAsync();
-        var expected = _mock.Finance.SelectMany(f =>
-            f.Revenue.Select(kv => (f.Month, FinanceLine.Revenue, kv.Key, kv.Value))
-                .Concat(f.Cost.Select(kv => (f.Month, FinanceLine.Cost, kv.Key, kv.Value))));
-        Assert.Equal(expected, lines.Select(l => (l.Month, l.Kind, l.Item, l.Amount)));
+        Assert.Equal(0, await db.SyncRuns.CountAsync());
+        Assert.Equal(0, await db.ContainerDaily.CountAsync());
+        Assert.Equal(0, await db.RevenueDaily.CountAsync());
+        Assert.Equal(0, await db.StaffMonthly.CountAsync());
     }
 
     [Fact]
     public async Task Seeding_twice_adds_nothing()
     {
         await using (var db = NewContext())
-            await PortDatabase.SeedAsync(db);
+            await DepartmentCatalog.SeedAsync(db);
 
         await using var check = NewContext();
-        Assert.Equal(_mock.VesselCalls.Count, await check.VesselCalls.CountAsync());
-        Assert.Equal(_mock.Departments.Count, await check.Departments.CountAsync());
+        Assert.Equal(DepartmentCatalog.Seed.Count, await check.Departments.CountAsync());
+    }
+
+    /// <summary>DB cũ thiếu mã thì thêm, mã đã có giữ nguyên tên (admin có thể đã dựa vào tên đó).</summary>
+    [Fact]
+    public async Task Seeding_adds_missing_codes_and_keeps_existing_names()
+    {
+        await using (var db = NewContext())
+        {
+            await db.Departments.Where(d => d.Code == "HCNS").ExecuteDeleteAsync();
+            await db.Database.ExecuteSqlAsync($"UPDATE port.Departments SET Name = {"Tên đã sửa"} WHERE Code = {"KTVT"}");
+            await DepartmentCatalog.SeedAsync(db);
+        }
+
+        var catalog = await NewCatalogAsync();
+        Assert.Equal(DepartmentCatalog.Seed.Count, catalog.Departments.Count);
+        Assert.Equal("Tên đã sửa", catalog.NameOf("KTVT"));
+        Assert.Equal("Hành chính – Nhân sự", catalog.NameOf("HCNS"));
+        Assert.Equal("HCNS", catalog.Departments[^1].Code); // thêm sau cùng, không chen vào giữa
     }
 
     [Fact]
-    public async Task Catalog_matches_mock()
+    public async Task Unknown_code_shows_the_code_itself()
     {
-        var source = await NewSourceAsync();
-        Assert.Equal(_mock.DataStart, source.DataStart);
-        Assert.Equal(_mock.DataEnd, source.DataEnd);
-        Assert.Equal(_mock.BerthCount, source.BerthCount);
-        Assert.Equal(_mock.Departments, source.Departments);
-    }
-
-    [Fact]
-    public async Task Range_queries_equal_mock_for_a_quarter()
-    {
-        var source = await NewSourceAsync();
-        var q3 = new DateRange(new DateOnly(2025, 7, 1), new DateOnly(2025, 9, 30));
-        var all = AccessScope.Of([Permissions.WorkforceAll], null);
-
-        Assert.Equal(await _mock.GetVesselCallsAsync(q3), await source.GetVesselCallsAsync(q3));
-        Assert.Equal(await _mock.GetCraneShiftsAsync(q3), await source.GetCraneShiftsAsync(q3));
-        Assert.Equal(await _mock.GetYardDaysAsync(q3), await source.GetYardDaysAsync(q3));
-        Assert.Equal(await _mock.GetGateDaysAsync(q3), await source.GetGateDaysAsync(q3));
-        Assert.Equal(await _mock.GetEquipmentAsync(q3), await source.GetEquipmentAsync(q3));
-        Assert.Equal(await _mock.GetWorkforceAsync(q3, all), await source.GetWorkforceAsync(q3, all));
-        Assert.Equal(await _mock.GetPlansAsync(q3), await source.GetPlansAsync(q3));
-
-        var expectedFinance = await _mock.GetFinanceAsync(q3);
-        var finance = await source.GetFinanceAsync(q3);
-        Assert.Equal(expectedFinance.Select(f => f.Month), finance.Select(f => f.Month));
-        Assert.Equal(expectedFinance.Select(f => f.Revenue.ToList()), finance.Select(f => f.Revenue.ToList()));
-        Assert.Equal(expectedFinance.Select(f => f.Cost.ToList()), finance.Select(f => f.Cost.ToList()));
-        Assert.Equal(expectedFinance.Select(f => f.TotalRevenue - f.TotalCost), finance.Select(f => f.TotalRevenue - f.TotalCost));
-    }
-
-    /// <summary>Người chỉ xem phòng mình: câu SQL có điều kiện phòng, và DB không trả ra dòng nào của phòng khác.</summary>
-    [Fact]
-    public async Task Own_scope_workforce_query_filters_department_in_sql()
-    {
-        var source = await NewSourceAsync();
-        var own = AccessScope.Of([Permissions.WorkforceOwn], "KTVT");
-
-        var rows = await source.GetWorkforceAsync(AllYears, own);
-        Assert.Equal(35, rows.Count); // 35 tháng thực hiện (01/2024–11/2026), mỗi tháng 1 dòng của KTVT
-        Assert.All(rows, r => Assert.Equal("KTVT", r.DepartmentCode));
-
-        await using var db = NewContext();
-        var sql = EfPortDataSource.WorkforceQuery(db, AllYears, own).ToQueryString();
-        Assert.Contains("[DepartmentCode] = @", sql);
-        Assert.Contains("'KTVT'", sql); // ToQueryString in giá trị tham số ở đầu câu (.param set)
-        // Đối chứng: phạm vi toàn cảng không có điều kiện phòng.
-        var allSql = EfPortDataSource.WorkforceQuery(db, AllYears, AccessScope.Of([Permissions.WorkforceAll], null)).ToQueryString();
-        Assert.DoesNotContain("[DepartmentCode] = @", allSql);
-    }
-
-    [Fact]
-    public async Task No_workforce_permission_reads_nothing()
-    {
-        var source = await NewSourceAsync();
-        Assert.Empty(await source.GetWorkforceAsync(AllYears, AccessScope.Of([Permissions.Finance], "KTVT")));
+        var catalog = await NewCatalogAsync();
+        Assert.Equal("XYZ", catalog.NameOf("XYZ"));
     }
 }

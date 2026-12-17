@@ -15,9 +15,15 @@ public sealed record SyncRunDto(
     int ContainerRows,
     int RoroRows,
     int VesselRows,
+    int GateRows,
+    int DwellRows,
+    int RevenueRows,
+    int StaffRows,
     string? Error);
 
-public sealed record SyncStatusDto(string? LastSuccessAt, IReadOnlyList<SyncRunDto> Items);
+/// <summary>Một trang lịch sử đồng bộ (contract v1.6 mục 12.1, 14), kèm giờ thành công gần nhất.</summary>
+public sealed record SyncStatusDto(string? LastSuccessAt, IReadOnlyList<SyncRunDto> Items, int Total, int Page, int PageSize)
+    : IPage<SyncRunDto>;
 
 /// <summary>Body của PUT /api/sync/vessels/{shipKey}/period. Period null = bỏ sửa tay.</summary>
 public sealed record VesselPeriodRequest(string? Period, string? Reason);

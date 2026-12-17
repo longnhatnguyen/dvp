@@ -12,8 +12,8 @@ public sealed record GetWorkforceQuery(PeriodRequest Period, AccessScope Scope) 
 
 public sealed class GetWorkforceHandler(DashboardService dashboards) : IQueryHandler<GetWorkforceQuery, DashboardResult>
 {
-    /// <summary>Lương (đã lọc theo phòng trong SQL); lượt tàu cho năng suất lao động và lương/TEU.</summary>
-    private const PortFactKinds Needs = PortFactKinds.Workforce | PortFactKinds.Calls | PortFactKinds.Plans;
+    /// <summary>Chấm công (chỉ nạp cho người xem mọi phòng); container cho năng suất lao động.</summary>
+    private const PortFactKinds Needs = PortFactKinds.Staff | PortFactKinds.Containers;
 
     public ValueTask<DashboardResult> Handle(GetWorkforceQuery query, CancellationToken cancellationToken) =>
         dashboards.HandleAsync(query, Needs, TabReports.Workforce, cancellationToken);

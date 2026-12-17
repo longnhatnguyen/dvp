@@ -12,7 +12,7 @@ public sealed record SyncOutcome(SyncRun? Run)
 }
 
 /// <summary>
-/// Đồng bộ số sản lượng từ TOS về DB dashboard (contract mục 12.1).
+/// Đồng bộ số TOS về DB dashboard (contract mục 12.1): sản lượng container, RoRo, chuyến tàu, cổng, lưu bãi, doanh thu, chấm công.
 /// <list type="bullet">
 /// <item>Không chạy song song: khoá ứng dụng của SQL Server (<c>sp_getapplock</c>) trên DB dashboard, giữ bằng 1 kết nối riêng suốt lần chạy.
 /// Đúng cả khi nhiều máy chủ dùng chung DB, và tự nhả khi tiến trình chết (khác cờ "running" trong bảng, sẽ kẹt mãi).</item>
@@ -22,7 +22,7 @@ public sealed record SyncOutcome(SyncRun? Run)
 /// </list>
 /// </summary>
 public sealed class TosSynchronizer(
-    IDbContextFactory<PortDbContext> factory, ITosSource tos, ThroughputSource throughput, IConfiguration config, TimeProvider time,
+    IDbContextFactory<PortDbContext> factory, ITosSource tos, SyncedFactSource facts, IConfiguration config, TimeProvider time,
     ILogger<TosSynchronizer> logger)
 {
     private const string LockResource = "DvpDashboard.TosSync";
@@ -66,19 +66,41 @@ public sealed class TosSynchronizer(
             var containers = MergeContainers(await tos.GetContainerMovesAsync(from, to, ct));
             var roro = MergeRoro(await tos.GetRoroMovesAsync(from, to, ct));
             var vessels = await tos.GetVesselsAsync(from, to, ct);
+            var gates = (await tos.GetGateDaysAsync(from, to, ct))
+                .Select(g => new GateDaily { Day = g.Day, Trucks = g.Trucks, Minutes = g.Minutes }).ToList();
+            var dwell = (await tos.GetDwellDaysAsync(from, to, ct))
+                .Select(d => new DwellDaily { Day = d.Day, Containers = d.Containers, Days = d.Days }).ToList();
+            var revenue = (await tos.GetRevenueDaysAsync(from, to, ct))
+                .Select(r => new RevenueDaily { Day = r.Day, Invoices = r.Invoices, Amount = r.Amount }).ToList();
+            // Số người khác nhau không cộng được từ phần tháng: đọc lại trọn các tháng chạm [from, to] và thay cả tháng.
+            var (firstMonth, lastMonth) = (TosRules.MonthOf(from), TosRules.MonthOf(to));
+            var staff = (await tos.GetStaffMonthsAsync(firstMonth, lastMonth.AddMonths(1).AddDays(-1), ct))
+                .Select(m => new StaffMonthly { Month = m.Month, Headcount = m.Headcount }).ToList();
 
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await db.ContainerDaily.Where(c => c.WorkDate >= from && c.WorkDate <= to).ExecuteDeleteAsync(ct);
             await db.RoroDaily.Where(c => c.WorkDate >= from && c.WorkDate <= to).ExecuteDeleteAsync(ct);
+            await db.GateDaily.Where(g => g.Day >= from && g.Day <= to).ExecuteDeleteAsync(ct);
+            await db.DwellDaily.Where(d => d.Day >= from && d.Day <= to).ExecuteDeleteAsync(ct);
+            await db.RevenueDaily.Where(r => r.Day >= from && r.Day <= to).ExecuteDeleteAsync(ct);
+            await db.StaffMonthly.Where(m => m.Month >= firstMonth && m.Month <= lastMonth).ExecuteDeleteAsync(ct);
             var vesselRows = await UpsertVesselsAsync(db, vessels, containers, roro, to, ct);
             db.ContainerDaily.AddRange(containers);
             db.RoroDaily.AddRange(roro);
+            db.GateDaily.AddRange(gates);
+            db.DwellDaily.AddRange(dwell);
+            db.RevenueDaily.AddRange(revenue);
+            db.StaffMonthly.AddRange(staff);
 
             run.Status = SyncRun.Succeeded;
             run.FinishedAtUtc = time.GetUtcNow().UtcDateTime;
             run.ContainerRows = containers.Count;
             run.RoroRows = roro.Count;
             run.VesselRows = vesselRows;
+            run.GateRows = gates.Count;
+            run.DwellRows = dwell.Count;
+            run.RevenueRows = revenue.Count;
+            run.StaffRows = staff.Count;
             // Dòng lịch sử chuyển "succeeded" trong cùng transaction với số liệu: thấy thành công nghĩa là số đã có đủ.
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -191,7 +213,7 @@ public sealed class TosSynchronizer(
     {
         try
         {
-            await throughput.RefreshSyncedEndAsync(CancellationToken.None);
+            await facts.RefreshAsync(CancellationToken.None);
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {

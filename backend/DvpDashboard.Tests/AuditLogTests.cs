@@ -153,6 +153,48 @@ public sealed class AuditLogTests(DvpApiFactory factory) : IClassFixture<DvpApiF
         Assert.DoesNotContain(logged, c => c is '\r' or '\n' or '\u200B' or '\u202E' || char.IsControl(c));
     }
 
+    /// <summary>Contract v1.6 mục 7: nhiều action cách nhau bằng dấu phẩy, lấy hợp các mục; mỗi mục khớp đúng hoặc tiền tố.</summary>
+    [Fact]
+    public async Task Several_actions_return_the_union_of_their_matches()
+    {
+        await using var own = new DvpApiFactory();
+        using (var anonymous = new ApiSession(own))
+        using (var wrong = await anonymous.PostLoginAsync(Demo.Bgd, "sai-mat-khau-nhieu-action"))
+            await Expect.Status(wrong, HttpStatusCode.Unauthorized);
+        var admin = await AdminApi.LoginAsync(own);
+        using var _ = admin.Session;
+        await admin.CreateUserAsync("nhatky.nhieu", null, "Ban Giám đốc");
+
+        static List<string> Actions(IEnumerable<JsonObject> items) => items.Select(i => (string)i["action"]!).Distinct().Order().ToList();
+
+        var union = await ItemsAsync(admin.Session, "action=login.failure,user.create&pageSize=100");
+        Assert.Equal(["login.failure", "user.create"], Actions(union));
+        // Từng mục riêng lẻ cộng lại đúng bằng hợp: không mất, không lặp dòng nào.
+        var failures = await ItemsAsync(admin.Session, "action=login.failure&pageSize=100");
+        var creates = await ItemsAsync(admin.Session, "action=user.create&pageSize=100");
+        Assert.Equal(failures.Count + creates.Count, union.Count);
+
+        // Tiền tố, khoảng trắng, mục rỗng, mục trùng.
+        var prefixes = await ItemsAsync(admin.Session, "action=%20login%20,,user,%20,login&pageSize=100");
+        Assert.Equal(Actions(failures), Actions(await ItemsAsync(admin.Session, "action=%20login.failure%20&pageSize=100")));
+        Assert.Contains("login.success", Actions(prefixes));
+        Assert.Contains("login.failure", Actions(prefixes));
+        Assert.Contains("user.create", Actions(prefixes));
+        Assert.All(prefixes, i => Assert.Matches("^(login|user)\\.", (string)i["action"]!));
+        // Chỉ toàn mục rỗng: như không lọc.
+        var all = await admin.Session.GetObjectAsync("/api/admin/audit?pageSize=1");
+        Assert.True((int)all["total"]! > union.Count);
+        Assert.Equal((int)all["total"]!, (int)(await admin.Session.GetObjectAsync("/api/admin/audit?action=,%20,&pageSize=1"))["total"]!);
+        // Ký tự đại diện của LIKE là chữ thường; "user.create" không khớp tiền tố "user.c".
+        Assert.Empty(await ItemsAsync(admin.Session, "action=%25,_ogin,user.c"));
+
+        var twenty = string.Join(',', Enumerable.Range(1, 20).Select(i => $"a{i}"));
+        using (var ok = await admin.Session.GetAsync($"/api/admin/audit?action={twenty}"))
+            await Expect.Status(ok, HttpStatusCode.OK);
+        using (var tooMany = await admin.Session.GetAsync($"/api/admin/audit?action={twenty},a21"))
+            await Expect.ValidationError(tooMany, "action");
+    }
+
     [Fact]
     public async Task Absurd_date_range_is_rejected()
     {
