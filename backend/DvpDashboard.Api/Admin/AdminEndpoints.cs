@@ -1,7 +1,8 @@
-using System.Globalization;
+using DvpDashboard.Api.Admin.Audit;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
+using Mediator;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,85 +14,18 @@ namespace DvpDashboard.Api.Admin;
 /// </summary>
 public static class AdminEndpoints
 {
-    private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
-    private const int MaxAuditDays = 366;
-
     public static RouteGroupBuilder MapAdminEndpoints(this RouteGroupBuilder api)
     {
         var admin = api.MapGroup("/admin");
         admin.MapGet("/departments", (IPortDataSource data) => data.Departments.Select(d => new DepartmentDto(d.Code, d.Name)).ToList())
             .RequirePermission(Permissions.AdminUsers);
         admin.MapGet("/permissions", () => Permissions.All).RequirePermission(Permissions.AdminRoles);
-        admin.MapGet("/audit", QueryAudit).RequirePermission(Permissions.AdminAudit);
+        admin.MapGet("/audit", async (string? from, string? to, string? user, string? action, string? page, string? pageSize, ISender sender) =>
+                (await sender.Send(new GetAuditPageQuery(from, to, user, action, page, pageSize))).ToResult(value => Results.Ok(value)))
+            .RequirePermission(Permissions.AdminAudit);
         UserAdmin.Map(admin);
         RoleAdmin.Map(admin);
         return admin;
-    }
-
-    /// <summary>
-    /// Nhật ký, mới nhất trước. from/to tính theo ngày giờ Việt Nam (UTC+7), lấy cả 2 đầu, mặc định 7 ngày gần nhất.
-    /// user: chứa chuỗi, không phân biệt hoa thường. action: khớp đúng hoặc khớp tiền tố trước dấu chấm.
-    /// </summary>
-    private static async Task<IResult> QueryAudit(string? from, string? to, string? user, string? action, string? page, string? pageSize,
-        AuthDbContext db)
-    {
-        var errors = new Dictionary<string, string[]>();
-        var fromDate = ParseDate(from, "from", errors);
-        var toDate = ParseDate(to, "to", errors);
-        var pageNumber = ParseInt(page, 1, 1, int.MaxValue, "page", "Trang phải là số nguyên từ 1 trở lên.", errors);
-        var size = ParseInt(pageSize, 50, 1, 100, "pageSize", "Số dòng mỗi trang phải từ 1 đến 100.", errors);
-        var end = toDate ?? DateOnly.FromDateTime(DateTime.UtcNow + VietnamOffset);
-        var start = fromDate ?? DateOnly.FromDayNumber(Math.Max(0, end.DayNumber - 6)); // to=0001-01-01 không được làm tràn
-        if (!errors.ContainsKey("from") && !errors.ContainsKey("to"))
-        {
-            // Giới hạn khoảng ngày: tránh tràn khi đổi múi giờ (0001-01-01, 9999-12-31) và truy vấn quét cả bảng.
-            if (start.Year < 2000 || end.Year > 2100) errors["from"] = ["Ngày phải nằm trong khoảng năm 2000–2100."];
-            else if (start > end) errors["from"] = ["Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."];
-            else if (end.DayNumber - start.DayNumber + 1 > MaxAuditDays) errors["to"] = [$"Khoảng ngày tối đa {MaxAuditDays} ngày."];
-        }
-        if (errors.Count > 0) return ApiProblem.Validation(errors);
-
-        var fromUtc = start.ToDateTime(TimeOnly.MinValue) - VietnamOffset;
-        var toUtcExclusive = end.AddDays(1).ToDateTime(TimeOnly.MinValue) - VietnamOffset;
-        var query = db.AuditEntries.AsNoTracking().Where(e => e.AtUtc >= fromUtc && e.AtUtc < toUtcExclusive);
-        if (!string.IsNullOrWhiteSpace(user))
-        {
-            var term = user.Trim().ToLowerInvariant();
-            query = query.Where(e => e.UserName.ToLower().Contains(term));
-        }
-        if (!string.IsNullOrWhiteSpace(action))
-        {
-            var exact = action.Trim();
-            var prefix = exact + ".";
-            query = query.Where(e => e.Action == exact || e.Action.StartsWith(prefix));
-        }
-
-        var total = await query.CountAsync();
-        // Tính bằng long: page lớn (vd 2147483647) nhân pageSize tràn int, ra số âm và trả nhầm trang 1.
-        var skip = (long)(pageNumber - 1) * size;
-        if (skip >= total) return Results.Ok(new AuditPageDto([], total));
-        var rows = await query
-            .OrderByDescending(e => e.AtUtc).ThenByDescending(e => e.Id)
-            .Skip((int)skip).Take(size)
-            .Select(e => new { e.AtUtc, e.UserName, e.Action, e.Detail, e.Ip })
-            .ToListAsync();
-        return Results.Ok(new AuditPageDto(rows.Select(e => new AuditDto(IsoTime.Utc(e.AtUtc), e.UserName, e.Action, e.Detail, e.Ip)).ToList(), total));
-    }
-
-    private static DateOnly? ParseDate(string? raw, string field, Dictionary<string, string[]> errors)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return null;
-        if (DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return date;
-        errors[field] = ["Ngày phải có dạng yyyy-MM-dd."];
-        return null;
-    }
-
-    private static int ParseInt(string? raw, int fallback, int min, int max, string field, string message, Dictionary<string, string[]> errors)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return fallback;
-        if (int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= min && value <= max) return value;
-        errors[field] = [message];
-        return fallback;
     }
 }
 
