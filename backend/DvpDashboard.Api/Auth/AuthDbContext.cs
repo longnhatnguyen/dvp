@@ -57,11 +57,15 @@ public sealed class AuditEntry
 
 public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : IdentityDbContext<AppUser, AppRole, string>(options)
 {
+    /// <summary>Schema riêng trong DB chung: tách quyền và sao lưu với số liệu cảng (schema port).</summary>
+    public const string Schema = "auth";
+
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.HasDefaultSchema(Schema);
 
         builder.Entity<AppUser>(e =>
         {

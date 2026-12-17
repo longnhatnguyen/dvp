@@ -11,11 +11,11 @@ namespace DvpDashboard.Tests;
 /// <summary>DB số liệu cảng seed từ bộ sinh mock phải chứa đúng từng dòng, đúng thứ tự của bản mock.</summary>
 public sealed class PortDatabaseTests : IAsyncLifetime
 {
-    private readonly string _directory = TestPaths.NewDirectory();
+    private readonly string _database = TestDatabase.NewName();
     private readonly MockPortDataSource _mock = new();
 
     private DbContextOptions<PortDbContext> Options => new DbContextOptionsBuilder<PortDbContext>()
-        .UseSqlite($"Data Source={Path.Combine(_directory, "port.db")};Pooling=False").Options;
+        .UseSqlServer(TestDatabase.ConnectionString(_database)).Options;
 
     private PortDbContext NewContext() => new(Options);
 
@@ -35,11 +35,7 @@ public sealed class PortDatabaseTests : IAsyncLifetime
         await PortDatabase.SeedAsync(db);
     }
 
-    public Task DisposeAsync()
-    {
-        TestPaths.TryDelete(_directory);
-        return Task.CompletedTask;
-    }
+    public Task DisposeAsync() => TestDatabase.DropAsync(_database);
 
     private static Task<List<T>> InOrder<T>(DbSet<T> set) where T : class =>
         set.AsNoTracking().OrderBy(x => EF.Property<long>(x, PortDbContext.IdColumn)).ToListAsync();
@@ -123,11 +119,11 @@ public sealed class PortDatabaseTests : IAsyncLifetime
 
         await using var db = NewContext();
         var sql = EfPortDataSource.WorkforceQuery(db, AllYears, own).ToQueryString();
-        Assert.Contains("\"DepartmentCode\" = @", sql);
+        Assert.Contains("[DepartmentCode] = @", sql);
         Assert.Contains("'KTVT'", sql); // ToQueryString in giá trị tham số ở đầu câu (.param set)
         // Đối chứng: phạm vi toàn cảng không có điều kiện phòng.
         var allSql = EfPortDataSource.WorkforceQuery(db, AllYears, AccessScope.Of([Permissions.WorkforceAll], null)).ToQueryString();
-        Assert.DoesNotContain("\"DepartmentCode\" = @", allSql);
+        Assert.DoesNotContain("[DepartmentCode] = @", allSql);
     }
 
     [Fact]

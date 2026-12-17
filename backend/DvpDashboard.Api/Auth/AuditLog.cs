@@ -7,7 +7,7 @@ namespace DvpDashboard.Api.Auth;
 /// <summary>
 /// Ghi nhật ký (contract mục 7). Dùng DbContext riêng, tách khỏi unit of work của request:
 /// lần đăng nhập sai vẫn được ghi, và không vô tình lưu thay đổi dở dang của request.
-/// Gọi sau khi thao tác chính đã commit, vì SQLite chỉ cho 1 transaction ghi tại một thời điểm.
+/// Gọi sau khi thao tác chính đã commit: kết nối riêng ghi vào bảng mà transaction đang mở có thể còn giữ khoá.
 /// </summary>
 public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time)
 {

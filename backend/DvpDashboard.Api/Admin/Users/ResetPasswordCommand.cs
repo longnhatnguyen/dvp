@@ -1,4 +1,3 @@
-using System.Data;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using Mediator;
@@ -21,7 +20,7 @@ public sealed class ResetPasswordHandler(UserManager<AppUser> users, AuthDbConte
 
         var temporaryPassword = PasswordGenerator.Generate();
         AppUser? user;
-        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        await using (var tx = await AdminWriteLock.BeginAsync(db, cancellationToken))
         {
             user = await users.FindByIdAsync(command.Id);
             if (user is null) return UserAdmin.UserNotFound();

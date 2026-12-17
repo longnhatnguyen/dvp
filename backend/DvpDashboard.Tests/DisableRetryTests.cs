@@ -1,4 +1,3 @@
-using System.Data;
 using System.Data.Common;
 using System.Net;
 using DvpDashboard.Api.Auth;
@@ -14,7 +13,7 @@ namespace DvpDashboard.Tests;
 
 /// <summary>
 /// Khoá tài khoản (DisableUserCommand) chạy xen với một request khác đúng ở kẽ hở giữa lúc handler đọc tài khoản và lúc
-/// mở transaction Serializable. Kẽ hở được mở tất định: interceptor dừng handler ngay trước BEGIN, chạy trọn request kia
+/// lấy khoá quản trị (AdminWriteLock). Kẽ hở được mở tất định: interceptor dừng handler ngay trước sp_getapplock, chạy trọn request kia
 /// trên DB thật, rồi cho handler đi tiếp. Test đua ngẫu nhiên (DisabledSessionTests) hiếm khi trúng kẽ hở này.
 /// </summary>
 public sealed class DisableRetryTests
@@ -143,10 +142,10 @@ public sealed class DisableRetryTests
     }
 
     /// <summary>
-    /// Trước mỗi BEGIN của transaction Serializable (SQLite: BEGIN IMMEDIATE), khi đã gắn Hook, chờ Hook chạy xong rồi mới
-    /// mở transaction. Hook nhận số thứ tự lượt gọi (từ 1). Lúc này handler chưa giữ khoá ghi, nên request khác ghi được.
+    /// Trước mỗi lệnh lấy khoá quản trị (<see cref="AdminWriteLock"/>), khi đã gắn Hook, chờ Hook chạy xong rồi mới cho lệnh chạy.
+    /// Hook nhận số thứ tự lượt gọi (từ 1). Lúc này handler chưa giữ khoá và chưa đọc gì trong transaction, nên request khác ghi được.
     /// </summary>
-    private sealed class SerializableTransactionGate : DbTransactionInterceptor
+    private sealed class SerializableTransactionGate : DbCommandInterceptor
     {
         private int _calls;
 
@@ -154,10 +153,10 @@ public sealed class DisableRetryTests
 
         public int Calls => Volatile.Read(ref _calls);
 
-        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection,
-            TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (eventData.IsolationLevel == IsolationLevel.Serializable && Hook is { } hook)
+            if (command.CommandText.Contains(AdminWriteLock.Resource, StringComparison.Ordinal) && Hook is { } hook)
                 await hook(Interlocked.Increment(ref _calls));
             return result;
         }

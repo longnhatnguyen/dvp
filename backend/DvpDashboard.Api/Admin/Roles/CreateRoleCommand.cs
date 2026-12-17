@@ -21,7 +21,7 @@ public sealed class CreateRoleHandler(RoleManager<AppRole> roles, AuthDbContext 
         if (await roles.FindByNameAsync(input.Name) is not null) return RoleAdmin.NameTaken(input.Name);
 
         var role = new AppRole { Name = input.Name, Description = input.Description };
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await AdminWriteLock.BeginAsync(db, cancellationToken))
         {
             IdentityResult result;
             try

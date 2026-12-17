@@ -4,12 +4,12 @@ using System.Net.Sockets;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using DvpDashboard.Api.Contracts;
+using DvpDashboard.Api.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -18,21 +18,14 @@ namespace DvpDashboard.Api.Auth;
 
 /// <summary>
 /// Thư mục dữ liệu cục bộ (mặc định App_Data trong thư mục project, đã gitignore):
-/// DB tài khoản, khoá Data Protection, file mật khẩu demo. Đổi bằng cấu hình <c>AppData:Path</c>.
+/// khoá Data Protection, file mật khẩu demo. Đổi bằng cấu hình <c>AppData:Path</c>. DB nằm ở SQL Server (<see cref="DashboardConnection"/>).
 /// </summary>
-public sealed record AppPaths(string DataDirectory, string KeysDirectory, string DemoAccountsFile, string AuthConnectionString)
+public sealed record AppPaths(string DataDirectory, string KeysDirectory, string DemoAccountsFile)
 {
     public static AppPaths From(IConfiguration config, IHostEnvironment env)
     {
         var dataDirectory = Path.GetFullPath(Path.Combine(env.ContentRootPath, config["AppData:Path"] ?? "App_Data"));
-        var connection = new SqliteConnectionStringBuilder(
-            config.GetConnectionString("Auth") ?? $"Data Source={Path.Combine(dataDirectory, "dvp-auth.db")}");
-        // Đường dẫn tương đối tính từ thư mục project, không phải thư mục đang đứng khi chạy lệnh,
-        // để DB không bị tạo ở chỗ ngoài .gitignore.
-        if (connection.DataSource is { Length: > 0 } source && source != ":memory:" && !Path.IsPathRooted(source))
-            connection.DataSource = Path.GetFullPath(Path.Combine(env.ContentRootPath, source));
-        return new AppPaths(dataDirectory, Path.Combine(dataDirectory, "keys"), Path.Combine(dataDirectory, "demo-accounts.txt"),
-            connection.ToString());
+        return new AppPaths(dataDirectory, Path.Combine(dataDirectory, "keys"), Path.Combine(dataDirectory, "demo-accounts.txt"));
     }
 }
 
@@ -125,7 +118,8 @@ public static class AuthSetup
 
         // Đọc đường dẫn lúc tạo service, không lúc đăng ký, để cấu hình ghi đè (test) luôn có hiệu lực.
         services.AddSingleton(sp => AppPaths.From(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()));
-        services.AddDbContext<AuthDbContext>((sp, o) => o.UseSqlite(sp.GetRequiredService<AppPaths>().AuthConnectionString));
+        services.AddDbContext<AuthDbContext>((sp, o) => o.UseSqlServer(DashboardConnection.Get(sp.GetRequiredService<IConfiguration>()),
+            sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", AuthDbContext.Schema)));
 
         services.AddIdentityCore<AppUser>(o =>
             {

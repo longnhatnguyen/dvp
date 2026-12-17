@@ -1,4 +1,3 @@
-using System.Data;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using Mediator;
@@ -21,8 +20,8 @@ public sealed class DeleteRoleHandler(RoleManager<AppRole> roles, AuthDbContext 
         if (await AdminProblems.RoleHasAdminPermissionAsync(db, role.Id) && !await AdminProblems.HoldsSystemRoleAsync(db, command.Actor.Id))
             return AdminProblems.AdminRoleNeedsSystem();
 
-        // Serializable để không ai kịp gán vai trò này cho tài khoản giữa lúc kiểm tra và lúc xoá.
-        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        // Khoá quản trị (AdminWriteLock) để không ai kịp gán vai trò này cho tài khoản giữa lúc kiểm tra và lúc xoá.
+        await using (var tx = await AdminWriteLock.BeginAsync(db, cancellationToken))
         {
             var userCount = await db.UserRoles.CountAsync(ur => ur.RoleId == role.Id);
             if (userCount > 0)

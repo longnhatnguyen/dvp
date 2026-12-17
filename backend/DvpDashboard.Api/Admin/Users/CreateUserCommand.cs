@@ -26,7 +26,7 @@ public sealed class CreateUserHandler(UserManager<AppUser> users, AuthDbContext 
 
         var user = new AppUser { UserName = userName, FullName = profile.FullName, DepartmentCode = profile.DepartmentCode, MustChangePassword = true };
         var temporaryPassword = PasswordGenerator.Generate();
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await AdminWriteLock.BeginAsync(db, cancellationToken))
         {
             // Đọc lại vai trò trong transaction: vai trò có thể vừa bị xoá hoặc đổi tên sau bước validate.
             if (await UserAdmin.FreshRolesAsync(db, profile.Roles) is not { } roleNames) return UserAdmin.RoleGone();
@@ -59,7 +59,7 @@ public sealed class CreateUserHandler(UserManager<AppUser> users, AuthDbContext 
             await tx.CommitAsync();
         }
 
-        // Nhật ký ghi sau commit (SQLite chỉ cho 1 transaction ghi tại một thời điểm).
+        // Nhật ký ghi sau commit, ngoài khoá quản trị (AdminWriteLock).
         await audit.WriteAsync(command.Actor.Ip, "user.create", command.Actor.UserName,
             $"Tạo tài khoản {userName}: {profile.FullName}; phòng {profile.DepartmentCode ?? "—"}; vai trò {UserAdmin.RoleList(profile.Roles.Select(r => r.Name))}.");
         var summary = UserAdmin.Summary(user, await UserAdmin.RolesByUserAsync(db, user.Id), data);

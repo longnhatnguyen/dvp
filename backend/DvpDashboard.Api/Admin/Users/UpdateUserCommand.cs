@@ -1,4 +1,3 @@
-using System.Data;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
@@ -31,8 +30,8 @@ public sealed class UpdateUserHandler(UserManager<AppUser> users, AuthDbContext 
         var before = (user.FullName, user.DepartmentCode);
         IList<string> currentRoles;
         List<string> newRoles;
-        // Serializable (SQLite: BEGIN IMMEDIATE) để 2 thao tác đồng thời không cùng vượt qua kiểm tra admin cuối cùng.
-        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        // Khoá quản trị (AdminWriteLock) để 2 thao tác đồng thời không cùng vượt qua kiểm tra admin cuối cùng.
+        await using (var tx = await AdminWriteLock.BeginAsync(db, cancellationToken))
         {
             // Đọc lại vai trò trong transaction: vai trò có thể vừa bị xoá hoặc đổi tên sau bước validate.
             if (await UserAdmin.FreshRolesAsync(db, profile.Roles) is not { } fresh) return UserAdmin.RoleGone();
