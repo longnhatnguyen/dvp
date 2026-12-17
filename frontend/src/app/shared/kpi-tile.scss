@@ -33,9 +33,21 @@
 .tile__aside { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .tile__chevron { color: var(--text-3); transition: color 0.15s; }
 .badge { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.badge--neutral { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); padding: 1px 7px; span[aria-hidden] { font-size: 9px; } }
-.badge--trend-good { background: var(--good-soft); color: var(--good-text); border-color: transparent; }
-.badge--trend-bad { background: var(--critical-soft); color: var(--critical-text); border-color: transparent; }
+// Huy hiệu so cùng kỳ: màu theo chiều tốt/xấu (--tone), nền đậm dần theo độ lớn chênh lệch (--mix, bậc 1–4).
+.badge--trend {
+  --mix: 10%;
+  padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  background: color-mix(in srgb, var(--tone) var(--mix), transparent); color: var(--tone);
+  span[aria-hidden] { font-size: 9px; }
+}
+.badge--trend-good { --tone: var(--good-text); }
+.badge--trend-bad { --tone: var(--critical-text); }
+.badge--trend-rise { --tone: var(--series-1); }
+.badge--trend-fall { --tone: var(--warning-text); }
+.badge--l1 { --mix: 6%; }
+.badge--l2 { --mix: 13%; }
+.badge--l3 { --mix: 22%; font-weight: 650; }
+.badge--l4 { --mix: 34%; font-weight: 700; border-color: color-mix(in srgb, var(--tone) 55%, transparent); }
 
 .tile__value { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; min-width: 0; }
 .tile__number { font-size: 26px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; color: var(--text-1); font-variant-numeric: tabular-nums; }

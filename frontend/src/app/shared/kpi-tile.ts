@@ -5,6 +5,7 @@ import { formatParts, formatValue, kpiComparisons } from '../core/format';
 import { KpiValue } from '../core/models';
 import { Icon, IconName } from './icon';
 import { sparkPath } from './kpi-spark';
+import { trendLevel, trendTone } from './kpi-trend';
 
 type StatusKey = 'good' | 'warning' | 'critical';
 
@@ -69,8 +70,8 @@ export class KpiTile {
   });
 
   /**
-   * Huy hiệu của KPI không có ngưỡng: % so cùng kỳ, mũi tên chỉ chiều. Màu theo `direction`: tăng ở chỉ số
-   * "càng cao càng tốt" là xanh, giảm là đỏ (ngược lại với "càng thấp càng tốt"); chỉ số Neutral giữ xám.
+   * Huy hiệu của KPI không có ngưỡng: % so cùng kỳ, mũi tên chỉ chiều. Màu theo `direction` (xem `trendTone`),
+   * càng chênh nhiều so với cùng kỳ thì càng đậm (4 bậc, `trendLevel`).
    */
   protected readonly yoyBadge = computed(() => {
     const k = this.kpi();
@@ -80,8 +81,8 @@ export class KpiTile {
     const text = k.format === 'percent' ? line.gap.abs : line.gap.pct;
     if (!text) return null;
     const up = line.gap.sign > 0;
-    const tone = k.direction === 'Neutral' ? 'neutral' : up === (k.direction === 'HigherBetter') ? 'up-good' : 'up-bad';
-    return { up, text: keepUnit(text), tone };
+    const level = k.previous == null ? 1 : trendLevel(k.value, k.previous, k.format === 'percent');
+    return { up, text: keepUnit(text), cls: `badge badge--trend badge--trend-${trendTone(k.direction, up)} badge--l${level}` };
   });
 
   protected readonly lines = computed<LineView[]>(() => {
