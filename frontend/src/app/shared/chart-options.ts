@@ -176,6 +176,23 @@ function missingArea(report: Report, p: ChartPalette): object | undefined {
   };
 }
 
+/**
+ * Vạch dọc nét đứt ở kỳ đang xem (đúng 1 ô `highlight`, vd ngày 17/12 trên trục ngày của tháng 12),
+ * để người xem thấy "đang ở đâu" kể cả khi ô đó bằng 0 hoặc chưa có cột.
+ */
+export function currentMark(report: Report, p: ChartPalette): object | undefined {
+  const h = report.highlight ?? [];
+  if (h.length !== 1 || report.categories[h[0]] == null) return undefined;
+  const cat = report.categories[h[0]];
+  return {
+    silent: true,
+    symbol: ['none', 'none'],
+    lineStyle: { color: p.ink, type: 'dashed', width: 1, opacity: 0.55 },
+    label: { show: true, position: 'end', formatter: cat, color: p.ink, fontSize: 11, fontWeight: 600 },
+    data: [{ xAxis: cat }],
+  };
+}
+
 /** Dòng tooltip cho tháng không có số liệu. */
 function missingRow(report: Report, params: TooltipParam[]): string {
   const i = (params[0] as TooltipParam & { dataIndex?: number })?.dataIndex;
@@ -212,6 +229,7 @@ function barVsLine(report: Report, p: ChartPalette): ChartOption {
           itemStyle: { color: p.series[0], opacity: highlight.size === 0 || highlight.has(i) ? 1 : DIMMED, borderRadius: [4, 4, 0, 0] },
         })),
         markArea: missingArea(report, p),
+        markLine: currentMark(report, p),
       },
       comparison && {
         name: comparison.name,
@@ -289,6 +307,7 @@ function stacked(report: Report, p: ChartPalette): ChartOption {
         },
       })),
       markArea: i === 0 ? missingArea(report, p) : undefined,
+      markLine: i === 0 ? currentMark(report, p) : undefined,
     })),
   };
 }

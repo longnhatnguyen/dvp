@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Report } from '../core/models';
 import { ChartPalette } from '../core/theme';
-import { buildChartOption } from './chart-options';
+import { buildChartOption, currentMark } from './chart-options';
 
 const P: ChartPalette = {
   dark: false, surface: '#ffffff', ink: '#191919', inkMuted: '#5f6368', grid: '#e7e7e7', axis: '#c2c2c2',
@@ -44,4 +44,16 @@ test('cẩu: chỉ "Cần theo dõi" khi dưới 0,9 × chỉ tiêu như cảnh 
   ]);
   assert.deepEqual(barColors(r, 'HigherBetter').map(c => (c === P.status.warning ? 'warning' : c === P.status.critical ? 'critical' : 'none')),
     ['none', 'none', 'warning', 'none']);
+});
+
+test('vạch "đang xem" chỉ có khi kỳ đang xem là đúng 1 ô', () => {
+  const r = (highlight: number[] | null): Report => ({
+    id: 'rr_units', title: '', subtitle: null, kind: 'bar-vs-line', unit: 'xe', format: 'number', decimals: 0,
+    categories: ['16/12', '17/12', '18/12'], series: [], highlight,
+  } as unknown as Report);
+  const m = currentMark(r([1]), P) as { data: { xAxis: string }[]; label: { formatter: string } };
+  assert.deepEqual(m.data, [{ xAxis: '17/12' }]);
+  assert.equal(m.label.formatter, '17/12');
+  assert.equal(currentMark(r([0, 1, 2]), P), undefined); // tuần, tuỳ chọn: mọi ô là kỳ đang xem
+  assert.equal(currentMark(r(null), P), undefined);
 });
