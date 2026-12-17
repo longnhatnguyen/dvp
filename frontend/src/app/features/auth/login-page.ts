@@ -6,7 +6,13 @@ import { Message, loginError, toProblem } from '../../core/auth-rules';
 import { Icon } from '../../shared/icon';
 import { PasswordField } from './password-field';
 
-/** Đăng nhập một bước (báo cáo UX mục 3.4). Không có "Ghi nhớ đăng nhập" (contract mục 2). */
+/** Khoá localStorage giữ tên đăng nhập. Chỉ giữ tên, không giữ mật khẩu hay phiên. */
+const REMEMBER_KEY = 'dvp.rememberedUser';
+
+/**
+ * Đăng nhập một bước (báo cáo UX mục 3.4). Không có "Ghi nhớ đăng nhập" (contract mục 2): phiên vẫn hết hạn trượt 60 phút.
+ * "Nhớ tên đăng nhập" chỉ điền sẵn ô tên trên máy này, không đổi gì ở phiên.
+ */
 @Component({
   selector: 'app-login-page',
   imports: [ReactiveFormsModule, Icon, PasswordField],
@@ -49,6 +55,11 @@ import { PasswordField } from './password-field';
           <app-password-field #password [control]="form.controls.password" inputId="login-password" label="Mật khẩu"
             autocomplete="current-password" [error]="passwordError()" />
 
+          <label class="remember">
+            <input type="checkbox" formControlName="remember" (change)="onRememberChange()" />
+            Nhớ tên đăng nhập trên máy này
+          </label>
+
           <button type="submit" class="btn btn--primary btn--block" [disabled]="submitting() || wait() !== null">
             {{ submitting() ? 'Đang đăng nhập…' : wait() !== null ? 'Thử lại sau ' + waitText() : 'Đăng nhập' }}
           </button>
@@ -72,6 +83,7 @@ export class LoginPage {
   protected readonly form = new FormGroup({
     userName: new FormControl('', { nonNullable: true }),
     password: new FormControl('', { nonNullable: true }),
+    remember: new FormControl(false, { nonNullable: true }),
   });
   protected readonly submitting = signal(false);
   protected readonly error = signal<Message | null>(null);
@@ -105,6 +117,13 @@ export class LoginPage {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stopTimer());
+    const saved = readRemembered();
+    if (saved) this.form.patchValue({ userName: saved, remember: true });
+  }
+
+  /** Bỏ chọn thì xoá ngay tên đã lưu, không chờ lần đăng nhập sau. */
+  protected onRememberChange(): void {
+    if (!this.form.controls.remember.value) writeRemembered(null);
   }
   private readonly password = viewChild.required<PasswordField>('password');
 
@@ -126,6 +145,7 @@ export class LoginPage {
     this.submitting.set(true);
     try {
       const me = await this.auth.login(userName, password);
+      writeRemembered(this.form.controls.remember.value ? userName : null);
       // Xoá mật khẩu và trạng thái "đang gửi" trước khi rời trang, để Back (bfcache) không thấy lại chúng.
       this.form.controls.password.setValue('');
       this.submitting.set(false);
@@ -163,5 +183,22 @@ export class LoginPage {
   private stopTimer(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+  }
+}
+
+function readRemembered(): string | null {
+  try {
+    return localStorage.getItem(REMEMBER_KEY);
+  } catch {
+    return null; // Trình duyệt chặn bộ nhớ (chế độ riêng tư) thì coi như chưa lưu.
+  }
+}
+
+function writeRemembered(userName: string | null): void {
+  try {
+    if (userName) localStorage.setItem(REMEMBER_KEY, userName);
+    else localStorage.removeItem(REMEMBER_KEY);
+  } catch {
+    /* Không lưu được thì thôi, đăng nhập vẫn chạy. */
   }
 }
