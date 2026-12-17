@@ -56,6 +56,9 @@ public class DvpApiFactory : WebApplicationFactory<Program>
         builder.UseContentRoot(RootDirectory);
         builder.UseSetting("AppData:Path", RootDirectory);
         builder.UseSetting("ConnectionStrings:Dashboard", TestDatabase.ConnectionString(DatabaseName));
+        // Môi trường Development nạp user-secrets của API, nơi có chuỗi kết nối TOS thật. Đè bằng chuỗi rỗng: test không bao giờ
+        // chạm TOS thật (đồng bộ trong test dùng TosSyncFactory với TOS giả).
+        builder.UseSetting("ConnectionStrings:Tos", "");
         builder.UseSetting("Seed:DemoPassword", DemoPassword);
         if (AdminPassword is not null) builder.UseSetting("Seed:AdminPassword", AdminPassword);
         if (SeedDemoUsers) builder.UseSetting("Seed:DemoUsers", "true");

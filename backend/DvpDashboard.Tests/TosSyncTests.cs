@@ -151,7 +151,7 @@ public sealed class TosSyncTests
             Assert.True((bool)visit["isManual"]!);
             Assert.Equal("2026-10", (string?)visit["period"]);
             Assert.Equal("2026-11", (string?)visit["defaultPeriod"]);
-            Assert.Equal(120, (int)visit["teu"]!);
+            Assert.Null(visit["teu"]); // quản trị hệ thống không có tab:throughput (contract v1.5)
         }
 
         // TOS sửa số của chuyến, rồi đồng bộ lại: số mới vào, kỳ sửa tay vẫn giữ.
@@ -188,14 +188,17 @@ public sealed class TosSyncTests
         await SyncAsync(admin, "2026-11-01", "2026-11-30");
 
         factory.Tos.Move("2026-11-11", "SHIPA2026", "DS", "2", 90);
-        factory.Tos.FailVesselsWith = new InvalidOperationException("TOS mất kết nối");
+        factory.Tos.FailVesselsWith = new InvalidOperationException("TOS mất kết nối, login 'sa' bảng QUAYJOB");
         using (var failed = await admin.PostAsync("/api/sync/tos", new { from = "2026-11-01", to = "2026-11-30" }))
             await Expect.Problem(failed, HttpStatusCode.BadGateway, "sync_failed");
 
         Assert.Equal(10, await TeuAsync(bgd, Nov));
         var latest = Json.Objects((await admin.GetObjectAsync("/api/sync/runs"))["items"]).First();
         Assert.Equal("failed", (string?)latest["status"]);
-        Assert.Contains("TOS mất kết nối", (string?)latest["error"]);
+        // Chỉ loại lỗi, không lộ message (contract v1.5); chi tiết nằm ở log máy chủ.
+        Assert.Equal("Lỗi InvalidOperationException.", (string?)latest["error"]);
+        var audit = Json.Objects((await admin.GetObjectAsync("/api/admin/audit?action=sync"))["items"]).First();
+        Assert.DoesNotContain("QUAYJOB", (string?)audit["detail"]);
     }
 
     [Fact]
@@ -220,7 +223,7 @@ public sealed class TosSyncTests
         Assert.Equal(3.5, MonthValue(tonnes, "Nhập (mã 1)", 11));
         Assert.Equal(8.9, MonthValue(tonnes, "Xuất (mã 3)", 11)!.Value, 6);
         Assert.Null(MonthValue(units, "Nhập (mã 1)", 9)); // tháng chưa đồng bộ
-        Assert.Equal(3, (int)Json.Objects(await admin.GetArrayAsync("/api/sync/vessels?month=2026-11")).Single()["roroUnits"]!);
+        Assert.Null(Json.Objects(await admin.GetArrayAsync("/api/sync/vessels?month=2026-11")).Single()["roroUnits"]);
     }
 
     [Theory]

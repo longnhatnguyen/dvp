@@ -9,7 +9,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DvpDashboard.Api.Features.Sync;
 
 /// <summary>Sửa tay hoặc bỏ sửa tay kỳ ghi nhận của 1 chuyến, lý do bắt buộc (contract mục 12.3).</summary>
-public sealed record UpdateVesselPeriodCommand(string ShipKey, VesselPeriodRequest? Body, AdminActor Actor) : ICommand<Result<VesselVisitDto>>;
+/// <remarks><paramref name="CanSeeNumbers"/>: người gọi có <c>tab:throughput</c>; không có thì response không có số sản lượng.</remarks>
+public sealed record UpdateVesselPeriodCommand(string ShipKey, VesselPeriodRequest? Body, AdminActor Actor, bool CanSeeNumbers)
+    : ICommand<Result<VesselVisitDto>>;
 
 public sealed class UpdateVesselPeriodHandler(IDbContextFactory<PortDbContext> factory, AuditLog audit, TimeProvider time)
     : ICommandHandler<UpdateVesselPeriodCommand, Result<VesselVisitDto>>
@@ -37,8 +39,16 @@ public sealed class UpdateVesselPeriodHandler(IDbContextFactory<PortDbContext> f
         if (visit is null) return ApiError.NotFound("Không tìm thấy chuyến tàu. Hãy đồng bộ TOS trước.");
 
         if (period is { } p && Math.Abs(MonthsBetween(visit.DefaultPeriod, p)) > TosRules.MaxManualShiftMonths)
-            return ApiError.Validation("period",
-                $"Kỳ ghi nhận chỉ được cách kỳ mặc định ({SyncDates.Month(visit.DefaultPeriod)}) tối đa {TosRules.MaxManualShiftMonths} tháng.");
+        {
+            // Ngoài ±3 tháng vẫn nhận nếu chuyến thật sự làm hàng trong tháng đó: ATD của TOS có khi ghi nhầm năm
+            // (SLAN20241231233805: ATD 31/12/2025, làm hàng 01–02/2025), kỳ mặc định khi đó lệch xa tháng làm hàng.
+            var (first, last) = await WorkMonthsAsync(db, visit, cancellationToken);
+            if (first is null || p < first || p > last)
+                return ApiError.Validation("period",
+                    $"Kỳ ghi nhận phải cách kỳ mặc định ({SyncDates.Month(visit.DefaultPeriod)}) tối đa {TosRules.MaxManualShiftMonths} tháng, "
+                    + (first is null ? "hoặc nằm trong các tháng chuyến làm hàng."
+                        : $"hoặc nằm trong các tháng chuyến làm hàng ({SyncDates.Month(first.Value)} đến {SyncDates.Month(last!.Value)})."));
+        }
 
         var before = visit.Period;
         visit.ManualPeriod = period;
@@ -51,8 +61,25 @@ public sealed class UpdateVesselPeriodHandler(IDbContextFactory<PortDbContext> f
             $"Kỳ ghi nhận chuyến {visit.ShipKey}: {SyncDates.Month(before)} → {SyncDates.Month(visit.Period)}"
             + (period is null ? " (về mặc định)" : "") + $". Lý do: {reason}");
 
-        var totals = await VesselTotals.LoadAsync(db, [visit.ShipKey], cancellationToken);
+        var totals = await VesselTotals.LoadAsync(db, [visit.ShipKey], command.CanSeeNumbers, cancellationToken);
         return totals.Dto(visit);
+    }
+
+    /// <summary>Tháng tác nghiệp đầu và cuối của chuyến: theo số đã đồng bộ, cộng tháng của lần tác nghiệp cuối mà TOS ghi.</summary>
+    private static async Task<(DateOnly? First, DateOnly? Last)> WorkMonthsAsync(PortDbContext db, VesselVisit visit, CancellationToken ct)
+    {
+        var key = visit.ShipKey;
+        // 4 truy vấn nhỏ trên chỉ mục ShipKey; null = không có dòng nào.
+        DateOnly?[] months =
+        [
+            await db.ContainerDaily.Where(c => c.ShipKey == key).MinAsync(c => (DateOnly?)c.WorkMonth, ct),
+            await db.ContainerDaily.Where(c => c.ShipKey == key).MaxAsync(c => (DateOnly?)c.WorkMonth, ct),
+            await db.RoroDaily.Where(r => r.ShipKey == key).MinAsync(r => (DateOnly?)r.WorkMonth, ct),
+            await db.RoroDaily.Where(r => r.ShipKey == key).MaxAsync(r => (DateOnly?)r.WorkMonth, ct),
+            visit.LastWork is { } lw ? TosRules.MonthOf(DateOnly.FromDateTime(lw)) : null,
+        ];
+        var known = months.OfType<DateOnly>().ToList();
+        return known.Count == 0 ? (null, null) : (known.Min(), known.Max());
     }
 
     private static int MonthsBetween(DateOnly a, DateOnly b) => (b.Year - a.Year) * 12 + b.Month - a.Month;

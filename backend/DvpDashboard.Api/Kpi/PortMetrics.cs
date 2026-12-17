@@ -27,6 +27,7 @@ public sealed class PortMetrics(PortSnapshot data, AccessScope scope)
 
     public DateOnly DataStart => data.DataStart;
     public DateOnly DataEnd => data.DataEnd;
+    public DateOnly ReportingEnd => data.ReportingEnd;
 
     public bool HasData(DateRange r) => r.Start <= data.DataEnd && r.End >= data.DataStart;
 
@@ -54,8 +55,12 @@ public sealed class PortMetrics(PortSnapshot data, AccessScope scope)
     /// <summary>Số TOS đã nạp cho màn này không.</summary>
     public bool HasSyncedThroughput => data.HasThroughput;
 
-    /// <summary>Có lần đồng bộ thành công nào phủ tới khoảng này không. Không thì số TOS là "chưa có" (null), không phải 0.</summary>
-    public bool SyncCovers(DateRange r) => data.Throughput.Covers(r);
+    /// <summary>
+    /// Các lần đồng bộ thành công phủ trọn khoảng này chưa, tính tới <see cref="ReportingEnd"/> (tháng đang chạy chỉ cần phủ tới đó).
+    /// Chưa thì số TOS là "chưa có" (null), không phải 0.
+    /// </summary>
+    public bool SyncCovers(DateRange r) =>
+        r.Start <= ReportingEnd && data.Throughput.Covers(r.End > ReportingEnd ? r with { End = ReportingEnd } : r);
 
     /// <summary>Nguồn của giá trị KPI: số TOS hay mock.</summary>
     public string SourceOf(string code) => data.HasThroughput && SyncedKpis.Contains(code) ? SourceTos : SourceMock;
@@ -73,8 +78,9 @@ public sealed class PortMetrics(PortSnapshot data, AccessScope scope)
 
     public double? Value(string code, DateRange r)
     {
-        if (!HasData(r)) return null;
+        // Số TOS kiểm trước: kỳ sau ngày cuối của mock (vd tháng 12/2026) vẫn có số thật nếu đã đồng bộ.
         if (SourceOf(code) == SourceTos) return SyncedValue(code, r);
+        if (!HasData(r)) return null;
         return code switch
         {
             "teu" => Teu(r),

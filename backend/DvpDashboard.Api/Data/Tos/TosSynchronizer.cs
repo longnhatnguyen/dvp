@@ -22,7 +22,8 @@ public sealed record SyncOutcome(SyncRun? Run)
 /// </list>
 /// </summary>
 public sealed class TosSynchronizer(
-    IDbContextFactory<PortDbContext> factory, ITosSource tos, IConfiguration config, TimeProvider time, ILogger<TosSynchronizer> logger)
+    IDbContextFactory<PortDbContext> factory, ITosSource tos, ThroughputSource throughput, IConfiguration config, TimeProvider time,
+    ILogger<TosSynchronizer> logger)
 {
     private const string LockResource = "DvpDashboard.TosSync";
 
@@ -33,7 +34,9 @@ public sealed class TosSynchronizer(
         if (!await TryLockAsync(lockConnection, ct)) return SyncOutcome.Busy;
         try
         {
-            return new SyncOutcome(await RunLockedAsync(from, to, requestedBy, ct));
+            var run = await RunLockedAsync(from, to, requestedBy, ct);
+            if (run.Status == SyncRun.Succeeded) await RefreshReportingEndAsync();
+            return new SyncOutcome(run);
         }
         finally
         {
@@ -86,7 +89,7 @@ public sealed class TosSynchronizer(
             logger.LogError(ex, "Đồng bộ TOS {From}–{To} lỗi", from, to);
             db.ChangeTracker.Clear();
             var finishedAt = time.GetUtcNow().UtcDateTime;
-            var error = Truncate(ex is OperationCanceledException ? "Quá thời gian chờ khi đồng bộ." : ex.Message, SyncRun.ErrorMaxLength);
+            var error = SafeError(ex);
             // Không theo ct: ct có thể chính là lý do lỗi, mà dòng lịch sử vẫn phải ghi được.
             await db.SyncRuns.Where(r => r.Id == run.Id).ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, SyncRun.Failed)
@@ -170,7 +173,31 @@ public sealed class TosSynchronizer(
 
     private static string Key(string? value) => (value ?? "").Trim().ToUpperInvariant();
 
-    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+    /// <summary>
+    /// Lỗi ghi vào lịch sử và nhật ký (contract v1.5, mục 12.1): chỉ loại lỗi và mã lỗi. Message của SqlException có thể chứa
+    /// tên đăng nhập, máy chủ, bảng, cột; người có quyền data:sync không cần thấy. Chi tiết đầy đủ đã ghi vào ILogger.
+    /// </summary>
+    public static string SafeError(Exception ex)
+    {
+        if (ex is OperationCanceledException) return "Quá thời gian chờ khi đồng bộ.";
+        if (ex is TosNotConfiguredException) return "Chưa cấu hình kết nối TOS.";
+        for (var e = ex; e is not null; e = e.InnerException)
+            if (e is SqlException sql) return $"Lỗi SQL Server (mã {sql.Number}).";
+        return $"Lỗi {ex.GetType().Name}.";
+    }
+
+    /// <summary>Cập nhật ngày cuối có dữ liệu. Số đã commit: lỗi ở đây chỉ ghi log, không làm lần chạy thành lỗi.</summary>
+    private async Task RefreshReportingEndAsync()
+    {
+        try
+        {
+            await throughput.RefreshSyncedEndAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "Không cập nhật được ngày cuối đã đồng bộ TOS");
+        }
+    }
 
     /// <summary>Lấy khoá ngay hoặc thôi (timeout 0). Trả về &lt; 0 nghĩa là đang có người giữ.</summary>
     private static async Task<bool> TryLockAsync(SqlConnection connection, CancellationToken ct)

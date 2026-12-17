@@ -1,6 +1,17 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.4)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.5.1)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.5.1 (17/12/2026).** KPI có `source = "tos"` mà `targetSource = "mock"` trả `status = null`: không tô màu tốt/xấu so với kế hoạch giả. `target` vẫn trả để giao diện hiện kèm nhãn mock (mục 8).
+
+**v1.5 (17/12/2026), sau review VAN_DIJK phase 2.** Các thay đổi:
+- `AlertDto.source`. Không sinh cảnh báo "so với kế hoạch" cho KPI có số TOS, vì kế hoạch còn là mock (mục 8).
+- Giới hạn cuối của kỳ báo cáo = max(ngày cuối của số mock, ngày cuối đã đồng bộ TOS). Màn mock xem kỳ vượt quá số mock thì trả 200 với số rỗng, không trả 400 (mục 8).
+- KPI TOS chỉ có số khi các lần đồng bộ thành công phủ **toàn bộ** khoảng ngày của kỳ, tính tới ngày cuối có dữ liệu (mục 8).
+- `VesselVisitDto`: `teu`, `boxes`, `roroUnits` thành nullable; thêm `roroTonnes`. Các trường số null khi người gọi không có `tab:throughput` (mục 12.3).
+- Kỳ sửa tay: chấp nhận thêm mọi tháng nằm trong khoảng từ tháng tác nghiệp đầu tới tháng tác nghiệp cuối của chuyến (mục 12.3).
+- `SyncRunDto.error` chỉ còn loại lỗi và mã lỗi (mục 12.1).
+- `from` mặc định không bao giờ lớn hơn `to` (mục 12.1).
 
 **v1.4 (17/12/2026), phase 2 plan 261217-1500: đồng bộ TOS.** Chỉ thêm, không bỏ trường nào:
 - Quyền mới `data:sync` (mục 4), seed cho vai trò hệ thống. `MeDto.canSyncData` (mục 5).
@@ -291,6 +302,11 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 
 ## 8. Dashboard theo quyền
 - `GET /api/meta`: cần đăng nhập. v1.4 thêm `lastSyncAt` (mục 12), các trường cũ không đổi.
+- **Giới hạn kỳ báo cáo (v1.5):**
+  - Ngày cuối có dữ liệu = max(ngày cuối của số mock, ngày `to` lớn nhất của các lần đồng bộ TOS thành công).
+  - `meta.dataEnd`, `meta.defaultPeriod` và `DashboardDto.dataAsOf` theo ngày này. Kỳ chứa ngày này là kỳ lũy kế (`partial`).
+  - Màn mock xem kỳ nằm sau ngày cuối của số mock thì trả 200 với số rỗng: KPI `value = null`, báo cáo trống. Không trả 400.
+  - Ví dụ: đồng bộ tới 17/12/2026 thì xem được tháng 12/2026. Màn Sản lượng có số; Tài chính trả rỗng.
 - `GET /api/dashboard/{tab}` kiểm tra theo thứ tự sau:
   1. 401;
   2. 403 `must_change_password`;
@@ -317,10 +333,10 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 | `DashboardDto.simulated` | bool | `true` khi response còn ít nhất 1 KPI hoặc báo cáo `source = "mock"` |
 | `DashboardDto.lastSyncAt` | string \| null | Giờ (UTC) lần đồng bộ TOS thành công gần nhất. Chỉ có ở màn dùng số TOS (overview, throughput); null nếu chưa đồng bộ lần nào |
 | `KpiValueDto.source` | `"tos"` \| `"mock"` | Nguồn của `value`, `previous`, `sparkline`. KPI TOS: `teu`, `vessel_calls`, `boxes`, `teu_per_call`, `empty_ratio`. Các KPI tính theo TEU ở màn khác (`payroll_per_teu`, `teu_per_worker`, `revenue_per_teu`, `cost_per_teu`) vẫn dùng TEU mock để cùng nguồn với tử số |
-| `KpiValueDto.targetSource` | `"mock"` \| `"fixed"` \| null | `"mock"`: kế hoạch (chưa có nguồn kế hoạch thật). `"fixed"`: chỉ tiêu cố định trong cấu hình. null khi không có mục tiêu |
+| `KpiValueDto.targetSource` | `"mock"` \| `"fixed"` \| null | `"mock"`: kế hoạch (chưa có nguồn kế hoạch thật). `"fixed"`: chỉ tiêu cố định trong cấu hình. null khi không có mục tiêu. (v1.5.1) `source = "tos"` và `targetSource = "mock"` thì `status = null`; `target` vẫn trả |
 | `ReportDto.source` | `"tos"` \| `"mock"` | Nguồn của chuỗi thực hiện. Đường so sánh theo kế hoạch vẫn là mock (xem `targetSource` của KPI cùng `kpiCode`) |
 
-KPI TOS trả `value = null` (không phải 0) cho khoảng chưa có lần đồng bộ thành công nào phủ tới.
+KPI TOS chỉ có số khi hợp các khoảng của mọi lần đồng bộ thành công phủ **toàn bộ** khoảng ngày của kỳ (v1.5). Phần sau ngày cuối có dữ liệu (giới hạn kỳ báo cáo ở trên) không cần phủ: tháng đang chạy chỉ cần phủ tới ngày đó. Chưa phủ hết thì `value = null` (không phải 0); số theo một phần kỳ dễ bị đọc nhầm là số cả kỳ.
 
 **`AlertDto`** (v1.1). Giữ nguyên 4 trường cũ `severity, title, detail, tab`; các trường mới thêm ở cuối record, đều có thể null:
 
@@ -330,10 +346,12 @@ KPI TOS trả `value = null` (không phải 0) cho khoảng chưa có lần đ�
 | `reportId` | string | Có ở cảnh báo sinh từ báo cáo (khu bãi, cẩu): `id` của thẻ báo cáo tương ứng |
 | `value` | number | Số thực hiện |
 | `reference` | number | Số đem so |
+| `source` | `"tos"` \| `"mock"` | (v1.5) Nguồn của `value`. Cảnh báo khu bãi và cảnh báo cẩu là `"mock"` |
 | `referenceKind` | `"plan"` \| `"threshold"` | `"plan"`: KPI có `TargetKind.Plan` (so với kế hoạch). `"threshold"`: KPI có `TargetKind.Fixed` (chỉ tiêu cố định), cảnh báo khu bãi và cảnh báo cẩu. FE ghi "KH" cho `plan`, "chỉ tiêu" cho `threshold`. |
 | `unit`, `format`, `decimals` | | Lấy theo KPI, hoặc theo báo cáo nếu là cảnh báo báo cáo |
 
 - Áp dụng cho mọi cảnh báo còn lại sau khi lọc theo quyền.
+- **v1.5:** KPI có `source = "tos"` mà mục tiêu là kế hoạch (`TargetKind.Plan`) thì **không** sinh cảnh báo, vì kế hoạch vẫn là mock. Hiện là `teu` và `vessel_calls`. KPI TOS so với chỉ tiêu cố định (`empty_ratio`) vẫn cảnh báo. Cảnh báo chỉ so với mục tiêu, không có cảnh báo so cùng kỳ.
 - **`detail`:** KPI có `format = "percent"` ghi chênh lệch bằng điểm %, ví dụ `"37,6% · kế hoạch 39,9% (−2,3 điểm %)"`. KPI khác giữ % tương đối như v1. Số tiền trong `detail` theo mục 11.
 - **FE:** có `value` và `reference` thì tự định dạng theo mục 11 và tự tính chênh lệch (điểm % với `format = "percent"`). Thiếu thì hiện `detail`.
 - **Liên kết sâu:** FE tìm thẻ trong tab `tab`: theo `reportId` (khớp `report.id`), nếu không có thì theo `kpiCode` (khớp `report.kpiCode`). Không tìm thấy thì chỉ chuyển tab.
@@ -459,6 +477,7 @@ Số sản lượng lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng
 - `from`, `to`: `yyyy-MM-dd`, theo ngày tác nghiệp ở cảng (giờ Việt Nam), lấy cả hai đầu.
   - Thiếu `from`: chưa có lần thành công nào thì `2025-01-01`; có rồi thì ngày đầu của tháng **trước** tháng chứa `to` lớn nhất đã đồng bộ thành công (lấy lại 1 tháng để bắt số TOS sửa muộn).
   - Thiếu `to`: hôm nay.
+  - (v1.5) `from` mặc định mà lớn hơn `to` (chỉ gửi `to`, ngày cũ hơn lần đồng bộ gần nhất) thì lấy ngày đầu tháng của `to`.
   - Lỗi khi: sai định dạng; `from > to`; `to` sau hôm nay; `from` trước `2015-01-01`; khoảng dài hơn 1.096 ngày.
 - Chạy đồng bộ trong request (2 năm số liệu mất vài giây), trả kết quả khi xong.
 - **Idempotent:** mọi số tổng hợp có ngày tác nghiệp trong `[from, to]` bị thay bằng số mới đọc từ TOS, trong 1 transaction. Chạy lại cùng khoảng không nhân đôi. Lỗi giữa chừng thì số cũ giữ nguyên, không có số dở dang.
@@ -477,7 +496,7 @@ Số sản lượng lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng
 ```
 - `status`: `running` | `succeeded` | `failed`. Lần chạy bị ngắt (máy chủ tắt giữa chừng) được đổi thành `failed` ở lần chạy sau.
 - `containerRows`, `roroRows`: số dòng tổng hợp đã ghi; `vesselRows`: số chuyến tàu đã cập nhật.
-- `error`: mô tả lỗi khi `failed`, ≤ 1.000 ký tự. Không chứa chuỗi kết nối.
+- `error` (v1.5): khi `failed`, chỉ gồm loại lỗi và mã lỗi, ví dụ `"Lỗi SQL Server (mã 4060)."`, `"Quá thời gian chờ khi đồng bộ."`, `"Chưa cấu hình kết nối TOS."`. Không có tên đăng nhập, tên máy chủ, tên bảng hay tên cột. Chi tiết đầy đủ chỉ ghi vào log của máy chủ.
 - `items` sắp mới nhất trước. `lastSuccessAt` là `finishedAt` của lần thành công gần nhất, null nếu chưa có.
 
 ### 12.2 Định nghĩa số liệu
@@ -486,7 +505,7 @@ Số sản lượng lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng
 | Số | Định nghĩa |
 |---|---|
 | Container: nguồn | `QUAYJOB` có `Job_Status = 'C'`, gom theo ngày `Fdate` × `ShipKey` × hãng khai thác (`OprID`) × tác nghiệp (`Job_Type_RF`) × `CntrClass` × hàng/rỗng (`Status`) × cỡ (ký tự đầu `ISO_SZTP`). Không chép từng container |
-| TEU | Cỡ `2` = 1 TEU; `4` và `L` (45') = 2 TEU; mã cỡ lạ = 1 TEU |
+| TEU | Cỡ `2` = 1 TEU; `4` và `L` (45') = 2 TEU; mã cỡ khác (vd `5`, có 1 cont ở dữ liệu thật) = 1 TEU |
 | Sản lượng thông qua (`teu`, `boxes`) | Chỉ dỡ (`DS`) và xếp (`LD`). Đảo chuyển (`SD`, `SL`, `SS`) lưu riêng, không cộng vào sản lượng |
 | Lượt tàu (`vessel_calls`) | Số `ShipKey` có dỡ hoặc xếp container, theo kỳ ghi nhận |
 | Rỗng (`empty_ratio`) | `Status = 'E'` |
@@ -499,8 +518,8 @@ Số sản lượng lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng
 ### 12.3 Kỳ ghi nhận chuyến tàu
 Mỗi chuyến (`ShipKey`) có 1 kỳ ghi nhận (tháng). **Số theo tháng, quý, năm (KPI, `tp_monthly`, `tp_calls`, `tp_mix`, `tp_lines`, RoRo) gom theo kỳ ghi nhận của chuyến, không theo ngày tác nghiệp.** Riêng `tp_calendar` theo ngày tác nghiệp, nên tổng lịch của 1 tháng có thể lệch tổng tháng ở chuyến giáp tháng.
 - Mặc định: tháng của ngày tàu rời cầu (`ATD`). Chưa có `ATD` thì tháng của lần tác nghiệp cuối (container hoặc RoRo). Mỗi lần đồng bộ tính lại mặc định.
-- Sửa tay: `PUT …/period`. `period` là `yyyy-MM`, cách kỳ mặc định không quá 3 tháng; `null` để bỏ sửa tay, quay về mặc định. `reason` bắt buộc, 5–500 ký tự sau trim, kể cả khi bỏ sửa tay. Ghi nhật ký `vessel.period`.
-- Chuyến không có trong `VESSEL_SCHEDULE`: kỳ ghi nhận theo tháng của ngày tác nghiệp.
+- Sửa tay: `PUT …/period`. `period` là `yyyy-MM`, phải cách kỳ mặc định không quá 3 tháng **hoặc** (v1.5) nằm trong khoảng từ tháng tác nghiệp đầu tới tháng tác nghiệp cuối của chuyến (theo số đã đồng bộ và `lastWork` của TOS). Ví dụ `SLAN20241231233805` có ATD ghi nhầm sang 12/2025 nhưng làm hàng 01–02/2025, nên sửa về `2025-01` được; `null` để bỏ sửa tay, quay về mặc định. `reason` bắt buộc, 5–500 ký tự sau trim, kể cả khi bỏ sửa tay. Ghi nhật ký `vessel.period`.
+- Chuyến không có trong `VESSEL_SCHEDULE` (không có ATD): kỳ ghi nhận theo tháng của lần tác nghiệp cuối, như chuyến chưa rời. Dòng tác nghiệp không có `ShipKey`: theo tháng của ngày tác nghiệp.
 
 ```json
 // VesselVisitDto
@@ -508,11 +527,12 @@ Mỗi chuyến (`ShipKey`) có 1 kỳ ghi nhận (tháng). **Số theo tháng, q
   "ata": "2026-11-29T01:00:00Z", "berthDate": "2026-11-29T03:00:00Z", "atd": "2026-12-01T05:00:00Z",
   "lastWorkAt": "2026-12-01T03:40:00Z", "defaultPeriod": "2026-12", "period": "2026-11", "isManual": true,
   "manualReason": "Tàu làm hàng chủ yếu trong tháng 11", "manualBy": "admin", "manualAt": "2026-12-17T08:10:00Z",
-  "teu": 1520, "boxes": 980, "roroUnits": 0 }
+  "teu": 1520, "boxes": 980, "roroUnits": 0, "roroTonnes": 0 }
 ```
 - `GET …/vessels?month=`: chuyến có kỳ ghi nhận hoặc kỳ mặc định bằng `month`, để thấy cả chuyến đã bị chuyển sang tháng khác. Sắp theo `atd`, rồi `lastWorkAt`.
 - Giờ trong DTO là UTC (TOS lưu giờ Việt Nam, đổi bằng trừ 7 giờ). Trường không có ở TOS là null.
-- `teu`, `boxes`: sản lượng thông qua (12.2) của chuyến, mọi ngày đã đồng bộ. `roroUnits`: số xe RoRo.
+- `teu`, `boxes`: sản lượng thông qua (12.2) của chuyến, mọi ngày đã đồng bộ. `roroUnits`, `roroTonnes`: số xe và tấn RoRo.
+- (v1.5) Người gọi không có `tab:throughput`: 4 trường số trên là `null`, kể cả ở response của `PUT`. Định danh chuyến, hãng, mốc giờ và kỳ ghi nhận vẫn trả đủ.
 
 ### 12.4 Màn Sản lượng (đổi ở v1.4)
 | Báo cáo | Thay đổi |

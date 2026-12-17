@@ -26,8 +26,8 @@ public sealed class ReportContext(PortMetrics metrics, Period period, bool yoy, 
 
     public string CompareSeriesName(KpiDefinition def) => yoy ? $"Năm {period.Year - 1}" : def.TargetLabel;
 
-    public double? ActualOrNull(string code, DateRange month) =>
-        month.Start > metrics.DataEnd ? null : metrics.Value(code, month);
+    /// <summary>Số thực hiện của 1 tháng. Tháng chưa có số (sau ngày cuối của mock, hoặc chưa đồng bộ TOS) là null, không phải 0.</summary>
+    public double? ActualOrNull(string code, DateRange month) => metrics.Value(code, month);
 }
 
 public static class ReportFactory
@@ -63,15 +63,19 @@ public static class ReportFactory
             first.Unit, first.Format, first.Decimals, ctx.MonthLabels, series, Highlight: ctx.Highlight);
     }
 
-    /// <summary>Cột chồng theo tháng — các thành phần của một tổng.</summary>
+    /// <summary>
+    /// Cột chồng theo tháng — các thành phần của một tổng. Thành phần mock thường cộng ra 0 khi không có dòng nào, nên tháng sau
+    /// ngày cuối của mock được bỏ trống ở đây. <paramref name="synced"/> = thành phần đọc số TOS, tự trả null cho tháng chưa đồng bộ.
+    /// </summary>
     public static ReportDto MonthlyStacked(
         ReportContext ctx, string id, string title, string unit, string format, int decimals,
         IReadOnlyList<(string Name, Func<DateRange, double?> Value)> parts,
-        string? kpiCode = null)
+        string? kpiCode = null, bool synced = false)
     {
+        var lastWithData = synced ? ctx.Metrics.ReportingEnd : ctx.Metrics.DataEnd;
         var series = parts
             .Select(p => new SeriesDto(p.Name, "part",
-                ctx.YearMonths.Select(m => m.Start > ctx.Metrics.DataEnd ? null : p.Value(m)).ToList()))
+                ctx.YearMonths.Select(m => m.Start > lastWithData ? null : p.Value(m)).ToList()))
             .ToList();
         return new ReportDto(
             id, title, $"Theo tháng năm {ctx.Period.Year} · {unit}", "stacked-bar",

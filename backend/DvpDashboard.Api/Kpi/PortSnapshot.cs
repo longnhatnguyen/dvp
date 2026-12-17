@@ -39,16 +39,20 @@ public sealed class PortSnapshot
     private IReadOnlyList<PlanMonth>? _plans;
     private ThroughputData? _throughput;
 
-    private PortSnapshot(IPortDataSource source, DateRange window)
+    private PortSnapshot(IPortDataSource source, DateRange window, DateOnly reportingEnd)
     {
         DataStart = source.DataStart;
         DataEnd = source.DataEnd;
+        ReportingEnd = reportingEnd > source.DataEnd ? reportingEnd : source.DataEnd;
         BerthCount = source.BerthCount;
         Window = window;
     }
 
     public DateOnly DataStart { get; }
+    /// <summary>Ngày cuối của số mock. Số mock sau ngày này là "chưa có".</summary>
     public DateOnly DataEnd { get; }
+    /// <summary>Ngày cuối của kỳ báo cáo = max(<see cref="DataEnd"/>, ngày cuối đã đồng bộ TOS) (contract v1.5, mục 8).</summary>
+    public DateOnly ReportingEnd { get; }
     public int BerthCount { get; }
     public DateRange Window { get; }
 
@@ -74,9 +78,10 @@ public sealed class PortSnapshot
 
     /// <summary>Nạp tuần tự (mỗi nhóm 1 truy vấn ngắn). Lương đi qua <see cref="IPortDataSource.GetWorkforceAsync"/>, lọc theo quyền.</summary>
     public static async Task<PortSnapshot> LoadAsync(
-        IPortDataSource source, ThroughputSource throughput, DateRange window, PortFactKinds kinds, AccessScope scope, CancellationToken ct)
+        IPortDataSource source, ThroughputSource throughput, DateRange window, DateOnly reportingEnd, PortFactKinds kinds,
+        AccessScope scope, CancellationToken ct)
     {
-        var s = new PortSnapshot(source, window);
+        var s = new PortSnapshot(source, window, reportingEnd);
         if (kinds.HasFlag(PortFactKinds.Calls)) s._calls = await source.GetVesselCallsAsync(window, ct);
         if (kinds.HasFlag(PortFactKinds.Shifts)) s._shifts = await source.GetCraneShiftsAsync(window, ct);
         if (kinds.HasFlag(PortFactKinds.Yard)) s._yard = await source.GetYardDaysAsync(window, ct);
