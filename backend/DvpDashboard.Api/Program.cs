@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.HttpLogging;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton<IPortDataSource, MockPortDataSource>();
+// DB số liệu cảng (SQLite, tách khỏi DB tài khoản).
+builder.Services.AddPortDatabase();
 // PortMetrics không còn là singleton: mỗi request tạo 1 bản theo phạm vi quyền của người xem (DashboardService.Build).
 builder.Services.AddSingleton<DashboardService>();
 // Mọi lỗi có "code" và "title" tiếng Việt, kể cả lỗi do framework sinh (contract mục 1).
@@ -98,6 +100,8 @@ api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? ye
 
 // Sinh dữ liệu mock ngay khi khởi động, không để request đầu tiên phải chờ.
 app.Services.GetRequiredService<IPortDataSource>();
+// Tạo/nâng cấp DB số liệu cảng; DB trống thì seed từ bộ sinh mock.
+await PortDatabase.InitializeAsync(app.Services);
 // Tạo/nâng cấp DB tài khoản rồi seed. Ngoài Development mà chưa có tài khoản và thiếu Seed__AdminPassword thì dừng ở đây.
 await AuthSeeder.InitializeAsync(app);
 

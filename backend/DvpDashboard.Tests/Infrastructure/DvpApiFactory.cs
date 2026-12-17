@@ -42,6 +42,7 @@ public class DvpApiFactory : WebApplicationFactory<Program>
     public int ApiPerMinute { get; init; } = 10_000;
 
     public string DatabasePath => Path.Combine(RootDirectory, "auth.db");
+    public string PortDatabasePath => Path.Combine(RootDirectory, "port.db");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -51,6 +52,7 @@ public class DvpApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("AppData:Path", RootDirectory);
         // Pooling=False để file DB được nhả khi host dừng: xoá được thư mục tạm, khởi động lại được trên cùng file.
         builder.UseSetting("ConnectionStrings:Auth", $"Data Source={DatabasePath};Pooling=False");
+        builder.UseSetting("ConnectionStrings:Port", $"Data Source={PortDatabasePath};Pooling=False");
         builder.UseSetting("Seed:DemoPassword", DemoPassword);
         if (AdminPassword is not null) builder.UseSetting("Seed:AdminPassword", AdminPassword);
         if (SeedDemoUsers) builder.UseSetting("Seed:DemoUsers", "true");

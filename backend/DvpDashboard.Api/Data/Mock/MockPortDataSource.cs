@@ -58,6 +58,7 @@ public sealed class MockPortDataSource : IPortDataSource
     public DateOnly DataStart => Start;
     public DateOnly DataEnd => ActualEnd;
     public int BerthCount => Berths.Length;
+    public static IReadOnlyList<string> BerthNames => Berths;
     public IReadOnlyList<Department> Departments => DepartmentList;
 
     public IReadOnlyList<VesselCall> VesselCalls { get; }
