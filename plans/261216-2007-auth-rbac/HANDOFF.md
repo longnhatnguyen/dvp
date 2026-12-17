@@ -15,7 +15,7 @@ Dành cho người tiếp tục, kể cả Claude ở máy khác. Đọc file n�
 - **Chế độ làm việc user đã đặt:** "cứ tự động làm, làm liên tục, P0–P1 không cần tôi quyết định". Chỉ push khi user bảo; lần push này user yêu cầu để mai làm tiếp ở máy khác.
 
 ## 2. Chạy trên máy mới
-Cần .NET 9 SDK, Node 22 (npm 10.9), Chrome. Script kiểm tra cần thêm Python, `playwright` và `requests`.
+Cần .NET 10 SDK, Node 22 (npm 10.9), Chrome. Script kiểm tra cần thêm Python, `playwright` và `requests`.
 
 ```bash
 git clone https://github.com/longnhatnguyen/dvp.git && cd dvp
