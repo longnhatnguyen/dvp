@@ -44,7 +44,7 @@ public sealed record PeriodRequest(
 
         var mode = Compare == "prev" ? CompareMode.Prev : CompareMode.Yoy;
         if (!Comparison.Supports(period.Type, mode))
-            return PeriodResolution.Invalid("compare", "Lũy kế chỉ so được với cùng kỳ năm trước.");
+            return PeriodResolution.Invalid("compare", "Lũy kế năm chỉ so được với cùng kỳ năm trước.");
         return new PeriodResolution(period, null, mode);
     }
 

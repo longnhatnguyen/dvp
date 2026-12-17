@@ -150,7 +150,7 @@ public sealed class PeriodTypeTests
         var ytd = await bgd.GetObjectAsync("/api/dashboard/throughput?periodType=ytd&date=2026-02-15");
         Assert.Equal(("ytd", "2026-01-01", "2026-02-15"),
             ((string?)ytd["period"]!["type"], (string?)ytd["period"]!["start"], (string?)ytd["period"]!["end"]));
-        Assert.Equal("Lũy kế 01/01–15/02/2026", (string?)ytd["period"]!["label"]);
+        Assert.Equal("Lũy kế năm 01/01–15/02/2026", (string?)ytd["period"]!["label"]);
         Assert.Equal(10 + 3, (double?)Json.Kpi(ytd, "teu")["value"]);
         Assert.Equal(("2025-01-01", "2025-02-15", "Cùng kỳ 2025"),
             ((string?)ytd["compareStart"], (string?)ytd["compareEnd"], (string?)ytd["compareLabel"]));
@@ -251,7 +251,7 @@ public sealed class PeriodTypeTests
 
         var meta = await bgd.GetObjectAsync("/api/meta");
         Assert.Equal(366, (int)meta["maxCustomDays"]!);
-        Assert.Equal(["day", "week", "month", "quarter", "year", "ytd", "custom"], Json.Strings(meta["periodTypes"]));
+        Assert.Equal(["day", "week", "month", "quarter", "year", "mtd", "qtd", "ytd", "custom"], Json.Strings(meta["periodTypes"]));
         Assert.Equal(["prev", "yoy"], Json.Strings(meta["compareModes"]));
     }
 

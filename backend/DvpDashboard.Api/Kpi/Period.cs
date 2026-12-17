@@ -3,7 +3,7 @@ using System.Globalization;
 namespace DvpDashboard.Api.Kpi;
 
 /// <summary>Kiểu kỳ báo cáo (contract v1.7 mục 15.1). Tên viết thường là giá trị <c>periodType</c>.</summary>
-public enum PeriodType { Month, Quarter, Year, Week, Day, Ytd, Custom }
+public enum PeriodType { Month, Quarter, Year, Week, Day, Mtd, Qtd, Ytd, Custom }
 
 /// <summary>
 /// Cách gom số container/RoRo/chuyến của 1 khoảng (contract v1.7 mục 15.3).
@@ -38,6 +38,12 @@ public readonly record struct DateRange(DateOnly Start, DateOnly End)
     public DateRange ShiftMonths(int months) => new(Start.AddMonths(months), ShiftKeepingMonthEnd(End, months));
 
     public DateRange ShiftDays(int days) => new(Start.AddDays(days), End.AddDays(days));
+
+    /// <summary>
+    /// Dời theo lịch, cùng số ngày ở cả hai đầu; ngày không có ở tháng đích thì lấy ngày cuối tháng đó (lũy kế tháng, quý, contract v1.8
+    /// mục 15.2). Khác <see cref="ShiftMonths"/>: ngày cuối tháng KHÔNG được kéo theo cuối tháng đích, 01–30/04 lùi 1 tháng ra 01–30/03.
+    /// </summary>
+    public DateRange ShiftMonthsSameDay(int months) => new(Start.AddMonths(months), End.AddMonths(months));
 
     private static DateOnly ShiftKeepingMonthEnd(DateOnly date, int months)
     {
@@ -100,13 +106,20 @@ public sealed record Period(PeriodType Type, int Year, int Index, DateRange Rang
                 PeriodType.Year => $"Năm {Year}",
                 PeriodType.Week => $"Tuần {Index}/{Year}",
                 PeriodType.Day => $"Ngày {Range.Text}",
-                PeriodType.Ytd => $"Lũy kế {Range.Text}",
+                PeriodType.Mtd => $"Lũy kế tháng {Index}/{Year} ({DayMonthText})",
+                PeriodType.Qtd => $"Lũy kế quý {Index}/{Year} ({DayMonthText})",
+                PeriodType.Ytd => $"Lũy kế năm {Range.Text}",
                 _ => Range.Text,
             };
             if (Partial) return $"{name} (lũy kế đến {DateRange.Fmt(Range.End, "dd/MM")})";
             return Type == PeriodType.Week ? $"{name} ({Range.Text})" : name;
         }
     }
+
+    /// <summary>Khoảng trong cùng năm, không ghi năm: "01–17/12", "01/10–17/12".</summary>
+    private string DayMonthText => Range.Start.Month == Range.End.Month
+        ? $"{DateRange.Fmt(Range.Start, "dd")}–{DateRange.Fmt(Range.End, "dd/MM")}"
+        : $"{DateRange.Fmt(Range.Start, "dd/MM")}–{DateRange.Fmt(Range.End, "dd/MM")}";
 
     /// <summary>Thứ 2 của tuần ISO <paramref name="week"/> thuộc năm ISO <paramref name="isoYear"/>.</summary>
     public static DateOnly WeekStart(int isoYear, int week) =>
@@ -153,11 +166,22 @@ public sealed record Period(PeriodType Type, int Year, int Index, DateRange Rang
         return new Period(type, year, index, range, partial);
     }
 
-    /// <summary>Kỳ 1 ngày, hoặc lũy kế từ 01/01 tới <paramref name="date"/> (cắt đầu ở dataStart). Người gọi đã kiểm date trong khoảng dữ liệu.</summary>
+    /// <summary>
+    /// Kỳ 1 ngày, hoặc lũy kế từ đầu tháng / đầu quý / 01/01 tới <paramref name="date"/> (cắt đầu ở dataStart). Người gọi đã kiểm date trong
+    /// khoảng dữ liệu. Index: ngày, ytd là số thứ tự ngày trong năm; mtd là tháng; qtd là quý (contract v1.8 mục 15.1).
+    /// </summary>
     public static Period OfDate(PeriodType type, DateOnly date, DateOnly dataStart)
     {
-        var start = type == PeriodType.Ytd ? new DateOnly(date.Year, 1, 1) : date;
-        return new Period(type, date.Year, date.DayOfYear, new DateRange(start < dataStart ? dataStart : start, date), Partial: false);
+        var quarter = (date.Month - 1) / 3 + 1;
+        var (start, index) = type switch
+        {
+            PeriodType.Day => (date, date.DayOfYear),
+            PeriodType.Mtd => (new DateOnly(date.Year, date.Month, 1), date.Month),
+            PeriodType.Qtd => (new DateOnly(date.Year, (quarter - 1) * 3 + 1, 1), quarter),
+            PeriodType.Ytd => (new DateOnly(date.Year, 1, 1), date.DayOfYear),
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Kỳ không dựng từ 1 ngày."),
+        };
+        return new Period(type, date.Year, index, new DateRange(start < dataStart ? dataStart : start, date), Partial: false);
     }
 
     public static Period Custom(DateOnly from, DateOnly to) =>

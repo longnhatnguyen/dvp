@@ -11,7 +11,10 @@ public sealed record Comparison(CompareMode Mode, DateRange Range, string Label,
 {
     public string Code => Mode == CompareMode.Prev ? "prev" : "yoy";
 
-    /// <summary>Lũy kế không có "kỳ trước": 01/01–15/12 trước nó là gì thì không rõ; chỉ so cùng kỳ năm trước.</summary>
+    /// <summary>
+    /// Lũy kế năm không có "kỳ trước": 01/01–15/12 trước nó là gì thì không rõ; chỉ so cùng kỳ năm trước. Khác lũy kế tháng, quý
+    /// (contract v1.8): có kỳ trước là tháng, quý liền trước tới cùng ngày.
+    /// </summary>
     public static bool Supports(PeriodType type, CompareMode mode) => !(type == PeriodType.Ytd && mode == CompareMode.Prev);
 
     public static Comparison For(Period period, CompareMode mode)
@@ -23,7 +26,11 @@ public sealed record Comparison(CompareMode Mode, DateRange Range, string Label,
         {
             // Tuần: cùng số tuần của năm ISO trước, cùng thứ. Năm trước không có tuần 53 thì tuần 52.
             (CompareMode.Yoy, PeriodType.Week) => WeekShift(period),
+            // Lũy kế tháng, quý: lùi theo lịch, cùng ngày (29/02 → 28/02), không giữ ngày cuối tháng như kỳ tháng (contract v1.8 mục 15.2).
+            (CompareMode.Yoy, PeriodType.Mtd or PeriodType.Qtd) => r => r.ShiftMonthsSameDay(-12),
             (CompareMode.Yoy, _) => r => r.ShiftYears(-1),
+            (CompareMode.Prev, PeriodType.Mtd) => r => r.ShiftMonthsSameDay(-1),
+            (CompareMode.Prev, PeriodType.Qtd) => r => r.ShiftMonthsSameDay(-3),
             (CompareMode.Prev, PeriodType.Month) => r => r.ShiftMonths(-1),
             (CompareMode.Prev, PeriodType.Quarter) => r => r.ShiftMonths(-3),
             (CompareMode.Prev, PeriodType.Year) => r => r.ShiftMonths(-12),
@@ -38,7 +45,7 @@ public sealed record Comparison(CompareMode Mode, DateRange Range, string Label,
             CompareMode.Prev => $"Kỳ trước {range.Text}",
             _ => period.Type switch
             {
-                PeriodType.Month or PeriodType.Quarter or PeriodType.Year or PeriodType.Ytd => $"Cùng kỳ {range.Start.Year}",
+                PeriodType.Month or PeriodType.Quarter or PeriodType.Year or PeriodType.Mtd or PeriodType.Qtd or PeriodType.Ytd => $"Cùng kỳ {range.Start.Year}",
                 PeriodType.Week => $"Cùng kỳ tuần {PreviousYearWeek(period)}/{period.Year - 1}",
                 _ => $"Cùng kỳ {range.Text}",
             },

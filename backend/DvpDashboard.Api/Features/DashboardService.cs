@@ -44,8 +44,8 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
 
     public bool HasYear(int year) => year >= DataStart.Year && year <= ReportingEnd.Year;
 
-    /// <summary>Kiểu kỳ và chế độ so sánh bộ chọn kỳ được gửi (contract v1.7 mục 15.5).</summary>
-    private static readonly string[] PeriodTypes = ["day", "week", "month", "quarter", "year", "ytd", "custom"];
+    /// <summary>Kiểu kỳ và chế độ so sánh bộ chọn kỳ được gửi (contract v1.8 mục 15.5), đúng thứ tự hiển thị.</summary>
+    private static readonly string[] PeriodTypes = ["day", "week", "month", "quarter", "year", "mtd", "qtd", "ytd", "custom"];
     private static readonly string[] CompareModes = ["prev", "yoy"];
 
     public async Task<MetaDto> GetMetaAsync(CancellationToken ct)
@@ -89,11 +89,18 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
                 return PeriodResolution.Invalid(year is not null && !yearInRange ? "year" : "index",
                     "Kỳ báo cáo không hợp lệ hoặc nằm ngoài phạm vi dữ liệu.");
             }
-            case "day" or "ytd":
+            case "day" or "mtd" or "qtd" or "ytd":
             {
                 var d = date ?? end;
                 if (d < start || d > end) return PeriodResolution.Invalid("date", $"Ngày {outside}");
-                return Ok(Period.OfDate(type == "day" ? PeriodType.Day : PeriodType.Ytd, d, start));
+                var dateType = type switch
+                {
+                    "day" => PeriodType.Day,
+                    "mtd" => PeriodType.Mtd,
+                    "qtd" => PeriodType.Qtd,
+                    _ => PeriodType.Ytd,
+                };
+                return Ok(Period.OfDate(dateType, d, start));
             }
             case "custom":
             {
