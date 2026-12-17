@@ -78,3 +78,23 @@ export function missingLabel(r: Report): string | null {
   if (idx.length === 0) return null;
   return runs(idx).map(([a, b]) => (a === b ? r.categories[a] : `${r.categories[a]}–${r.categories[b]}`)).join(', ');
 }
+
+/**
+ * Bản gọn của thẻ xếp hạng để dựng bảng trong thẻ: giữ đúng các mục của Top N (cùng luật với `rankWithOther`)
+ * và gộp phần còn lại thành "Khác (N)" bằng cách cộng từng series. Chỉ đúng khi mọi series cộng dồn được
+ * (sản lượng, tỷ trọng, lượt tàu); thẻ xếp hạng hiện chỉ có các series như vậy. Không có gì để gộp thì trả nguyên.
+ */
+export function collapseRanked(r: Report, n: number): Report {
+  const actual = r.series.find(s => s.role === 'actual')?.data ?? [];
+  const ranked = rankWithOther(r.categories, actual, n);
+  if (!ranked.other) return r;
+  const keep = ranked.rows.map(x => r.categories.indexOf(x.name));
+  const rest = r.categories.map((_, i) => i).filter(i => actual[i] != null && !keep.includes(i));
+  const add = (data: readonly (number | null)[]) =>
+    rest.some(i => data[i] != null) ? rest.reduce((t, i) => t + (data[i] ?? 0), 0) : null;
+  return {
+    ...r,
+    categories: [...keep.map(i => r.categories[i]), ranked.other.name],
+    series: r.series.map(s => ({ ...s, data: [...keep.map(i => s.data[i]), add(s.data)] })),
+  };
+}

@@ -43,13 +43,13 @@
     } @else if (isEmpty()) {
       <div class="empty" [style.height.px]="chartHeight()">Chưa có dữ liệu cho kỳ này</div>
     } @else if (view() === 'table') {
-      <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: tableHeight() }" />
+      <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: tableHeight(), rows: cardRows() }" />
     } @else {
       <ng-container *ngTemplateOutlet="chartTpl; context: { $implicit: false }" />
     }
   </div>
 
-  @if (ranked() && view() === 'chart' && !loading() && !isEmpty() && rankInfo().more) {
+  @if (ranked() && !loading() && !isEmpty() && rankInfo().more) {
     <div class="card__foot">
       <button type="button" class="link-btn" (click)="openZoom()">Xem tất cả {{ rankInfo().count }} {{ rankInfo().noun }}<span aria-hidden="true"> →</span></button>
     </div>
@@ -74,7 +74,7 @@
         @if (formula()) { <p class="card__note"><app-icon name="info" [size]="14" /><span><b>Cách tính:</b> {{ formula() }}</span></p> }
         <ng-container *ngTemplateOutlet="chartTpl; context: { $implicit: true }" />
         <h3 class="zoom__sub">Bảng số liệu</h3>
-        <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: null }" />
+        <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: null, rows: rows() }" />
       </div>
     </div>
   </dialog>
@@ -103,7 +103,7 @@
 </ng-template>
 
 <!-- Bảng: maxHeight null = không giới hạn (bản phóng to). -->
-<ng-template #tableTpl let-maxHeight>
+<ng-template #tableTpl let-maxHeight let-tableRows="rows">
   <div class="table-wrap" [style.max-height.px]="table().footer ? null : maxHeight">
     <table class="data-table" [class.data-table--wide]="table().sortable">
       <thead>
@@ -123,7 +123,7 @@
         </tr>
       </thead>
       <tbody>
-        @for (row of rows(); track $index) {
+        @for (row of tableRows; track $index) {
           <tr>
             @for (cell of row; track $index) {
               @if ($first) { <th scope="row">{{ cell.text }}</th> } @else { <td class="num">{{ cell.text }}</td> }

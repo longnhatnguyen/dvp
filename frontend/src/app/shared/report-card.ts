@@ -8,8 +8,8 @@ import { Echart } from './echart';
 import { Icon } from './icon';
 import { RANK_NOUN, ReportRank } from './report-rank';
 import { ReportSegments } from './report-segments';
-import { TOP_N, isRanked, missingLabel, rankWithOther } from './report-rules';
-import { DEPT_REPORT_ID, buildTable, toCsv } from './report-table';
+import { TOP_N, collapseRanked, isRanked, missingLabel, rankWithOther } from './report-rules';
+import { DEPT_REPORT_ID, TableModel, buildTable, toCsv } from './report-table';
 
 
 /**
@@ -56,8 +56,17 @@ export class ReportCard {
   protected readonly option = computed(() => buildChartOption(this.report(), this.theme.palette(), this.compare(), this.direction()));
   protected readonly table = computed(() => buildTable(this.report(), this.compare()));
 
-  protected readonly rows = computed(() => {
-    const { rows } = this.table();
+  protected readonly rows = computed(() => this.sorted(this.table().rows));
+
+  /** Bảng trong thẻ xếp hạng: Top N + "Khác (N)" như biểu đồ; dòng Khác luôn đứng cuối. Bản phóng to dùng `rows`. */
+  protected readonly cardRows = computed(() => {
+    if (!this.ranked()) return this.rows();
+    const all = buildTable(collapseRanked(this.report(), TOP_N), this.compare()).rows;
+    if (all.length === this.table().rows.length) return this.rows();
+    return [...this.sorted(all.slice(0, -1)), all[all.length - 1]];
+  });
+
+  private sorted(rows: TableModel['rows']): TableModel['rows'] {
     const s = this.sort();
     if (!s) return rows;
     const factor = s.dir === 'asc' ? 1 : -1;
@@ -66,7 +75,7 @@ export class ReportCard {
       if (x == null || y == null) return x == null ? 1 : -1;
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'vi')) * factor;
     });
-  });
+  }
 
   protected toggleSort(col: number): void {
     const current = this.sort();

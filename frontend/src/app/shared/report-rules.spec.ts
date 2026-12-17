@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Report } from '../core/models';
-import { isRanked, missingIndices, missingLabel, rankWithOther, runs } from './report-rules';
+import { collapseRanked, isRanked, missingIndices, missingLabel, rankWithOther, runs } from './report-rules';
 
 // Số thật tp_lines tháng 5/2026: 14 hãng.
 const CATS = ['SIT', 'C89', 'NOS', 'HAS', 'SKR', 'SNL', 'SOC', 'SOC1', 'HMM', 'WHL', 'SOC2', 'COS', 'FES', 'AEL'];
@@ -63,4 +63,20 @@ test('isRanked: thanh ngang không ngưỡng, nhiều hơn 5 mục', () => {
   assert.equal(isRanked(hbar), true);
   assert.equal(isRanked({ ...hbar, thresholds: [{ label: 'x', value: 1, severity: 'warning' }] }), false);
   assert.equal(isRanked({ ...hbar, categories: ['a'] }), false);
+});
+
+test('collapseRanked: bảng trong thẻ giữ Top 5 theo thứ tự hạng, mỗi series của "Khác" là tổng phần còn lại', () => {
+  const r: Report = {
+    id: 'tp_lines', title: '', subtitle: null, kind: 'hbar', unit: 'TEU', format: 'number', decimals: 0,
+    categories: CATS,
+    series: [
+      { name: 'TEU', role: 'actual', data: VALS },
+      { name: 'Lượt tàu', role: 'compare', data: CATS.map((_, i) => (i === 13 ? null : 1)) },
+    ],
+  };
+  const c = collapseRanked(r, 5);
+  assert.deepEqual(c.categories, ['SIT', 'C89', 'NOS', 'HAS', 'SKR', 'Khác (9)']);
+  assert.deepEqual(c.series[0].data, [10697, 2772, 2257, 493, 488, 551]);
+  assert.equal(c.series[1].data[5], 8); // 9 hãng còn lại, một hãng không có số lượt tàu
+  assert.equal(collapseRanked({ ...r, categories: CATS.slice(0, 6), series: [{ ...r.series[0], data: VALS.slice(0, 6) }] }, 5).categories.length, 6);
 });
