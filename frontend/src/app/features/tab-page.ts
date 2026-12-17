@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
-import { MockLabel, MockMode, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, reportMockLabel } from '../core/data-source';
+import { MockLabel, MockMode, SHOW_MOCK_LABELS, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, reportMockLabel } from '../core/data-source';
 import { Direction, KpiValue, Report, TabId } from '../core/models';
 import { TABS } from '../core/tabs';
 import { buildProfitBridge } from '../shared/chart-options';
@@ -119,13 +119,13 @@ export class TabPage {
   });
 
   protected kpiMock(k: KpiValue): MockLabel | null {
-    return kpiMockLabel(k, this.mode() ?? 'none');
+    return !SHOW_MOCK_LABELS ? null : kpiMockLabel(k, this.mode() ?? 'none');
   }
 
   protected reportMock(r: Report): MockLabel | null {
     const d = this.dash.data();
     const target = d?.kpis.find(k => k.code === r.kpiCode)?.targetSource;
-    return reportMockLabel(r, this.mode() ?? 'none', d?.compare ?? 'plan', target);
+    return !SHOW_MOCK_LABELS ? null : reportMockLabel(r, this.mode() ?? 'none', d?.compare ?? 'plan', target);
   }
 
   protected formulaOf(r: Report): string | null {

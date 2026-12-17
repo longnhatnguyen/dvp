@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
-import { MockLabel, MockMode, alertMockLabel, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, reportMockLabel } from '../core/data-source';
+import { MockLabel, MockMode, SHOW_MOCK_LABELS, alertMockLabel, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, reportMockLabel } from '../core/data-source';
 import { Alert, KpiValue, Report } from '../core/models';
 import { alertDetail, periodSummary } from '../core/period-summary';
 import { tabPath } from '../core/tabs';
@@ -83,17 +83,17 @@ export class OverviewPage {
   });
 
   protected alertMock(a: Alert): MockLabel | null {
-    return alertMockLabel(a, this.mode() ?? 'none');
+    return !SHOW_MOCK_LABELS ? null : alertMockLabel(a, this.mode() ?? 'none');
   }
 
   protected kpiMock(k: KpiValue): MockLabel | null {
-    return kpiMockLabel(k, this.mode() ?? 'none');
+    return !SHOW_MOCK_LABELS ? null : kpiMockLabel(k, this.mode() ?? 'none');
   }
 
   protected reportMock(r: Report): MockLabel | null {
     const d = this.dash.data();
     const target = d?.kpis.find(k => k.code === r.kpiCode)?.targetSource;
-    return reportMockLabel(r, this.mode() ?? 'none', d?.compare ?? 'plan', target);
+    return !SHOW_MOCK_LABELS ? null : reportMockLabel(r, this.mode() ?? 'none', d?.compare ?? 'plan', target);
   }
 
   protected formulaOf(r: Report): string | null {

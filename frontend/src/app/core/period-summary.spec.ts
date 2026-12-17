@@ -150,12 +150,12 @@ test('cảnh báo v1.1 có số thì định dạng như ô KPI', () => {
   assert.equal(gap(37.5772, 39.8741, 'percent', 1).text, '−2,3 điểm %');
 });
 
-test('v1.5.1: sản lượng TOS so với KH mock ghi "KH mock", không xếp vào vế tốt/xấu', () => {
+test('v1.5.1: sản lượng TOS so với KH mock không xếp vào vế tốt/xấu', () => {
   // Sản lượng thấp hơn KH mock, doanh thu và lợi nhuận tốt: không được nối "nhưng" như một vế xấu.
   const kpis = KPIS.map(x =>
     x.code === 'teu' ? { ...x, value: 60000, source: 'tos' as const, targetSource: 'mock' as const, status: null }
     : x.code === 'profit' ? { ...x, value: 27500000000, status: 'good' as const } : x);
   const s = periodSummary(dash('plan', kpis, []));
-  assert.ok(s.startsWith('Sản lượng thấp hơn KH mock '), s);
+  assert.ok(s.startsWith('Sản lượng thấp hơn KH '), s);
   assert.ok(!s.includes(', nhưng '), s);
 });

@@ -27,6 +27,12 @@ export function mockMode(d: { kpis: readonly KpiValue[]; reports: readonly Repor
   return mock > 0 || d.kpis.some(k => k.targetSource === 'mock') ? 'some' : 'none';
 }
 
+/**
+ * Bật/tắt nhãn "Số mock"/"KH mock" trên giao diện. Tắt từ 17/12/2026 theo yêu cầu user: giai đoạn này mọi số đều là số
+ * thử nghiệm (TOS test + mock), nhãn gây rối. Logic phân loại nguồn giữ nguyên để bật lại khi lên dữ liệu thật.
+ */
+export const SHOW_MOCK_LABELS = false;
+
 export interface MockLabel {
   text: string;
   /** Câu giải thích đầy đủ: dùng cho `title` và cho trình đọc màn hình. */

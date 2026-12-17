@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, Signal, computed, inject, input } from '@angular/core';
 import { errorKind, retryAfterText, toProblem } from '../core/auth-rules';
 import { DashboardState } from '../core/dashboard-state';
-import { MockMode, PAGE_MOCK_LABEL } from '../core/data-source';
+import { MockMode, PAGE_MOCK_LABEL, SHOW_MOCK_LABELS } from '../core/data-source';
 import { formatDate } from '../core/format';
 import { Icon } from './icon';
 
@@ -111,7 +111,7 @@ export class PageState {
   readonly syncLine = input<string | null>(null);
   protected readonly mockLabel = computed(() => {
     const m = this.mock();
-    return this.hasData() && m && m !== 'none' ? PAGE_MOCK_LABEL[m] : null;
+    return SHOW_MOCK_LABELS && this.hasData() && m && m !== 'none' ? PAGE_MOCK_LABEL[m] : null;
   });
 
   protected readonly placeholders = [1, 2, 3, 4, 5, 6];
