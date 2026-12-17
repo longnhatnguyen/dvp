@@ -1,6 +1,15 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.6)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.7)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.7 (17/12/2026, bám Function List: module Container, RoRo; kỳ ngày/tuần/tuỳ chọn/lũy kế; so kỳ trước).** Chỉ thêm, trừ 3 điểm FE phải sửa (đánh dấu ⚠):
+- Màn mới `roro` (module RoRo): `GET /api/dashboard/roro`, cùng dạng `DashboardDto`. KPI `roro_units`, `roro_tonnes`, `roro_calls`, `roro_units_per_call`; báo cáo `rr_units`, `rr_tonnes`, `rr_calls`, `rr_mix`, `rr_operators` (mục 8, 12.2). Quyền: tạm dùng `tab:throughput`; phân quyền 3 cấp module → báo cáo → thao tác làm ở phase 3. `me.tabs` thêm `"roro"` ngay sau `"throughput"` (mục 4).
+- Module Container = màn `throughput` + `operations` (giữ endpoint). ⚠ `tp_roro_units`, `tp_roro_tonnes` bỏ khỏi `throughput`, thay bằng báo cáo của màn `roro`.
+- ⚠ Tổng quan chỉ còn Container và RoRo: KPI `teu`, `vessel_calls`, `bph`, `port_stay`, `roro_units`, `roro_tonnes`; báo cáo `ov_teu`, `ov_roro_units` (mới). Bỏ `revenue`, `teu_per_worker` khỏi Tổng quan (vẫn có ở màn Tài chính, Nhân sự; hai màn này FE để "Đang phát triển", endpoint giữ nguyên).
+- Kỳ báo cáo thêm `day`, `week` (tuần ISO, thứ 2 – chủ nhật), `ytd` (lũy kế từ 01/01), `custom` (`from`–`to`, tối đa 366 ngày). `realtime`, `shift` (theo ca): 400 "Đang phát triển". Tham số mới `date`, `from`, `to` (mục 15).
+- So sánh: `compare=prev` (kỳ trước liền kề) bên cạnh `yoy`; `plan` vẫn xử lý như `yoy` (chưa có kế hoạch, FE ghi "So kế hoạch: Đang phát triển"). `DashboardDto` thêm `compareStart`, `compareEnd`, `axis`; `PeriodDto` thêm `basis`; `MetaDto` thêm `periodTypes`, `compareModes`, `maxCustomDays` (mục 15).
+- Cách gom số: kỳ tháng/quý/năm/lũy kế theo kỳ ghi nhận của chuyến; kỳ ngày/tuần/tuỳ chọn theo ngày tác nghiệp. Khoảng dừng giữa tháng (kỳ đang lũy kế, kỳ so sánh của nó) chỉ tính tác nghiệp tới ngày cuối khoảng, nên so cùng kỳ của tháng đang chạy không còn lấy trọn tháng năm trước (mục 15.3).
+- Biểu đồ theo thời gian: kỳ ngắn (ngày, tuần, tuỳ chọn ≤ 62 ngày) có trục theo ngày; còn lại theo tháng (mục 15.4).
 
 **v1.6 (17/12/2026, phase 2b plan 261217-1500): bỏ hết số mock, mọi số lấy từ TOS đã đồng bộ.** Có thay đổi phá vỡ (FE phải sửa):
 - Mọi KPI và báo cáo đọc số TOS đã đồng bộ (mục 12). KPI và báo cáo không có nguồn trong TOS bị **bỏ khỏi response** (không trả null hay 0); danh sách ở mục 13 "Chờ nguồn dữ liệu". Bảng giữ/bỏ từng KPI, báo cáo: mục 8.
@@ -122,7 +131,7 @@ Quyền lưu dưới dạng role claim, type `perm`.
 
 | code | Nhóm | Tên hiển thị |
 |---|---|---|
-| `tab:throughput` | Màn hình | Sản lượng |
+| `tab:throughput` | Màn hình | Sản lượng (v1.7: mở cả màn RoRo, tạm tới phase 3) |
 | `tab:operations` | Màn hình | Hiệu suất khai thác |
 | `tab:finance` | Màn hình | Tài chính |
 | `tab:workforce:all` | Nhân sự & Lương | Tất cả phòng ban |
@@ -139,8 +148,9 @@ Quyền hiệu lực của một tài khoản là hợp quyền của mọi vai 
   - `"all"` nếu có `tab:workforce:all`;
   - `"own"` nếu có `tab:workforce:own` **và** tài khoản có phòng ban;
   - `null` nếu không rơi vào hai trường hợp trên.
-- `tabs`, theo thứ tự `overview, throughput, operations, workforce, finance`:
+- `tabs`, theo thứ tự `overview, throughput, roro, operations, workforce, finance`:
   - `overview` có khi tài khoản có ít nhất 1 màn số liệu khác;
+  - `roro` (v1.7) có khi có `tab:throughput` (tạm thời, tới phase 3 phân quyền theo module);
   - `workforce` có khi `workforceScope` khác null.
 - `admin`: tập con của `["users","roles","audit"]`, lấy từ các quyền `admin:*`.
 
@@ -321,7 +331,8 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
   - `meta.defaultPeriod` và `DashboardDto.dataAsOf` theo ngày cuối. Kỳ chứa ngày cuối là kỳ lũy kế (`partial`).
   - Kỳ ngoài khoảng: 400 như cũ.
 - **Độ phủ (v1.6, sửa N2):** số của một khoảng (kỳ, hoặc một tháng của biểu đồ) chỉ có khi hợp các khoảng đồng bộ thành công phủ liền từ **ngày 1 của tháng liền trước** ngày đầu khoảng tới ngày cuối khoảng (cắt ở ngày cuối có dữ liệu). Lý do: số theo tháng gom theo kỳ ghi nhận của chuyến, chuyến rời cầu tháng M có thể làm hàng từ tháng M−1. Thiếu một ngày cũng là chưa phủ: `value = null`, không phải 0. Áp chung cho mọi KPI, kể cả KPI theo ngày (cổng, doanh thu), để một quy tắc cho mọi thẻ.
-- **So sánh (v1.6):** chỉ còn so cùng kỳ năm trước. `compare` nhận `yoy`, `plan` (xử lý như `yoy`) hoặc bỏ trống; giá trị khác là 400. Response luôn `compare = "yoy"`, `compareLabel = "Cùng kỳ <năm trước>"`. Đường so sánh trên biểu đồ theo tháng là năm trước.
+- **So sánh (v1.7, thay v1.6):** `compare` nhận `yoy` (mặc định), `prev`, `plan` (xử lý như `yoy`); giá trị khác là 400. Chi tiết kỳ so sánh, nhãn, đường so sánh trên biểu đồ: mục 15.
+- **Kiểu kỳ (v1.7):** `periodType` và tham số theo kiểu: mục 15. Độ phủ ở trên áp cho mọi kiểu kỳ, cả kỳ so sánh và từng ô của biểu đồ.
 - `GET /api/dashboard/{tab}` kiểm tra theo thứ tự sau:
   1. 401;
   2. 403 `must_change_password`;
@@ -339,13 +350,14 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 - `simulated`: luôn `false` (v1.6). `lastSyncAt`: giờ (UTC) lần đồng bộ thành công gần nhất, có ở mọi màn; null nếu chưa đồng bộ.
 - `KpiValueDto.source`, `ReportDto.source`, `AlertDto.source`: luôn `"tos"` (v1.6).
 - `KpiValueDto.target`: chỉ có ở KPI có ngưỡng cố định (`empty_ratio`, `berth_occupancy`), `targetSource = "fixed"`, `targetLabel = "Ngưỡng"`. KPI khác: `target = null`, `targetSource = null`, `status = "none"`.
-- `KpiValueDto.previous`: số cùng kỳ năm trước; null khi kỳ năm trước nằm trước `dataStart` hoặc chưa phủ.
+- `KpiValueDto.previous`: số của kỳ so sánh (v1.7: `compareStart`–`compareEnd`, theo `compare`); null khi kỳ so sánh bắt đầu trước `dataStart` hoặc chưa phủ.
 
-**KPI theo màn (v1.6).** Định nghĩa đầy đủ ở mục 12.2.
+**KPI theo màn (v1.6, đổi ở v1.7).** Định nghĩa đầy đủ ở mục 12.2. Module Container = Sản lượng + Khai thác; module RoRo = màn `roro`.
 
 | Màn | KPI giữ | KPI bỏ (lý do ở mục 13) |
 |---|---|---|
-| Tổng quan | `teu`, `vessel_calls`, `bph`, `port_stay`, `revenue`, `teu_per_worker` | `gcr` (thay bằng `bph`), `profit`, `payroll` |
+| Tổng quan | (v1.7) `teu`, `vessel_calls`, `bph`, `port_stay`, `roro_units`, `roro_tonnes` | `gcr` (thay bằng `bph`), `profit`, `payroll`; (v1.7) `revenue`, `teu_per_worker`: Tổng quan chỉ còn Container và RoRo |
+| RoRo (v1.7) | `roro_units`, `roro_tonnes`, `roro_calls`, `roro_units_per_call` | |
 | Sản lượng | `teu`, `vessel_calls`, `boxes`, `teu_per_call`, `empty_ratio` | |
 | Khai thác | `bph`, `port_stay`, `berth_occupancy`, `dwell_time`, `truck_turnaround` | `gcr`, `yard_occupancy`, `equipment_availability` |
 | Nhân sự | `headcount`, `teu_per_worker` | `payroll`, `avg_income`, `payroll_per_teu`, `overtime_hours` |
@@ -355,13 +367,14 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 
 | Màn | Báo cáo | Thay đổi |
 |---|---|---|
-| Tổng quan | `ov_teu` → teu | Bỏ `ov_profit` |
-| Sản lượng | `tp_monthly` → teu, `tp_mix`, `tp_lines`, `tp_calendar`, `tp_calls` → vessel_calls, `tp_roro_units`, `tp_roro_tonnes` | Không đổi, chỉ đường so sánh là năm trước |
+| Tổng quan | `ov_teu` → teu, `ov_roro_units` → roro_units (v1.7) | Bỏ `ov_profit` |
+| Sản lượng | `tp_monthly` → teu, `tp_mix`, `tp_lines`, `tp_calendar`, `tp_calls` → vessel_calls | (v1.7) Bỏ `tp_roro_units`, `tp_roro_tonnes`: sang màn RoRo |
+| RoRo (v1.7) | `rr_units` → roro_units, `rr_tonnes` → roro_tonnes, `rr_calls` → roro_calls, `rr_mix`, `rr_operators` | Mới. `rr_units`, `rr_tonnes`, `rr_calls` là `bar-vs-line`. `rr_mix` là `segments`: nhóm "Số xe" (xe) và "Khối lượng" (tấn), mỗi nhóm "Nhập" / "Xuất". `rr_operators` là `hbar` theo hãng (`OprID`), số xe, trả **đủ** mọi hãng sắp giảm dần (FE tự lấy Top 5 + "Khác"); cột bảng "Tỷ trọng" (%), "Khối lượng" (tấn), "Lượt tàu" (lượt) |
 | Khai thác | `op_productivity` → bph, `op_vessel_time` → port_stay, `op_occupancy` → berth_occupancy, `op_dwell` → dwell_time (mới), `op_truck` → truck_turnaround (mới) | `op_productivity` thành `bar-vs-line` một KPI (trước là 2 đường gcr, bph). `op_vessel_time` còn 2 phần "Chờ cầu", "Làm hàng tại cầu". `op_occupancy` thành `bar-vs-line` một KPI (trước có thêm bãi). Bỏ `op_cranes`, `op_yard`, `op_equipment` |
 | Nhân sự | `wf_productivity` → teu_per_worker, `wf_headcount` → headcount (mới) | Bỏ `wf_payroll_per_teu`, `wf_structure`, `wf_dept`, `wf_overtime` |
 | Tài chính | `fn_revenue` → revenue, `fn_unit` → revenue_per_teu | `fn_unit` thành `bar-vs-line` một KPI. Bỏ `fn_profit`, `fn_waterfall`, `fn_revenue_mix`, `fn_cost_mix` |
 
-Chưa gán `kpiCode`: `tp_mix`, `tp_lines`, `tp_calendar`, `tp_roro_units`, `tp_roro_tonnes`.
+Chưa gán `kpiCode`: `tp_mix`, `tp_lines`, `tp_calendar`, `rr_mix`, `rr_operators`.
 
 **`AlertDto`** (v1.1). Giữ nguyên các trường. (v1.6) Chỉ còn cảnh báo KPI vượt ngưỡng cố định: `empty_ratio` (ngưỡng 25%, cảnh báo tới 27%, quá nữa là nghiêm trọng) và `berth_occupancy` (ngưỡng 70%, cảnh báo tới 80%). `referenceKind = "threshold"`, `reportId = null`. Bỏ cảnh báo so kế hoạch, cảnh báo khu bãi, cảnh báo cẩu. Không có cảnh báo so cùng kỳ (chưa có ngưỡng được duyệt, xem câu hỏi mở).
 - `detail`: KPI dạng % ghi chênh lệch bằng điểm %, ví dụ `"31,2% · ngưỡng 25,0% (+6,2 điểm %)"`.
@@ -376,16 +389,16 @@ Tất cả đều làm ở server, trước khi tính.
 | Màn gốc | KPI ở Tổng quan |
 |---|---|
 | throughput | teu, vessel_calls |
+| roro (v1.7) | roro_units, roro_tonnes |
 | operations | bph, port_stay |
-| finance | revenue |
-| workforce | teu_per_worker |
 
-- Báo cáo `ov_teu` cần quyền throughput.
+- (v1.7) Bỏ dòng finance (`revenue`), workforce (`teu_per_worker`): Tổng quan chỉ còn Container và RoRo. Người chỉ có quyền Tài chính hoặc Nhân sự vẫn có tab `overview` (mục 4) nhưng Tổng quan trống (`kpis = []`, `reports = []`).
+- Báo cáo `ov_teu` cần quyền throughput; `ov_roro_units` cần quyền xem màn `roro`.
 - Cảnh báo sinh từ mọi KPI trong registry; giữ khi màn gốc của KPI được phép.
 
 *Phạm vi `own` (v1.6):* số nhân sự lấy từ chấm công TOS (`PR_TIMEKEEPING_DATA`), bảng này không có phòng ban, chỉ có khối khai thác. Không lọc được theo phòng thì không trả số:
 - màn workforce: `kpis = []`, `reports = []`, `scope` khác null;
-- overview: không có KPI nhân sự nào;
+- overview: không có KPI nhân sự nào (v1.7: Tổng quan không còn KPI nhân sự cho mọi phạm vi);
 - không có cảnh báo nhân sự.
 - Khi có nguồn nhân sự theo phòng (`IGREEN_QLNS`, mục 13) thì quay lại lọc theo phòng như trước v1.6.
 - Response không bao giờ chứa tên hay mã của phòng khác.
@@ -418,6 +431,7 @@ Tất cả đều làm ở server, trước khi tính.
 | `/dang-nhap` | Đăng nhập (không có khung) | Chưa đăng nhập. Đã đăng nhập thì chuyển về trang đầu. |
 | `/doi-mat-khau` | Đổi mật khẩu (không có khung) | Đã đăng nhập. Khi bị bắt đổi thì không có nút huỷ. |
 | `/tong-quan`, `/san-luong`, `/khai-thac`, `/nhan-su`, `/tai-chinh` | 5 màn số liệu | Có quyền với tab tương ứng |
+| `/ro-ro` (v1.7) | Màn RoRo | Tab `roro` |
 | `/quan-tri/tai-khoan`, `/quan-tri/vai-tro`, `/quan-tri/nhat-ky` | Quản trị | Lần lượt cần `admin` users, roles, audit |
 | `/quan-tri/dong-bo`, `/quan-tri/ky-ghi-nhan` | Lịch sử đồng bộ, kỳ ghi nhận chuyến tàu (v1.5.2) | Cần `data:sync` (`me.canSyncData`) |
 | `/khong-co-quyen` | "Bạn không có quyền xem màn này" | |
@@ -508,6 +522,11 @@ Tất cả đều làm ở server, trước khi tính.
 | RoRo: số xe | Số dòng tác nghiệp |
 | RoRo: tấn | `Weight` tính bằng tấn; dòng có `Weight` > 100 coi là nhập theo kg, chia 1.000. Trống là 0 |
 | RoRo `CargoClass` | `1` và `3`. Nhãn hiển thị tạm: xem câu hỏi mở trong bàn giao phase 2 |
+| (v1.7) RoRo chiều Nhập / Xuất | Theo tác nghiệp `Job_Type_RF`: `DS` (dỡ) = Nhập, `LD` (xếp) = Xuất, mã khác = "Khác (mã …)". Dữ liệu thật 12/2024–12/2026: `DS` luôn đi với `CargoClass` 1, `LD` luôn đi với 3 (32.193 dòng), 66 dòng `DS` không nối được chi tiết; nên "theo tác nghiệp" và "theo chiều" là một, gộp thành `rr_mix` |
+| (v1.7) `roro_units` Số xe RoRo | Số dòng tác nghiệp RoRo (mọi tác nghiệp), theo cách gom của kỳ (mục 15.3) |
+| (v1.7) `roro_tonnes` Khối lượng RoRo | Σ tấn (định nghĩa "RoRo: tấn" ở trên) |
+| (v1.7) `roro_calls` Lượt tàu RoRo | Số `ShipKey` khác rỗng có tác nghiệp RoRo, theo cách gom của kỳ (như `vessel_calls`). Dòng không nối được chi tiết hàng không có `ShipKey`: có trong số xe, không có trong lượt tàu |
+| (v1.7) `roro_units_per_call` | `roro_units ÷ roro_calls` (cả dòng không có `ShipKey`) |
 | Ngày tác nghiệp | Ngày của `Fdate` theo giờ TOS (giờ Việt Nam). Dùng cho báo cáo theo ngày (`tp_calendar`) |
 | (v1.6) Chuyến hợp lệ cho số thời gian | Có `BerthDate` và `ATD`, `0 < ATD − BerthDate ≤ 168 giờ` (7 ngày). Ngoài khoảng là dữ liệu lỗi hoặc chuyến giả (ví dụ `SLAN…` sà lan gộp cả tháng, nằm cầu 700 giờ): bỏ khỏi `bph`, `port_stay`, `berth_occupancy`, `op_vessel_time` |
 | `bph` Năng suất giải phóng tàu | Σ số lần nâng hạ ở cầu (`QUAYJOB` xong, **mọi** tác nghiệp kể cả đảo chuyển) của các chuyến hợp lệ có container ÷ Σ (`ATD − BerthDate`) của chính các chuyến đó. Chuyến theo kỳ ghi nhận. moves/giờ |
@@ -521,7 +540,7 @@ Tất cả đều làm ở server, trước khi tính.
 | `teu_per_worker` | `teu ÷ headcount` |
 
 ### 12.3 Kỳ ghi nhận chuyến tàu
-Mỗi chuyến (`ShipKey`) có 1 kỳ ghi nhận (tháng). **Số theo tháng, quý, năm (KPI, `tp_monthly`, `tp_calls`, `tp_mix`, `tp_lines`, RoRo) gom theo kỳ ghi nhận của chuyến, không theo ngày tác nghiệp.** Riêng `tp_calendar` theo ngày tác nghiệp, nên tổng lịch của 1 tháng có thể lệch tổng tháng ở chuyến giáp tháng.
+Mỗi chuyến (`ShipKey`) có 1 kỳ ghi nhận (tháng). **Số theo tháng, quý, năm (v1.7: cả lũy kế; kỳ ngày, tuần, tuỳ chọn theo ngày tác nghiệp, mục 15.3) (KPI, `tp_monthly`, `tp_calls`, `tp_mix`, `tp_lines`, RoRo) gom theo kỳ ghi nhận của chuyến, không theo ngày tác nghiệp.** Riêng `tp_calendar` theo ngày tác nghiệp, nên tổng lịch của 1 tháng có thể lệch tổng tháng ở chuyến giáp tháng.
 - Mặc định: tháng của ngày tàu rời cầu (`ATD`). Chưa có `ATD` thì tháng của lần tác nghiệp cuối (container hoặc RoRo). Mỗi lần đồng bộ tính lại mặc định.
 - Sửa tay: `PUT …/period`. `period` là `yyyy-MM`, phải cách kỳ mặc định không quá 3 tháng **hoặc** (v1.5) nằm trong khoảng từ tháng tác nghiệp đầu tới tháng tác nghiệp cuối của chuyến (theo số đã đồng bộ và `lastWork` của TOS). Ví dụ `SLAN20241231233805` có ATD ghi nhầm sang 12/2025 nhưng làm hàng 01–02/2025, nên sửa về `2025-01` được; `null` để bỏ sửa tay, quay về mặc định. `reason` bắt buộc, 5–500 ký tự sau trim, kể cả khi bỏ sửa tay. Ghi nhật ký `vessel.period`.
 - Chuyến không có trong `VESSEL_SCHEDULE` (không có ATD): kỳ ghi nhận theo tháng của lần tác nghiệp cuối, như chuyến chưa rời. Dòng tác nghiệp không có `ShipKey`: theo tháng của ngày tác nghiệp.
@@ -544,8 +563,8 @@ Mỗi chuyến (`ShipKey`) có 1 kỳ ghi nhận (tháng). **Số theo tháng, q
 |---|---|
 | `tp_mix` | Nhóm "Tác nghiệp": Dỡ / Xếp (TEU). "Tình trạng": Có hàng / Rỗng (TEU). "Kích cỡ": 20' / 40' / 45' (cont). Bỏ "Nội địa" vì TOS không có |
 | `tp_lines` | Theo hãng khai thác (`OprID`), cột "Lượt tàu" đếm `ShipKey` |
-| `tp_roro_units` (mới) | Cột chồng theo tháng, số xe RoRo theo `CargoClass`, unit "xe" |
-| `tp_roro_tonnes` (mới) | Như trên, tính bằng tấn, unit "tấn" |
+| `tp_roro_units` (mới) | Cột chồng theo tháng, số xe RoRo theo `CargoClass`, unit "xe". (v1.7) Bỏ, xem màn RoRo |
+| `tp_roro_tonnes` (mới) | Như trên, tính bằng tấn, unit "tấn". (v1.7) Bỏ |
 
 ## 13. Chờ nguồn dữ liệu (v1.6)
 KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có nguồn, hoặc nguồn không dùng được. Khi có nguồn thì thêm lại theo bản contract mới.
@@ -576,3 +595,67 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 - Response: `{ "items": [...], "total": 123, "page": 1, "pageSize": 50 }`. `total` là số dòng sau khi lọc. Endpoint có thể thêm trường riêng (ví dụ `lastSuccessAt` của lịch sử đồng bộ).
 - Sắp xếp ổn định: cùng giá trị thì theo khoá phụ cố định của endpoint, để chuyển trang không lặp hay sót dòng.
 - Lọc và sắp xếp chạy trong truy vấn DB, không tải hết rồi cắt.
+
+## 15. Kỳ báo cáo và so sánh (v1.7)
+`GET /api/dashboard/{tab}?periodType=&year=&index=&date=&from=&to=&compare=`. Tham số không dùng cho kiểu kỳ đang chọn thì bỏ qua. Mọi ngày là `yyyy-MM-dd`, giờ Việt Nam.
+
+### 15.1 Kiểu kỳ
+| `periodType` | Tham số | Mặc định | Khoảng | `period.year` / `index` |
+|---|---|---|---|---|
+| `month` (mặc định) | `year`, `index` 1–12 | tháng chứa `dataEnd` | cả tháng | năm / tháng |
+| `quarter` | `year`, `index` 1–4 | quý chứa `dataEnd` | cả quý | năm / quý |
+| `year` | `year` | năm của `dataEnd` | cả năm | năm / 1 |
+| `week` | `year` = **năm ISO**, `index` = tuần ISO 1–52 (53 nếu năm đó có) | tuần chứa `dataEnd` | thứ 2 – chủ nhật | năm ISO / tuần |
+| `day` | `date` | `dataEnd` | 1 ngày | năm / số thứ tự ngày trong năm |
+| `ytd` (lũy kế) | `date` | `dataEnd` | 01/01 năm của `date` → `date` | năm / số thứ tự ngày của `date` |
+| `custom` (tuỳ chọn) | `from`, `to` bắt buộc | | `from` → `to`, cả hai đầu, tối đa **366 ngày** | năm của `to` / 0 |
+| `realtime`, `shift` | | | **Đang phát triển**: 400 `errors.periodType` "… đang phát triển". TOS đồng bộ tay, số theo ngày, không có ca | |
+
+- `month`, `quarter`, `year`, `week`: kỳ phải chạm `[dataStart, dataEnd]`, rồi bị cắt vào khoảng đó; cắt ở `dataEnd` thì `partial = true` và nhãn "(lũy kế đến dd/MM)". Sai thì 400 như v1.6: `errors.year` (năm ngoài dữ liệu; tuần: năm ISO), `errors.index`.
+- `day`, `ytd`: `date` phải nằm trong `[dataStart, dataEnd]`, không thì 400 `errors.date`. `ytd` cắt đầu ở `dataStart`. `partial = false`.
+- `custom`: thiếu `from` → `errors.from`; thiếu `to`, `from > to` hoặc dài hơn 366 ngày → `errors.to`; `from < dataStart` → `errors.from`; `to > dataEnd` → `errors.to`. `partial = false`.
+- Sai định dạng `date`/`from`/`to` → 400 trường đó. Thứ tự kiểm (chỉ báo 1 trường): `compare` → `periodType` realtime/shift → kiểu `year`, `index`, `date`, `from`, `to` → kỳ → `compare=prev` với `ytd`.
+- Nhãn (`period.label`): "Ngày 16/12/2026"; "Tuần 51/2026 (14–20/12/2026)"; "Tuần 51/2026 (lũy kế đến 17/12)"; "Lũy kế 01/01–15/12/2026"; tuỳ chọn "01–07/12/2026". Tháng, quý, năm như v1.6.
+- `period.basis` (mới): `"recording"` hoặc `"workDate"`, xem 15.3.
+
+### 15.2 So sánh
+| Kiểu kỳ | `compare=prev` (kỳ trước liền kề) | `compare=yoy` (cùng kỳ năm trước, mặc định) |
+|---|---|---|
+| `month`, `quarter` | tháng / quý liền trước, cùng ngày đầu–cuối: 01–17/12 (lũy kế) → 01–17/11; ngày cuối tháng giữ là ngày cuối tháng (01–31/03 → 01–28/02); tháng trước ngắn hơn thì cắt ở cuối tháng đó | lùi 1 năm theo lịch, ngày cuối tháng giữ là ngày cuối tháng (T2/2025 → 01–29/02/2024) |
+| `year` | năm trước (cùng ngày như `yoy`) | như trên |
+| `week` | 7 ngày liền trước (cùng thứ) | tuần cùng số của năm ISO trước, cùng các thứ; năm trước không có tuần 53 thì lấy tuần 52 |
+| `day` | ngày liền trước | cùng ngày năm trước (29/02 → 28/02) |
+| `custom` | khoảng cùng số ngày ngay trước `from` | lùi 1 năm theo lịch |
+| `ytd` | không có: 400 `errors.compare` | 01/01 → cùng ngày năm trước |
+| `plan` | | Chưa có kế hoạch: xử lý như `yoy`, response `compare = "yoy"`. FE hiện lựa chọn "So kế hoạch" ở trạng thái "Đang phát triển", không gửi `plan` |
+
+- Response: `compare` (`"prev"` \| `"yoy"`), `compareStart`, `compareEnd` (khoảng so sánh, luôn có), `compareLabel`:
+  - `prev`: "Kỳ trước " + khoảng, ví dụ "Kỳ trước 01–17/11/2026", "Kỳ trước 15/12/2026".
+  - `yoy` của tháng, quý, năm, lũy kế: "Cùng kỳ 2025" (như v1.6). Của tuần: "Cùng kỳ tuần 51/2025". Của ngày, tuỳ chọn: "Cùng kỳ " + khoảng, ví dụ "Cùng kỳ 01–07/12/2025".
+  - Khoảng viết gọn: cùng tháng "01–07/12/2026", cùng năm "15/11–14/12/2026", khác năm "15/12/2025–14/01/2026", 1 ngày "16/12/2026".
+- `KpiValueDto.previous` là số của khoảng so sánh, cùng cách gom với kỳ (15.3); null khi khoảng so sánh bắt đầu trước `dataStart` hoặc chưa phủ.
+- Nhật ký `view.workforce`/`view.finance` ghi `compareLabel` thay cho "so cùng kỳ".
+
+### 15.3 Cách gom số (`period.basis`)
+| `basis` | Kiểu kỳ | Container, RoRo (`teu`, `boxes`, `vessel_calls`, `roro_*`, `tp_mix`, `tp_lines`, `rr_*`) | Số theo chuyến (`bph`, `port_stay`, `op_vessel_time`) |
+|---|---|---|---|
+| `recording` | `month`, `quarter`, `year`, `ytd` (và kỳ so sánh, ô tháng của biểu đồ) | Dòng có kỳ ghi nhận (12.3) thuộc các tháng của khoảng. Khoảng dừng giữa tháng (kỳ đang lũy kế, kỳ so sánh của nó, `ytd` tới một ngày giữa tháng): chỉ dòng có ngày tác nghiệp ≤ ngày cuối khoảng | Chuyến có kỳ ghi nhận thuộc khoảng; khoảng dừng giữa tháng thì chỉ chuyến có ATD ≤ ngày cuối |
+| `workDate` | `day`, `week`, `custom` (và kỳ so sánh, ô của biểu đồ) | Dòng có ngày tác nghiệp trong khoảng. Lượt tàu = `ShipKey` có tác nghiệp trong khoảng. Kỳ sửa tay không áp dụng | Chuyến có ngày ATD (giờ TOS) trong khoảng |
+
+- Số theo ngày (`berth_occupancy`, `dwell_time`, `truck_turnaround`, `revenue`) không đổi theo `basis`. `headcount`: bình quân các tháng chạm khoảng.
+- Vì vậy tuỳ chọn 01–30/11 có thể lệch tháng 11 ở chuyến giáp tháng; tuần và ngày cộng lại không bằng tháng. FE ghi chú dưới bộ chọn kỳ: "Ngày, tuần, tuỳ chọn: theo ngày tác nghiệp; tháng, quý, năm, lũy kế: theo kỳ ghi nhận chuyến."
+- Lý do: kỳ ghi nhận là theo tháng, không chia được cho ngày/tuần. Cắt "tác nghiệp ≤ ngày cuối" làm tháng đang chạy và cùng kỳ năm trước cùng độ dài (v1.6 so 01–17/12/2026 với trọn tháng 12/2025).
+
+### 15.4 Trục biểu đồ (`bar-vs-line`, `stacked-bar`) và `DashboardDto.axis`
+| Kiểu kỳ | Ô (`categories`) | `highlight` | Đường so sánh (`role = "compare"`) |
+|---|---|---|---|
+| `month`, `quarter`, `year`, `ytd` | 12 tháng của năm (`ytd`: năm của `date`), "T1"…"T12"; `axis = "month"` | các tháng thuộc kỳ | luôn năm trước, tên "Năm 2025" (như v1.6), bất kể `compare` |
+| `day` | các ngày của tháng chứa `date`, "dd/MM"; `axis = "day"` | ngày đang chọn | cùng ngày năm trước, tên "Năm 2025" |
+| `week`, `custom` ≤ 62 ngày | từng ngày của kỳ, "dd/MM"; `axis = "day"` | mọi ô | ngày tương ứng của khoảng so sánh, tên = `compareLabel` |
+| `custom` > 62 ngày | từng tháng chạm kỳ, cắt theo kỳ (tháng đầu, cuối có thể thiếu ngày), "T1/26"; `axis = "month"` | mọi ô | ô tương ứng của khoảng so sánh, tên = `compareLabel` |
+
+- Ô theo `basis` của kỳ. Ô chưa phủ hoặc sau `dataEnd` là null. `subtitle`: "Theo tháng năm 2026 · TEU", "Theo ngày tháng 12/2026 · TEU", "Theo ngày 14–20/12/2026 · TEU", "Theo tháng 15/01–20/06/2026 · TEU".
+- `tp_calendar`: ngày tác nghiệp trong kỳ, mọi kiểu kỳ. Sparkline của ô KPI giữ như v1.6 (12 tháng kết thúc ở tháng của ngày cuối kỳ, theo kỳ ghi nhận).
+
+### 15.5 `MetaDto` (thêm)
+`periodTypes: ["day","week","month","quarter","year","ytd","custom"]`, `compareModes: ["prev","yoy"]`, `maxCustomDays: 366`. Bộ chọn ngày/tuần dùng `dataStart`, `dataEnd`: ngày chọn được trong `[dataStart, dataEnd]`; tuần chọn được khi chạm khoảng đó. `defaultPeriod` vẫn là tháng chứa `dataEnd`.
