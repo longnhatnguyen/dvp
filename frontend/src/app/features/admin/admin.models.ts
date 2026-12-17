@@ -174,4 +174,5 @@ export const AUDIT_LABELS: Record<string, string> = {
   'view.finance': 'Xem Tài chính',
   'sync.tos': 'Đồng bộ TOS',
   'vessel.period': 'Sửa kỳ ghi nhận chuyến tàu',
+  'sync.schedule': 'Sửa lịch đồng bộ tự động',
 };

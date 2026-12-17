@@ -11,7 +11,7 @@ Thay chỉ thị cũ "đồng bộ chỉ bấm tay". Bấm tay vẫn giữ.
   - Cả hai cần `data.sync`, 403 nếu thiếu (như các endpoint đồng bộ khác).
 - **Chạy nền:** `BackgroundService` kiểm mỗi phút. Đến hạn khi bật và `now ≥ lần chạy gần nhất (bấm tay hoặc tự động) + N giờ`, để vừa bấm tay thì không chạy lại ngay.
   - Gọi đúng `TosSynchronizer.RunAsync`: khoảng ngày mặc định (đầu tháng trước tới hôm nay), timeout 10 phút.
-  - `requestedBy = "tự động"`. Có dòng lịch sử và nhật ký `sync.tos` như bấm tay.
+  - `requestedBy = "auto"` (FE hiện "Tự động"). Có dòng lịch sử và nhật ký `sync.tos` như bấm tay.
   - Đang có lần chạy (khoá DB sẵn có, chống cả nhiều máy chủ): bỏ qua, phút sau kiểm lại.
   - Lỗi: không thử lại ngay, chờ hết N giờ để không dội TOS.
   - Mọi ngoại lệ trong vòng lặp được bắt và ghi log, vòng lặp không chết.

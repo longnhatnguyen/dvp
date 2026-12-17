@@ -126,8 +126,9 @@ describe('tóm tắt quyền theo mã 3 cấp (contract v1.9 mục 4), không c�
     strictEqual(parseLeaf('Container.tp_mix.view'), null);
     strictEqual(parseLeaf('container.tp_mix.detail'), null);
   });
-  it('nhật ký có nhãn cho sync.tos và vessel.period', () => {
+  it('nhật ký có nhãn cho sync.tos, vessel.period và sync.schedule', () => {
     strictEqual(AUDIT_LABELS['sync.tos'], 'Đồng bộ TOS');
     strictEqual(AUDIT_LABELS['vessel.period'], 'Sửa kỳ ghi nhận chuyến tàu');
+    strictEqual(AUDIT_LABELS['sync.schedule'], 'Sửa lịch đồng bộ tự động');
   });
 });

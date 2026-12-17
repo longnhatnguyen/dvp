@@ -70,6 +70,7 @@ export const ACTION_TREE: MsGroup[] = [
     options: [
       { value: 'sync.tos', label: 'Đồng bộ TOS' },
       { value: 'vessel.period', label: 'Sửa kỳ ghi nhận chuyến tàu' },
+      { value: 'sync.schedule', label: 'Sửa lịch đồng bộ tự động' },
     ],
   },
 ];
