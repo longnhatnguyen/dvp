@@ -1,5 +1,5 @@
 @if (link(); as href) {
-  <a class="tile tile--link" [class]="'tile tile--link tile--' + (status() ?? 'none')" [routerLink]="href" [state]="{ dvpFocus: { kpiCode: kpi().code } }"
+  <a class="tile tile--link" draggable="false" [class]="'tile tile--link tile--' + (status() ?? 'none')" [routerLink]="href" [state]="{ dvpFocus: { kpiCode: kpi().code } }"
     queryParamsHandling="preserve" [attr.aria-label]="ariaLabel() + '. Xem chi tiết'" [attr.aria-busy]="loading() || null">
     <ng-container *ngTemplateOutlet="body" />
   </a>
