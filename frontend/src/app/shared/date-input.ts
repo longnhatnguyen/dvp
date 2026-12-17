@@ -51,7 +51,7 @@ function addMonths(day: string, n: number): string {
 
     <div #pop popover="auto" class="cal" role="dialog" [id]="popId" [attr.aria-label]="'Chọn ngày, ' + title()"
       (beforetoggle)="onBeforeToggle($event)" (toggle)="onToggle($event)"
-      (keydown.escape)="$event.stopPropagation(); pop.hidePopover()">
+      (keydown.escape)="$event.stopPropagation(); $event.preventDefault(); pop.hidePopover()">
       <div class="cal__head">
         <button type="button" class="cal__nav" (click)="shift(-12)" aria-label="Năm trước"><app-icon name="chevronsLeft" [size]="16" /></button>
         <button type="button" class="cal__nav" (click)="shift(-1)" aria-label="Tháng trước"><app-icon name="chevronLeft" [size]="16" /></button>

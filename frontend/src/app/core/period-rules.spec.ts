@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  ALL_PERIOD_TYPES, basisOf, compareModesFor, cumulativeStart, effectiveCompare, isDay, isoWeekMonday, isoWeekOf, isoWeeksIn, periodOptions, periodParams, periodUrl,
+  ALL_PERIOD_TYPES, basisOf, compareModesFor, cumulativeStart, effectiveCompare, isDay, isoWeekMonday, isoWeekOf, isoWeeksIn, optionHeadline, periodOptions, periodParams, periodUrl,
   PERIOD_LABEL, rangeLabel, resolvePeriod, selectionLabel,
 } from './period-rules';
 
@@ -122,4 +122,14 @@ test('v1.8 lũy kế tháng, quý: đọc URL, tham số API, URL, so sánh', ()
   assert.equal(effectiveCompare('qtd', 'prev'), 'prev');
   assert.equal(basisOf('mtd'), 'recording');
   assert.equal(basisOf('qtd'), 'recording');
+});
+
+test('nhãn kỳ trên bảng chọn điện thoại: nhãn chính + dòng phụ lũy kế/khoảng ngày', () => {
+  const m = periodOptions('month', RANGE);
+  assert.deepEqual(optionHeadline(m[0], RANGE.dataEnd), { main: 'Tháng 12/2026', sub: 'lũy kế đến 17/12' });
+  assert.deepEqual(optionHeadline(m[1], RANGE.dataEnd), { main: 'Tháng 11/2026', sub: '' });
+  const w = periodOptions('week', RANGE);
+  assert.deepEqual(optionHeadline(w[0], RANGE.dataEnd), { main: 'Tuần 51/2026', sub: 'lũy kế đến 17/12' });
+  assert.deepEqual(optionHeadline(w[1], RANGE.dataEnd), { main: 'Tuần 50/2026', sub: '07–13/12' });
+  assert.deepEqual(optionHeadline(periodOptions('year', RANGE)[1], RANGE.dataEnd), { main: 'Năm 2025', sub: '' });
 });

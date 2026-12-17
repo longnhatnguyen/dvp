@@ -267,3 +267,15 @@ export function selectionLabel(sel: PeriodSel): string {
     default: return `${PERIOD_LABEL[sel.type].toLowerCase()} ${sel.index}/${sel.year}`;
   }
 }
+
+/**
+ * Nhãn lớn và dòng phụ của một kỳ theo danh sách, cho bảng chọn kỳ trên điện thoại:
+ * "Tháng 12/2026" + "lũy kế đến 17/12"; "Tuần 50/2026" + "07–13/12".
+ */
+export function optionHeadline(o: PeriodOption, dataEnd: string): { main: string; sub: string } {
+  const m = /^(.*) \((.*)\)$/.exec(o.label);
+  if (!m) return { main: o.label, sub: '' };
+  const to = dmy(dataEnd).slice(0, 5);
+  const sub = m[2] === 'lũy kế' ? `lũy kế đến ${to}` : m[2].startsWith('đến ') ? `lũy kế ${m[2]}` : m[2];
+  return { main: m[1], sub };
+}
