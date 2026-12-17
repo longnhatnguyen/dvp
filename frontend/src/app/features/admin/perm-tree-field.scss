@@ -28,12 +28,15 @@ input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; margin:
 .grid { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
 .grid th, .grid td { padding: 0 6px; height: 40px; border-top: 1px solid var(--border); font-weight: 400; text-align: left; }
 .grid thead th { height: 36px; border-top: 0; font-size: 12px; font-weight: 600; color: var(--text-2); vertical-align: middle; }
+// Tên cột Xem / Xuất Excel dính đầu vùng cuộn khi kéo qua module dài.
+.grid thead th { position: sticky; top: -20px; z-index: 1; background: var(--surface); box-shadow: inset 0 -1px var(--border); }
+@media (pointer: fine) { .grid th, .grid td, .cell, .pick { height: 36px; min-height: 36px; } .grid thead th { height: auto; } }
 .grid__name { padding-left: 40px !important; overflow-wrap: anywhere; }
 thead .grid__name { padding-left: 12px !important; }
 .grid__act { width: 96px; text-align: center !important; }
 .grid__act--soon { color: var(--text-3); }
 td.grid__act--soon input { opacity: 0.45; }
-.col-pick { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.col-pick { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; cursor: pointer; }
 .soon { display: block; font-size: 11px; font-weight: 400; }
 .na { color: var(--text-3); }
 .cell { display: flex; align-items: center; justify-content: center; height: 40px; cursor: pointer; touch-action: manipulation; }

@@ -29,7 +29,8 @@ export class PermTreeField {
   protected readonly reportsOf = reportsOf;
   protected readonly leavesOf = leavesOf;
   /** Cột thao tác theo thứ tự cây; cột "Đang phát triển" hiện mờ, không tick được. */
-  protected readonly actions = computed(() => this.tree().actions);
+  /** Chỉ cột đang dùng được; cột "Đang phát triển" (Xem chi tiết) chỉ là một dãy ô tắt, không hiện. */
+  protected readonly actions = computed(() => this.tree().actions.filter(a => a.status === 'active'));
   protected readonly missing = computed(() => new Set(missingScope(this.perms(), this.tree()).map(m => m.code)));
 
   protected tri(codes: readonly string[]): Tri {
