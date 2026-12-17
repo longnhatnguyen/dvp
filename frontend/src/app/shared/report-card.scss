@@ -1,15 +1,12 @@
 :host { display: block; min-width: 0; container-type: inline-size; }
 :host(.wide) { grid-column: 1 / -1; }
 .card { height: 100%; transition: box-shadow 0.3s, border-color 0.15s; }
-// Cả thẻ bấm được để phóng to: viền đậm hơn khi rê chuột, con trỏ kính lúp.
-.card--zoomable { cursor: zoom-in; }
-.card--zoomable:hover { border-color: var(--border-strong); }
-.card--zoomable :is(button, a, table) { cursor: auto; }
-.card--zoomable button { cursor: pointer; }
 .card.is-target { box-shadow: 0 0 0 2px var(--brand-accent); }
 
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.card__titles { min-width: 0; }
+.card__titles { min-width: 0; flex: 1 1 180px; }
+.card__actions { margin-left: auto; }
+.card__foot { display: flex; justify-content: flex-end; margin-top: 8px; }
 .card__title { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-1); }
 .card__scope { font-weight: 400; color: var(--text-3); }
 .card__subtitle { margin: 2px 0 0; font-size: 12px; color: var(--text-3); }

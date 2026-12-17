@@ -11,11 +11,9 @@ import { ReportSegments } from './report-segments';
 import { TOP_N, isRanked, missingLabel, rankWithOther } from './report-rules';
 import { DEPT_REPORT_ID, buildTable, toCsv } from './report-table';
 
-/** Phần tử bấm vào thì KHÔNG mở phóng to: nút, liên kết, ô nhập, bảng (để còn bôi chọn số). */
-const NO_ZOOM = 'button, a, input, select, label, summary, [role="button"], table';
 
 /**
- * Thẻ báo cáo. Bấm vào thẻ (hoặc nút ⤢) mở bản phóng to gần toàn màn (điện thoại: toàn màn): biểu đồ lớn, nhãn đủ
+ * Thẻ báo cáo. Nút ⤢ mở bản phóng to gần toàn màn (điện thoại: toàn màn): biểu đồ lớn, nhãn đủ
  * (vd đủ 14 hãng thay cho Top 5 + "Khác") và bảng số bên dưới. Dùng `<dialog>.showModal()`: trình duyệt lo bẫy focus,
  * Esc, và trả focus về phần tử đã mở khi đóng.
  */
@@ -104,15 +102,6 @@ export class ReportCard {
       const d = this.dialog()?.nativeElement;
       if (d && !d.open) d.showModal();
     });
-  }
-
-  /** Bấm vào thẻ: mở phóng to, trừ khi bấm vào nút, liên kết, bảng, hoặc đang bôi chọn chữ. */
-  protected onCardClick(e: MouseEvent): void {
-    if (this.loading() || this.isEmpty()) return;
-    const t = e.target as Element | null;
-    if (t?.closest(NO_ZOOM)) return;
-    if (getSelection()?.toString()) return;
-    this.zoomed.set(true);
   }
 
   protected openZoom(): void {

@@ -1,14 +1,12 @@
-<section class="card" [class.card--zoomable]="!loading() && !isEmpty()" [id]="'card-' + report().id" tabindex="-1"
-  [attr.aria-labelledby]="report().id + '-title'" [attr.aria-busy]="loading() || null" (click)="onCardClick($event)">
+<section class="card" [id]="'card-' + report().id" tabindex="-1"
+  [attr.aria-labelledby]="report().id + '-title'" [attr.aria-busy]="loading() || null">
   <header class="card__head">
     <div class="card__titles">
       <h2 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (ranked()) {<span class="card__scope"> (Top 5)</span>}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}</h2>
       @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
     </div>
     <div class="card__actions">
-      @if (ranked() && !loading() && !isEmpty() && rankInfo().more) {
-        <button type="button" class="link-btn" (click)="openZoom()">Xem tất cả {{ rankInfo().count }} {{ rankInfo().noun }}<span aria-hidden="true"> →</span></button>
-      } @else {
+      @if (!ranked()) {
         <div class="seg" role="group" aria-label="Kiểu hiển thị">
           <button type="button" [class.active]="view() === 'chart'" [attr.aria-pressed]="view() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
             <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
@@ -52,6 +50,12 @@
       <ng-container *ngTemplateOutlet="chartTpl; context: { $implicit: false }" />
     }
   </div>
+
+  @if (ranked() && !loading() && !isEmpty() && rankInfo().more) {
+    <div class="card__foot">
+      <button type="button" class="link-btn" (click)="openZoom()">Xem tất cả {{ rankInfo().count }} {{ rankInfo().noun }}<span aria-hidden="true"> →</span></button>
+    </div>
+  }
 </section>
 
 @if (zoomed()) {
