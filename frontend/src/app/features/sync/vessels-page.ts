@@ -35,7 +35,7 @@ const PAGE_SIZE = DEFAULT_PAGE_SIZE;
     <div class="page-head">
       <h1>Kỳ ghi nhận chuyến tàu</h1>
       @if (summary(); as s) { <span class="page-head__period">{{ s }}</span> }
-      @if (vessels.isLoading() && list()) { <span class="page-head__busy" role="status">Đang cập nhật…</span> }
+      @if (vessels.isLoading()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>{{ list() ? 'Đang cập nhật…' : 'Đang tải…' }}</span> }
     </div>
     <p class="lead">
       Số theo tháng gom theo kỳ ghi nhận của chuyến. Mặc định là tháng tàu rời cầu. Chuyến giáp tháng có thể chuyển sang kỳ khác
@@ -80,7 +80,7 @@ const PAGE_SIZE = DEFAULT_PAGE_SIZE;
       </div>
     } @else if (!list()) {
       <div class="card" aria-busy="true" aria-label="Đang tải danh sách chuyến tàu">
-        @for (i of [1, 2, 3, 4, 5, 6]; track i) { <div class="skel"></div> }
+        @for (i of [1, 2, 3, 4, 5, 6]; track i) { <div class="skel skel-block"></div> }
       </div>
     } @else if (page()!.total === 0) {
       <div class="card empty">
@@ -197,7 +197,7 @@ const PAGE_SIZE = DEFAULT_PAGE_SIZE;
     .act { text-align: right; }
     .act .btn { white-space: nowrap; }
     .empty { display: grid; gap: 8px; padding: 32px 16px; text-align: center; color: var(--text-2); p { margin: 0; } }
-    .skel { height: 44px; margin-top: 8px; border-radius: 8px; background: var(--surface-2); }
+    .skel { height: 44px; margin-top: 8px; border-radius: 8px; }
     @media (max-width: 600px) { .month { width: 176px; } .bar label.field { flex: 1 1 140px; } .done { margin-left: 0; flex-basis: 100%; } }
   `,
 })

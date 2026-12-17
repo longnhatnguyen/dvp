@@ -1,6 +1,7 @@
 <div class="page-head">
   <h1>Vai trò</h1>
   @if (roles.hasValue()) { <span class="page-head__period">{{ list().length }} vai trò</span> }
+  @if (roles.isLoading()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>{{ roles.hasValue() ? 'Đang cập nhật…' : 'Đang tải…' }}</span> }
   <button type="button" class="btn btn--primary head-action" (click)="open({ kind: 'form', roleId: null })" [disabled]="!roles.hasValue()">
     <app-icon name="adminPlus" [size]="16" />Thêm vai trò
   </button>
@@ -32,7 +33,7 @@
   </div>
 } @else if (!roles.hasValue()) {
   <div class="card" aria-busy="true" aria-label="Đang tải danh sách vai trò">
-    @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) { <div class="skel"></div> }
+    @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) { <div class="skel skel-block"></div> }
   </div>
 } @else if (list().length === 0) {
   <div class="card empty">

@@ -35,7 +35,7 @@ app-multi-select { width: 260px; }
 
 .empty { display: grid; justify-items: center; gap: 12px; padding: 32px 16px; text-align: center; color: var(--text-2); p { margin: 0; } }
 .empty__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.skel { height: 40px; margin-top: 8px; border-radius: 8px; background: var(--surface-2); }
+.skel { height: 40px; margin-top: 8px; border-radius: 8px; }
 
 @container (max-width: 760px) {
   .filters .field { flex: 1 1 140px; }
