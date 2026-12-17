@@ -17,6 +17,14 @@ public sealed class AppUser : IdentityUser
 
     public bool MustChangePassword { get; set; }
 
+    /// <summary>
+    /// Mật khẩu hiện tại do người không giữ vai trò hệ thống cấp (lần tạo hoặc đặt lại gần nhất): người đó biết mật khẩu, nên
+    /// không được cấp quyền admin:* (409 temporary_password, VAN_DIJK I1-bis). Khác <see cref="MustChangePassword"/>: người dùng tự đổi
+    /// mật khẩu gỡ cờ kia nhưng KHÔNG gỡ cờ này, vì người tự đổi có thể chính là người cấp. Chỉ người giữ vai trò hệ thống đặt lại
+    /// mật khẩu mới gỡ được.
+    /// </summary>
+    public bool PasswordIssuedByNonSystemAdmin { get; set; }
+
     /// <summary>Giờ UTC.</summary>
     public DateTime? LastLoginAt { get; set; }
 }
