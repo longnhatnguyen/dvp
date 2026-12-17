@@ -17,7 +17,7 @@ import { ThemeToggle } from './shared/theme-toggle';
         <section class="auth-card" role="alert" aria-labelledby="offline-title">
           <div class="auth-brand">
             <img src="logo.png" alt="" width="44" height="44" />
-            <div><b>Cảng Đình Vũ</b><span>Dashboard điều hành</span></div>
+            <div><b>Cảng Đình Vũ</b><span>DVP ONE</span></div>
           </div>
           <h1 id="offline-title">Không kết nối được máy chủ</h1>
           <p class="auth-lead">Chưa kiểm tra được phiên đăng nhập. Kiểm tra mạng rồi thử lại; bạn không cần đăng nhập lại.</p>

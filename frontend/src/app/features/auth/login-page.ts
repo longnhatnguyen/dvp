@@ -24,7 +24,7 @@ const REMEMBER_KEY = 'dvp.rememberedUser';
       <section class="auth-card" aria-labelledby="login-title">
         <div class="auth-brand">
           <img src="logo.png" alt="" width="44" height="44" />
-          <div><b>Cảng Đình Vũ</b><span>Dashboard điều hành</span></div>
+          <div><b>Cảng Đình Vũ</b><span>DVP ONE</span></div>
         </div>
         <h1 id="login-title">Đăng nhập</h1>
         <p class="auth-lead">Dùng tài khoản do quản trị hệ thống cấp.</p>
