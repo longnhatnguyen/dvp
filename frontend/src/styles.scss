@@ -223,7 +223,8 @@ h1, h2, h3 { line-height: 1.25; }
   background: var(--surface);
   font-weight: 500;
   cursor: pointer;
-  &:hover { background: var(--surface-2); }
+  // Nút đang tắt giữ nguyên nền: nút chính chữ trắng mà nền đổi sang xám nhạt thì mất chữ.
+  &:hover:not(:disabled) { background: var(--surface-2); }
 }
 
 // Nút phân đoạn (Tháng/Quý/Năm, Biểu đồ/Bảng...)
