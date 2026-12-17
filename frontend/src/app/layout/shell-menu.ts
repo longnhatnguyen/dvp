@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth';
 import { ThemeService } from '../core/theme';
-import { AdminArea, Message, requestError, toProblem } from '../core/auth-rules';
+import { Message, requestError, toProblem } from '../core/auth-rules';
 import { Icon, IconName } from '../shared/icon';
 
 export interface MenuLink {
-  area: AdminArea;
+  key: string;
   path: string;
   navLabel: string;
   icon: IconName;
@@ -46,7 +46,7 @@ export interface MenuLink {
           <app-icon [name]="theme.mode() === 'dark' ? 'sun' : 'moon'" [size]="18" />
           {{ theme.mode() === 'dark' ? 'Giao diện sáng' : 'Giao diện tối' }}
         </button>
-        @for (l of adminLinks(); track l.area) {
+        @for (l of adminLinks(); track l.key) {
           <a class="item item--mobile" [routerLink]="'/' + l.path" (click)="close()"><app-icon [name]="l.icon" [size]="18" />{{ l.navLabel }}</a>
         }
         <button type="button" class="item" [disabled]="leaving()" (click)="logout()">

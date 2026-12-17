@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Tone, formatParts, formatValue, gapTone, kpiComparisons, targetShort } from '../core/format';
+import { MockLabel } from '../core/data-source';
 import { CompareMode, KpiValue } from '../core/models';
 import { Icon, IconName } from './icon';
 
@@ -51,6 +52,8 @@ export class KpiTile {
   readonly compare = input<CompareMode>('plan');
   /** Tên phòng khi số nhân sự, lương chỉ tính trên một phòng (contract mục 8, `scope`). */
   readonly scope = input<string | null>(null);
+  /** Nhãn "Số mock"/"KH mock" (contract v1.4, nguồn số); null khi không cần gắn. */
+  readonly mock = input<MockLabel | null>(null);
 
   protected readonly showFormula = signal(false);
 
@@ -97,7 +100,7 @@ export class KpiTile {
     const head = `${k.name}${scope ? ' · ' + scope : ''}: ${formatValue(k.value, k.format, k.decimals, k.unit)}`;
     const effect = { good: ', thuận lợi', bad: ', bất lợi', neutral: '' };
     const lines = this.lines().map(l => `${l.label} ${l.reference}, chênh ${l.delta}${effect[l.effect]}`);
-    return [head, s ? s.label + s.ref : null, ...lines].filter(Boolean).join('. ');
+    return [head, this.mock()?.detail ?? null, s ? s.label + s.ref : null, ...lines].filter(Boolean).join('. ');
   });
 
   /** Sparkline 12 tháng, nét mảnh màu trung tính, điểm cuối (kỳ đang xem) màu nhấn. Polyline thuần, không cần thư viện. */

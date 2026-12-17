@@ -53,6 +53,7 @@ export class RoleForm {
 
   protected readonly screens = PERMISSIONS.filter(p => p.group === 'Màn hình');
   protected readonly admins = PERMISSIONS.filter(p => p.group === 'Quản trị');
+  protected readonly dataPerms = PERMISSIONS.filter(p => p.group === 'Dữ liệu');
   protected readonly scopes: { id: WorkforceScope; label: string; hint: string }[] = [
     { id: 'none', label: 'Không', hint: 'Không thấy màn Nhân sự & Lương' },
     { id: 'own', label: 'Chỉ phòng mình', hint: 'Chỉ số người và lương của phòng ban gán cho tài khoản' },

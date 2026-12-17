@@ -110,11 +110,12 @@ export const PERM = {
   adminUsers: 'admin:users',
   adminRoles: 'admin:roles',
   adminAudit: 'admin:audit',
+  dataSync: 'data:sync',
 } as const;
 
 export interface PermissionInfo {
   code: string;
-  group: 'Màn hình' | 'Nhân sự & Lương' | 'Quản trị';
+  group: 'Màn hình' | 'Nhân sự & Lương' | 'Quản trị' | 'Dữ liệu';
   name: string;
 }
 
@@ -127,6 +128,8 @@ export const PERMISSIONS: PermissionInfo[] = [
   { code: PERM.adminUsers, group: 'Quản trị', name: 'Quản lý tài khoản' },
   { code: PERM.adminRoles, group: 'Quản trị', name: 'Quản lý vai trò' },
   { code: PERM.adminAudit, group: 'Quản trị', name: 'Xem nhật ký' },
+  // Contract v1.4 mục 4. Không phải quyền admin:*, nên không chịu luật vai trò hệ thống.
+  { code: PERM.dataSync, group: 'Dữ liệu', name: 'Đồng bộ TOS, sửa kỳ ghi nhận' },
 ];
 
 /** Quyền mà vai trò hệ thống luôn phải giữ (contract mục 6, `system_role`). */
@@ -140,6 +143,7 @@ export function describePermissions(perms: readonly string[]): string {
   else if (has(PERM.workforceOwn)) parts.push('Nhân sự & Lương: chỉ phòng mình');
   const admin = PERMISSIONS.filter(p => p.group === 'Quản trị' && has(p.code)).map(p => p.name.toLowerCase());
   if (admin.length) parts.push(`Quản trị: ${admin.join(', ')}`);
+  if (has(PERM.dataSync)) parts.push('Dữ liệu: đồng bộ TOS, sửa kỳ ghi nhận');
   return parts.length ? parts.join(' · ') : 'Chưa có quyền nào';
 }
 
@@ -161,4 +165,6 @@ export const AUDIT_LABELS: Record<string, string> = {
   'role.delete': 'Xoá vai trò',
   'view.workforce': 'Xem Nhân sự & Lương',
   'view.finance': 'Xem Tài chính',
+  'sync.tos': 'Đồng bộ TOS',
+  'vessel.period': 'Sửa kỳ ghi nhận chuyến tàu',
 };

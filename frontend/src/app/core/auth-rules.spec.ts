@@ -13,6 +13,7 @@ import {
   retryAfterText,
   safeReturnUrl,
   toProblem,
+  visibleSyncPages,
 } from './auth-rules';
 
 const base: Omit<Me, 'userName' | 'department' | 'roles' | 'tabs' | 'workforceScope' | 'admin'> = {
@@ -194,5 +195,27 @@ describe('passwordChecks (contract mục 5)', () => {
     assert.deepEqual(ok('cu', 'mậtkhẩu2026'), { length: true, letter: true, digit: true, different: true });
     assert.deepEqual(ok('Abcdefgh12', 'Abcdefgh12'), { length: true, letter: true, digit: true, different: false });
     assert.deepEqual(ok('x', '1234567890'), { length: true, letter: false, digit: true, different: true });
+  });
+});
+
+describe('quyền data:sync (contract v1.4): trang đồng bộ và kỳ ghi nhận', () => {
+  const syncer: Me = { ...ACCOUNTS['admin'], canSyncData: true };
+  test('chỉ mở được khi canSyncData; thiếu trường (API cũ) coi là không', () => {
+    assert.equal(canOpen(syncer, '/quan-tri/dong-bo'), true);
+    assert.equal(canOpen(syncer, '/quan-tri/ky-ghi-nhan?thang=2026-11'), true);
+    assert.equal(canOpen({ ...syncer, canSyncData: false }, '/quan-tri/dong-bo'), false);
+    assert.equal(canOpen(ACCOUNTS['bgd'], '/quan-tri/ky-ghi-nhan'), false);
+  });
+  test('menu chỉ có 2 trang này khi có quyền, nằm sau trang quản trị', () => {
+    assert.deepEqual(visibleSyncPages(ACCOUNTS['bgd']), []);
+    assert.deepEqual(openableScreens(syncer).map(s => s.path).slice(-2), ['/quan-tri/dong-bo', '/quan-tri/ky-ghi-nhan']);
+  });
+  test('tài khoản chỉ có data:sync: trang đầu là Đồng bộ dữ liệu, không phải /khong-co-quyen', () => {
+    assert.equal(homePath({ ...syncer, admin: [] }), '/quan-tri/dong-bo');
+    assert.equal(homePath(syncer), '/quan-tri/tai-khoan');
+  });
+  test('returnUrl tới trang đồng bộ là hợp lệ; requirementOf mang nhãn để báo "không còn quyền xem …"', () => {
+    assert.equal(safeReturnUrl('/quan-tri/ky-ghi-nhan?thang=2026-11'), '/quan-tri/ky-ghi-nhan?thang=2026-11');
+    assert.deepEqual(requirementOf('/quan-tri/dong-bo'), { kind: 'sync', label: 'Đồng bộ dữ liệu' });
   });
 });

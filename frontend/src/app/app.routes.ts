@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, guestGuard, mustChangeGuard, redirectHome, tabGuard } from './core/auth-guards';
+import { adminGuard, authGuard, guestGuard, mustChangeGuard, redirectHome, syncGuard, tabGuard } from './core/auth-guards';
 import { Shell } from './layout/shell';
 
 const tabPage = () => import('./features/tab-page').then(m => m.TabPage);
@@ -39,6 +39,8 @@ export const routes: Routes = [
       { path: 'quan-tri/tai-khoan', title: 'Tài khoản · Quản trị', canActivate: [adminGuard('users')], loadComponent: () => import('./features/admin/users-page').then(m => m.AdminUsersPage) },
       { path: 'quan-tri/vai-tro', title: 'Vai trò · Quản trị', canActivate: [adminGuard('roles')], loadComponent: () => import('./features/admin/roles-page').then(m => m.AdminRolesPage) },
       { path: 'quan-tri/nhat-ky', title: 'Nhật ký · Quản trị', canActivate: [adminGuard('audit')], loadComponent: () => import('./features/admin/audit-page').then(m => m.AdminAuditPage) },
+      { path: 'quan-tri/dong-bo', title: 'Đồng bộ dữ liệu · Quản trị', canActivate: [syncGuard], loadComponent: () => import('./features/sync/sync-runs-page').then(m => m.SyncRunsPage) },
+      { path: 'quan-tri/ky-ghi-nhan', title: 'Kỳ ghi nhận chuyến tàu · Quản trị', canActivate: [syncGuard], loadComponent: () => import('./features/sync/vessels-page').then(m => m.VesselsPage) },
       {
         path: 'khong-co-quyen',
         title: 'Không có quyền · Cảng Đình Vũ',

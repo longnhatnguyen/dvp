@@ -181,6 +181,10 @@ export class AuthService {
     return this.current()?.admin.includes(area) ?? false;
   }
 
+  canSyncData(): boolean {
+    return this.current()?.canSyncData ?? false;
+  }
+
   homePath(): string {
     return homePath(this.current());
   }

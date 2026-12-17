@@ -1,31 +1,43 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
-import { Direction, Report, TabId } from '../core/models';
+import { MockLabel, MockMode, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, reportMockLabel } from '../core/data-source';
+import { Direction, KpiValue, Report, TabId } from '../core/models';
 import { TABS } from '../core/tabs';
 import { buildProfitBridge } from '../shared/chart-options';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
+import { PeriodEmpty } from '../shared/period-empty';
 import { ReportCard } from '../shared/report-card';
 
 /** Trang chi tiết dùng chung cho 4 tab: hàng KPI + lưới báo cáo. Tab lấy từ route data. */
 @Component({
   selector: 'app-tab-page',
-  imports: [KpiTile, ReportCard, PageState],
+  imports: [KpiTile, ReportCard, PageState, PeriodEmpty],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" [title]="title()" [periodLabel]="dash.data()?.period?.label ?? null">
+    <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" [title]="title()" [periodLabel]="dash.data()?.period?.label ?? null"
+      [mock]="mode()" [syncLine]="syncLine()">
       @if (dash.data(); as d) {
+        @if (empty()) {
+          <app-period-empty [periodLabel]="d.period.label" [whole]="true" />
+        } @else {
+        @if (kpisEmpty()) {
+          <app-period-empty [periodLabel]="d.period.label" />
+        } @else {
         <section class="kpi-grid kpi-grid--fixed" aria-label="Chỉ số chính"
           [style.--kpi-cols-md]="kpiCols(d.kpis.length).md" [style.--kpi-cols-lg]="kpiCols(d.kpis.length).lg">
-          @for (k of d.kpis; track k.code) { <app-kpi-tile [kpi]="k" [compare]="d.compare" [scope]="d.scope?.departmentName ?? null" /> }
+          @for (k of d.kpis; track k.code) { <app-kpi-tile [kpi]="k" [compare]="d.compare" [scope]="d.scope?.departmentName ?? null" [mock]="kpiMock(k)" /> }
         </section>
+        }
         <section class="report-grid" aria-label="Báo cáo chi tiết">
           @for (r of reports(); track r.id) {
             <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" [wide]="isWide(r)"
-              [scope]="tab() === 'workforce' ? (d.scope?.departmentName ?? null) : null" [direction]="directionOf(r)" />
+              [scope]="tab() === 'workforce' ? (d.scope?.departmentName ?? null) : null" [direction]="directionOf(r)"
+              [mock]="reportMock(r)" />
           }
         </section>
+        }
       }
     </app-page-state>
   `,
@@ -83,6 +95,38 @@ export class TabPage {
     const bridge = d.tab === 'finance' ? buildProfitBridge(d) : null;
     return bridge ? [bridge, ...d.reports] : d.reports;
   });
+
+  /** Nguồn số của màn (contract v1.4): nhãn "Số mock" ở tiêu đề, và ở từng khối khi màn trộn số TOS với số mock. */
+  protected readonly mode = computed<MockMode | null>(() => {
+    const d = this.dash.data();
+    return d ? mockMode({ kpis: d.kpis, reports: this.reports() }) : null;
+  });
+
+  /** Kỳ chưa có số (API trả 200 rỗng): một khối gọn thay cho ô "—" và thẻ trống. */
+  protected readonly empty = computed(() => {
+    const d = this.dash.data();
+    return !!d && periodIsEmpty({ kpis: d.kpis, reports: this.reports() });
+  });
+  protected readonly kpisEmpty = computed(() => {
+    const k = this.dash.data()?.kpis ?? [];
+    return k.length > 0 && k.every(x => x.value == null);
+  });
+
+  /** Chỉ màn đọc số TOS mới có `lastSyncAt` (contract v1.4): Sản lượng. */
+  protected readonly syncLine = computed(() => {
+    const d = this.dash.data();
+    return d && d.tab === 'throughput' ? lastSyncText(d.lastSyncAt) : null;
+  });
+
+  protected kpiMock(k: KpiValue): MockLabel | null {
+    return kpiMockLabel(k, this.mode() ?? 'none');
+  }
+
+  protected reportMock(r: Report): MockLabel | null {
+    const d = this.dash.data();
+    const target = d?.kpis.find(k => k.code === r.kpiCode)?.targetSource;
+    return reportMockLabel(r, this.mode() ?? 'none', d?.compare ?? 'plan', target);
+  }
 
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;

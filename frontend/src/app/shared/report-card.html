@@ -1,7 +1,7 @@
 <section class="card" [id]="'card-' + report().id" tabindex="-1" [attr.aria-labelledby]="report().id + '-title'">
   <header class="card__head">
     <div class="card__titles">
-      <h2 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}</h2>
+      <h2 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}@if (mock(); as m) {<span class="tag-mock card__tag" [title]="m.detail">{{ m.text }}<span class="sr-only">. {{ m.detail }}</span></span>}</h2>
       @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
     </div>
     <div class="card__actions">
@@ -13,7 +13,7 @@
           <app-icon name="table" [size]="15" /><span class="seg__label">Bảng</span>
         </button>
       </div>
-      @if (formula() || report().note) {
+      @if (formula()) {
         <button type="button" class="icon-btn" (click)="showInfo.set(!showInfo())" [attr.aria-expanded]="showInfo()" aria-label="Giải thích số liệu">
           <app-icon name="info" />
         </button>
@@ -24,10 +24,14 @@
     </div>
   </header>
 
-  @if (showInfo()) {
+  @if (report().note; as note) {
+    <!-- Ghi chú của API (vd. "Chưa đồng bộ số TOS cho kỳ này.") luôn hiện, không giấu sau nút. -->
+    <p class="card__note"><app-icon name="info" [size]="14" />{{ note }}</p>
+  }
+
+  @if (showInfo() && formula()) {
     <div class="card__info">
-      @if (formula()) { <p><b>Cách tính:</b> {{ formula() }}</p> }
-      @if (report().note) { <p>{{ report().note }}</p> }
+      <p><b>Cách tính:</b> {{ formula() }}</p>
     </div>
   }
 

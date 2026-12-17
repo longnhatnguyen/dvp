@@ -11,6 +11,7 @@
 <ng-template #body>
   <header class="tile__head">
     <span class="tile__name">{{ kpi().name }}@if (scopeName(); as s) {<span class="tile__scope"> · {{ s }}</span>}</span>
+    @if (mock(); as m) { <span class="tag-mock tile__tag" [title]="m.detail">{{ m.text }}</span> }
     @if (link()) {
       <app-icon name="chevron" [size]="16" class="tile__chevron" />
     } @else {

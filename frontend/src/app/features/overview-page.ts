@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
-import { Report } from '../core/models';
+import { MockLabel, MockMode, alertMockLabel, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, reportMockLabel } from '../core/data-source';
+import { Alert, KpiValue, Report } from '../core/models';
 import { alertDetail, periodSummary } from '../core/period-summary';
 import { tabPath } from '../core/tabs';
 import { Icon } from '../shared/icon';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
+import { PeriodEmpty } from '../shared/period-empty';
 import { ReportCard } from '../shared/report-card';
 
 /** Số mục "Cần chú ý" hiện sẵn: vừa một hàng ở máy tính. Phần còn lại mở bằng nút "+N mục". */
@@ -15,7 +17,7 @@ const ALERTS_SHOWN = 4;
 /** Tổng quan cho Ban giám đốc: kết luận kỳ, việc cần chú ý, 8 chỉ số chính, rồi 2 xu hướng. */
 @Component({
   selector: 'app-overview-page',
-  imports: [KpiTile, ReportCard, PageState, Icon, RouterLink],
+  imports: [KpiTile, ReportCard, PageState, Icon, RouterLink, PeriodEmpty],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './overview-page.html',
   styleUrl: './overview-page.scss',
@@ -58,6 +60,41 @@ export class OverviewPage {
       sm: Math.min(n, 2),
     };
   });
+
+  protected readonly mode = computed<MockMode | null>(() => {
+    const d = this.dash.data();
+    return d ? mockMode(d) : null;
+  });
+
+  /** "Cập nhật lúc …" lấy từ `lastSyncAt` (contract v1.4). Không có quyền Sản lượng thì không có số TOS nào để nói. */
+  protected readonly syncLine = computed(() => {
+    const d = this.dash.data();
+    return d && d.kpis.some(k => k.code === 'teu' || k.code === 'vessel_calls') ? lastSyncText(d.lastSyncAt) : null;
+  });
+
+  protected readonly empty = computed(() => {
+    const d = this.dash.data();
+    return !!d && periodIsEmpty(d);
+  });
+  /** Mọi ô KPI là null: câu kết luận và ô "—" không nói được gì, thay bằng một khối gọn. */
+  protected readonly kpisEmpty = computed(() => {
+    const k = this.dash.data()?.kpis ?? [];
+    return k.length > 0 && k.every(x => x.value == null);
+  });
+
+  protected alertMock(a: Alert): MockLabel | null {
+    return alertMockLabel(a, this.mode() ?? 'none');
+  }
+
+  protected kpiMock(k: KpiValue): MockLabel | null {
+    return kpiMockLabel(k, this.mode() ?? 'none');
+  }
+
+  protected reportMock(r: Report): MockLabel | null {
+    const d = this.dash.data();
+    const target = d?.kpis.find(k => k.code === r.kpiCode)?.targetSource;
+    return reportMockLabel(r, this.mode() ?? 'none', d?.compare ?? 'plan', target);
+  }
 
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;

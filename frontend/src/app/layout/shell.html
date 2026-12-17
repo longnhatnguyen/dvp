@@ -22,7 +22,7 @@
       @if (adminPages().length) {
         <div class="nav__group" role="group" aria-labelledby="nav-admin" [class.nav__group--desktop]="tabs().length > 0">
           <p class="nav__heading" id="nav-admin">Quản trị</p>
-          @for (p of adminPages(); track p.area) {
+          @for (p of adminPages(); track p.key) {
             <a class="nav__item" [routerLink]="'/' + p.path" routerLinkActive="active" ariaCurrentWhenActive="page">
               <app-icon [name]="p.icon" [size]="20" />
               <span class="nav__label">{{ p.navLabel }}</span>
@@ -46,6 +46,7 @@
             <app-icon name="scope" [size]="14" /><span>Lương: chỉ <span class="scope__name">{{ d.name }}</span><span class="scope__code">{{ d.code }}</span></span>
           </span>
         }
+        @if (canSync()) { <app-sync-button /> }
         <app-shell-menu [adminLinks]="tabs().length ? adminPages() : []" />
       </div>
     </header>

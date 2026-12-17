@@ -33,7 +33,13 @@ export interface KpiValue {
   sparklineLabels: string[];
   formula: string;
   tab: TabId;
+  /** Contract v1.4 mục 8: nguồn của value, previous, sparkline. Thiếu (API cũ) coi như "mock". */
+  source?: DataSource;
+  /** "mock": kế hoạch chưa có nguồn thật; "fixed": chỉ tiêu cố định; null: không có mục tiêu. */
+  targetSource?: 'mock' | 'fixed' | null;
 }
+
+export type DataSource = 'tos' | 'mock';
 
 export type ReportKind = 'bar-vs-line' | 'line' | 'stacked-bar' | 'hbar' | 'segments' | 'calendar' | 'waterfall';
 export type SeriesRole = 'actual' | 'compare' | 'part' | 'table';
@@ -75,6 +81,8 @@ export interface Report {
   calendar?: { date: string; value: number }[] | null;
   kpiCode?: string | null;
   note?: string | null;
+  /** Contract v1.4 mục 8: nguồn của chuỗi thực hiện. */
+  source?: DataSource | null;
 }
 
 export interface Alert {
@@ -94,6 +102,8 @@ export interface Alert {
   unit?: string | null;
   format?: ValueFormat | null;
   decimals?: number | null;
+  /** Nguồn số của cảnh báo (CR7, phase 2 sau review). */
+  source?: DataSource | null;
 }
 
 /** Contract mục 8: khác null khi số liệu chỉ tính trên phòng của người xem. */
@@ -113,6 +123,8 @@ export interface Dashboard {
   reports: Report[];
   alerts: Alert[];
   scope?: DashboardScope | null;
+  /** Contract v1.4: giờ UTC lần đồng bộ TOS thành công gần nhất. Chỉ có ở overview, throughput; null nếu chưa đồng bộ. */
+  lastSyncAt?: string | null;
 }
 
 export interface Meta {
@@ -120,4 +132,5 @@ export interface Meta {
   dataEnd: string;
   defaultPeriod: PeriodDto;
   simulated: boolean;
+  lastSyncAt?: string | null;
 }

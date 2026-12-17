@@ -9,6 +9,8 @@ import { TABS } from '../../core/tabs';
 import { AdminPage, Visibility, computeVisibility, diffLabels, permissionsOf } from './visibility';
 
 const ADMIN_LABEL: Record<AdminPage, string> = { users: 'Tài khoản', roles: 'Vai trò', audit: 'Nhật ký' };
+/** Trang của quyền `data:sync` (contract v1.4), cùng tên với menu. */
+const SYNC_LABELS = ['Đồng bộ dữ liệu', 'Kỳ ghi nhận chuyến tàu'];
 
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 
@@ -111,7 +113,7 @@ export class UserForm {
   });
   protected readonly preview = computed(() => {
     const v = this.visibility();
-    return { tabs: this.tabLabels(v, this.departmentCode()), admin: v.admin.map(a => ADMIN_LABEL[a]) };
+    return { tabs: this.tabLabels(v, this.departmentCode()), admin: [...v.admin.map(a => ADMIN_LABEL[a]), ...(v.sync ? SYNC_LABELS : [])] };
   });
   protected readonly change = computed(() => {
     const before = this.savedVisibility();
@@ -119,6 +121,7 @@ export class UserForm {
     const flat = (v: Visibility, dept: string | null) => [
       ...this.tabLabels(v, dept),
       ...v.admin.map(a => `Quản trị ${ADMIN_LABEL[a].toLowerCase()}`),
+      ...(v.sync ? SYNC_LABELS : []),
     ];
     const d = diffLabels(flat(before, this.user()?.department?.code ?? null), flat(this.visibility(), this.departmentCode()));
     const parts = [];

@@ -21,6 +21,8 @@ export interface Me {
   tabs: TabId[];
   workforceScope: WorkforceScope;
   admin: AdminArea[];
+  /** Contract v1.4 mục 5: có quyền `data:sync`. Thiếu (API cũ) coi là không. */
+  canSyncData?: boolean;
 }
 
 export const LOGIN_PATH = '/dang-nhap';
@@ -42,6 +44,18 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   { area: 'audit', path: 'quan-tri/nhat-ky', label: 'Xem nhật ký', navLabel: 'Nhật ký' },
 ];
 
+export interface SyncPage {
+  path: string;
+  label: string;
+  navLabel: string;
+}
+
+/** Trang cần quyền `data:sync` (contract v1.4 mục 12), nằm trong khu quản trị, sau 3 trang quản trị. */
+export const SYNC_PAGES: readonly SyncPage[] = [
+  { path: 'quan-tri/dong-bo', label: 'Đồng bộ dữ liệu', navLabel: 'Đồng bộ' },
+  { path: 'quan-tri/ky-ghi-nhan', label: 'Kỳ ghi nhận chuyến tàu', navLabel: 'Kỳ ghi nhận' },
+];
+
 /** Phần đường dẫn, bỏ query và fragment. */
 export function pathOf(url: string): string {
   return url.split(/[?#]/, 1)[0] || '/';
@@ -56,6 +70,10 @@ export function visibleAdminPages(me: Me | null): AdminPage[] {
   return ADMIN_PAGES.filter(p => me?.admin.includes(p.area));
 }
 
+export function visibleSyncPages(me: Me | null): readonly SyncPage[] {
+  return me?.canSyncData ? SYNC_PAGES : [];
+}
+
 /**
  * Trang đầu, contract mục 10: tab đầu tiên trong `me.tabs`, nếu không có thì trang quản trị đầu tiên được phép,
  * nếu cũng không có thì `/khong-co-quyen`. Chưa đăng nhập thì về trang đăng nhập.
@@ -64,11 +82,11 @@ export function homePath(me: Me | null): string {
   if (!me) return LOGIN_PATH;
   const tab = visibleTabs(me)[0];
   if (tab) return '/' + TABS.find(t => t.id === tab)!.path;
-  const admin = visibleAdminPages(me)[0];
+  const admin = visibleAdminPages(me)[0] ?? visibleSyncPages(me)[0];
   return admin ? '/' + admin.path : FORBIDDEN_PATH;
 }
 
-export type Requirement = { kind: 'tab'; tab: TabId } | { kind: 'admin'; area: AdminArea };
+export type Requirement = { kind: 'tab'; tab: TabId } | { kind: 'admin'; area: AdminArea } | { kind: 'sync'; label: string };
 
 /** Quyền cần có để mở một đường dẫn trong khung; null nếu đường dẫn không đòi quyền riêng. */
 export function requirementOf(url: string): Requirement | null {
@@ -76,12 +94,15 @@ export function requirementOf(url: string): Requirement | null {
   const tab = TABS.find(t => t.path === path);
   if (tab) return { kind: 'tab', tab: tab.id };
   const admin = ADMIN_PAGES.find(p => p.path === path);
-  return admin ? { kind: 'admin', area: admin.area } : null;
+  if (admin) return { kind: 'admin', area: admin.area };
+  const sync = SYNC_PAGES.find(p => p.path === path);
+  return sync ? { kind: 'sync', label: sync.label } : null;
 }
 
 export function requirementLabel(req: Requirement | null): string | null {
   if (!req) return null;
   if (req.kind === 'tab') return TABS.find(t => t.id === req.tab)?.label ?? null;
+  if (req.kind === 'sync') return req.label;
   return ADMIN_PAGES.find(p => p.area === req.area)?.label ?? null;
 }
 
@@ -89,6 +110,7 @@ export function canOpen(me: Me | null, url: string): boolean {
   if (!me) return false;
   const req = requirementOf(url);
   if (!req) return true;
+  if (req.kind === 'sync') return !!me.canSyncData;
   return req.kind === 'tab' ? me.tabs.includes(req.tab) : me.admin.includes(req.area);
 }
 
@@ -105,6 +127,7 @@ export function openableScreens(me: Me | null): NavEntry[] {
       return { label: t.label, path: '/' + t.path };
     }),
     ...visibleAdminPages(me).map(p => ({ label: p.label, path: '/' + p.path })),
+    ...visibleSyncPages(me).map(p => ({ label: p.label, path: '/' + p.path })),
   ];
 }
 
@@ -130,7 +153,7 @@ export function safeReturnUrl(raw: unknown): string | null {
   return path + url.search + url.hash;
 }
 
-/** Màn có trong app (trừ trang đăng nhập): trang đầu, 5 màn số liệu, 3 trang quản trị, đổi mật khẩu. */
+/** Màn có trong app (trừ trang đăng nhập): trang đầu, 5 màn số liệu, trang quản trị và đồng bộ, đổi mật khẩu. */
 function isKnownPath(path: string): boolean {
   return path === '/' || path === CHANGE_PASSWORD_PATH || requirementOf(path) !== null;
 }

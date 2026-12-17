@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, Signal, computed, inject, input } from '@angular/core';
 import { errorKind, retryAfterText, toProblem } from '../core/auth-rules';
 import { DashboardState } from '../core/dashboard-state';
+import { MockMode, PAGE_MOCK_LABEL } from '../core/data-source';
 import { formatDate } from '../core/format';
 import { Icon } from './icon';
 
@@ -31,11 +32,12 @@ export interface LoadState {
       @if (refreshing()) { <span class="page-head__busy" role="status">Đang cập nhật…</span> }
       @if (meta(); as m) {
         <span class="page-head__meta">
-          @if (m.simulated) {
-            <span class="chip-sim" title="Số liệu sinh tự động để minh hoạ giao diện, không phải số liệu thật của cảng">
-              <app-icon name="info" [size]="14" />Dữ liệu mô phỏng
+          @if (mockLabel(); as l) {
+            <span class="chip-sim" [title]="l.detail">
+              <app-icon name="info" [size]="14" />{{ l.text }}<span class="sr-only">. {{ l.detail }}</span>
             </span>
           }
+          @if (syncLine(); as s) { <span>{{ s }}</span> }
           <span>Số liệu đến {{ asOf(m.dataEnd) }}</span>
         </span>
       }
@@ -103,6 +105,14 @@ export class PageState {
   readonly title = input('');
   /** Nhãn kỳ của dữ liệu ĐANG hiển thị, lấy từ response (không phải kỳ đang chọn trên bộ lọc). */
   readonly periodLabel = input<string | null>(null);
+  /** Nguồn số của dữ liệu đang hiện (contract v1.4): quyết định nhãn ở hàng tiêu đề. null khi chưa có dữ liệu. */
+  readonly mock = input<MockMode | null>(null);
+  /** "Cập nhật lúc …" hoặc "Chưa đồng bộ": chỉ màn đọc số TOS (Tổng quan, Sản lượng) truyền vào. */
+  readonly syncLine = input<string | null>(null);
+  protected readonly mockLabel = computed(() => {
+    const m = this.mock();
+    return this.hasData() && m && m !== 'none' ? PAGE_MOCK_LABEL[m] : null;
+  });
 
   protected readonly placeholders = [1, 2, 3, 4, 5, 6];
   private readonly state = inject(DashboardState);

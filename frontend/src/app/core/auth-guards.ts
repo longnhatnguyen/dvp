@@ -34,6 +34,9 @@ export function adminGuard(area: AdminArea): CanActivateFn {
   return (_route, state) => inject(AuthService).canAdmin(area) || forbiddenTree(state.url);
 }
 
+/** Trang đồng bộ và kỳ ghi nhận: cần `data:sync` (contract v1.4, `me.canSyncData`). */
+export const syncGuard: CanActivateFn = (_route, state) => inject(AuthService).canSyncData() || forbiddenTree(state.url);
+
 function forbiddenTree(url: string): UrlTree {
   return inject(Router).createUrlTree([FORBIDDEN_PATH], { queryParams: { trang: trangParam(url) } });
 }

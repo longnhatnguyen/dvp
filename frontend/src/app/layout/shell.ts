@@ -3,18 +3,21 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth';
-import { AdminArea, pathOf, visibleAdminPages, visibleTabs } from '../core/auth-rules';
+import { AdminArea, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
 import { TABS, TabInfo } from '../core/tabs';
 import { Icon, IconName } from '../shared/icon';
+import { SyncButton } from '../features/sync/sync-button';
 import { FilterBar } from './filter-bar';
-import { ShellMenu } from './shell-menu';
+import { MenuLink, ShellMenu } from './shell-menu';
 
 export const ADMIN_ICONS: Record<AdminArea, IconName> = { users: 'user', roles: 'shield', audit: 'history' };
+/** Theo thứ tự SYNC_PAGES: Đồng bộ, Kỳ ghi nhận. */
+const SYNC_ICONS: IconName[] = ['refresh', 'anchor'];
 
 /** Khung sau đăng nhập: điều hướng theo quyền, thanh trên cùng, menu người dùng. Route cha của mọi màn trong app. */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FilterBar, Icon, ShellMenu],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, FilterBar, Icon, ShellMenu, SyncButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
@@ -33,9 +36,15 @@ export class Shell {
 
   /** Menu chỉ có mục được phép, không có mục xám (báo cáo UX mục 4). */
   protected readonly tabs = computed<TabInfo[]>(() => visibleTabs(this.auth.me()).map(id => TABS.find(t => t.id === id)!));
-  protected readonly adminPages = computed(() =>
-    visibleAdminPages(this.auth.me()).map(p => ({ ...p, icon: ADMIN_ICONS[p.area] })),
-  );
+  /** Khu quản trị: 3 trang quản trị theo `me.admin`, rồi 2 trang đồng bộ theo `me.canSyncData` (contract v1.4). */
+  protected readonly adminPages = computed<MenuLink[]>(() => {
+    const me = this.auth.me();
+    return [
+      ...visibleAdminPages(me).map(p => ({ key: p.area, path: p.path, navLabel: p.navLabel, icon: ADMIN_ICONS[p.area] })),
+      ...visibleSyncPages(me).map((p, i) => ({ key: p.path, path: p.path, navLabel: p.navLabel, icon: SYNC_ICONS[i] })),
+    ];
+  });
+  protected readonly canSync = computed(() => !!this.auth.me()?.canSyncData);
   /** Thanh đáy trên điện thoại: màn số liệu; tài khoản chỉ có quản trị thì là các trang quản trị. */
   protected readonly mobileCount = computed(() => this.tabs().length || this.adminPages().length);
 

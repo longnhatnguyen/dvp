@@ -52,6 +52,13 @@ export const ACTION_GROUPS: { label: string; options: ActionOption[] }[] = [
       { value: 'view.finance', label: 'Xem Tài chính' },
     ],
   },
+  {
+    label: 'Dữ liệu',
+    options: [
+      { value: 'sync', label: 'Đồng bộ TOS' },
+      { value: 'vessel', label: 'Sửa kỳ ghi nhận chuyến tàu' },
+    ],
+  },
 ];
 
 interface Filters {

@@ -11,6 +11,8 @@ export interface Visibility {
   admin: AdminPage[];
   /** Có tab:workforce:own mà chưa có phòng ban: server trả errors.departmentCode (contract mục 6). */
   needsDepartment: boolean;
+  /** Có `data:sync`: thấy nút Đồng bộ, trang lịch sử đồng bộ và kỳ ghi nhận (contract v1.4 mục 4, 5). */
+  sync: boolean;
 }
 
 export interface RoleLike {
@@ -37,6 +39,7 @@ export function computeVisibility(perms: ReadonlySet<string>, departmentCode: st
     workforceScope,
     admin,
     needsDepartment: perms.has('tab:workforce:own') && !departmentCode,
+    sync: perms.has('data:sync'),
   };
 }
 

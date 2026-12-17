@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import {
   TEMP_PASSWORD_FALLBACK, adminTargetReadOnly, sameRoleContent, sameUserContent, savedUserPermissions, temporaryPasswordMessage,
 } from './admin-rules';
-import { Role, UserSummary } from './admin.models';
+import { AUDIT_LABELS, PERMISSIONS, Role, UserSummary, describePermissions } from './admin.models';
 
 const role = (id: string, permissions: string[], over: Partial<Role> = {}): Role => ({
   id, name: id, description: null, permissions, userCount: 0, system: false, concurrencyStamp: 's1', ...over,
@@ -101,5 +101,22 @@ describe('temporaryPasswordMessage: 409 temporary_password hiện title của se
   it('không có title hoặc title rỗng: câu dự phòng chỉ đường đặt lại mật khẩu', () => {
     strictEqual(temporaryPasswordMessage(null), TEMP_PASSWORD_FALLBACK);
     strictEqual(temporaryPasswordMessage('   '), TEMP_PASSWORD_FALLBACK);
+  });
+});
+
+describe('quyền data:sync trong form vai trò (contract v1.4 mục 4)', () => {
+  it('có nhóm "Dữ liệu" với tên tiếng Việt, không hiện mã thô', () => {
+    const p = PERMISSIONS.find(x => x.code === 'data:sync');
+    strictEqual(p?.group, 'Dữ liệu');
+    strictEqual(p.name.includes(':'), false);
+  });
+  it('tóm tắt quyền của vai trò ghi bằng tên hiển thị', () => {
+    const text = describePermissions(['admin:users', 'data:sync']);
+    strictEqual(text.includes('Dữ liệu: đồng bộ TOS'), true);
+    strictEqual(text.includes('data:sync'), false);
+  });
+  it('nhật ký có nhãn cho sync.tos và vessel.period', () => {
+    strictEqual(AUDIT_LABELS['sync.tos'], 'Đồng bộ TOS');
+    strictEqual(AUDIT_LABELS['vessel.period'], 'Sửa kỳ ghi nhận chuyến tàu');
   });
 });

@@ -87,6 +87,16 @@
             <p class="field__hint"><app-icon name="lock" [size]="13" /> Nhóm này chỉ đọc: chỉ người giữ vai trò hệ thống mới thêm hoặc bỏ quyền quản trị.</p>
           }
         </fieldset>
+
+        <fieldset class="group">
+          <legend>Dữ liệu</legend>
+          @for (p of dataPerms; track p.code) {
+            <label class="opt" [class.locked]="isLocked(p.code)">
+              <input type="checkbox" [checked]="perms().has(p.code)" [disabled]="isLocked(p.code)" (change)="toggle(p.code, $any($event.target).checked)" />
+              <span><span class="opt__name">{{ p.name }}</span><span class="opt__hint">Bấm đồng bộ số sản lượng từ TOS, xem lịch sử đồng bộ, đổi kỳ ghi nhận của chuyến tàu</span></span>
+            </label>
+          }
+        </fieldset>
         @if (shownErrors().permissions; as e) { <p class="field__error"><app-icon name="critical" [size]="16" />{{ e }}</p> }
 
       </div>

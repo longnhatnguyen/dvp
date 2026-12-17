@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { MockLabel, reportHasData } from '../core/data-source';
 import { formatNumber, formatValue } from '../core/format';
 import { CompareMode, Direction, Report } from '../core/models';
 import { ThemeService } from '../core/theme';
@@ -25,6 +26,8 @@ export class ReportCard {
   readonly scope = input<string | null>(null);
   /** Chiều tốt của KPI gắn với báo cáo (qua report.kpiCode), để tô màu cột vượt ngưỡng. */
   readonly direction = input<Direction | null>(null);
+  /** Nhãn "Số mock"/"KH mock" (contract v1.4, nguồn số); null khi không cần gắn. */
+  readonly mock = input<MockLabel | null>(null);
 
   private readonly theme = inject(ThemeService);
 
@@ -37,12 +40,7 @@ export class ReportCard {
   protected readonly sort = signal<{ col: number; dir: 'asc' | 'desc' } | null>(null);
   protected readonly showInfo = signal(false);
 
-  protected readonly isEmpty = computed(() => {
-    const r = this.report();
-    if (r.kind === 'segments') return !(r.groups ?? []).some(g => g.parts.some(p => p.value > 0));
-    if (r.kind === 'calendar') return (r.calendar ?? []).length === 0;
-    return !r.series.some(s => s.data.some(v => v != null));
-  });
+  protected readonly isEmpty = computed(() => !reportHasData(this.report()));
 
   protected readonly option = computed(() => buildChartOption(this.report(), this.theme.palette(), this.compare(), this.direction()));
   protected readonly table = computed(() => buildTable(this.report(), this.compare()));

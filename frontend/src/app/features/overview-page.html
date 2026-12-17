@@ -1,5 +1,10 @@
-<app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" title="Tổng quan" [periodLabel]="dash.data()?.period?.label ?? null">
+<app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" title="Tổng quan" [periodLabel]="dash.data()?.period?.label ?? null"
+  [mock]="mode()" [syncLine]="syncLine()">
   @if (dash.data(); as d) {
+    @if (kpisEmpty()) {
+    <!-- Kỳ chưa có số (API trả 200 rỗng): không dựng câu kết luận và lưới ô "—". -->
+    <app-period-empty [periodLabel]="d.period.label" [whole]="empty()" />
+    } @else {
     <!-- Thứ tự đọc: kết luận → cần chú ý → các ô → biểu đồ. Điện thoại giữ nguyên thứ tự này. -->
     <section class="card brief" aria-labelledby="brief-title">
       <h2 id="brief-title" class="brief__label">Kết luận · so với {{ d.compare === 'yoy' ? 'cùng kỳ ' + (d.period.year - 1) : 'kế hoạch' }}</h2>
@@ -29,7 +34,7 @@
                     <app-icon [name]="a.severity" [size]="16" />
                   </span>
                   <span class="att__text">
-                    <span class="att__name">{{ a.title }}</span>
+                    <span class="att__name">{{ a.title }}@if (alertMock(a); as m) {<span class="tag-mock att__tag" [title]="m.detail">{{ m.text }}<span class="sr-only">. {{ m.detail }}</span></span>}</span>
                     <span class="att__detail">{{ alertDetail(a) }}</span>
                   </span>
                   <span class="sr-only">{{ a.severity === 'critical' ? 'Mức nghiêm trọng' : 'Mức cần theo dõi' }}</span>
@@ -45,14 +50,16 @@
     <section class="kpi-grid ov-kpis" aria-label="Chỉ số chính"
       [style.--cols-lg]="cols().lg" [style.--cols-md]="cols().md" [style.--cols-sm]="cols().sm">
       @for (k of d.kpis; track k.code) {
-        <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" [compare]="d.compare" [scope]="d.scope?.departmentName ?? null" />
+        <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" [compare]="d.compare" [scope]="d.scope?.departmentName ?? null" [mock]="kpiMock(k)" />
       }
     </section>
 
-    @if (d.reports.length) {
+    }
+
+    @if (d.reports.length && !empty()) {
       <section class="overview-reports" aria-label="Xu hướng theo tháng">
         @for (r of d.reports; track r.id) {
-          <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" />
+          <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" [mock]="reportMock(r)" />
         }
       </section>
     }

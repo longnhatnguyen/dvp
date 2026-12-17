@@ -1,5 +1,5 @@
 import { httpResource } from '@angular/common/http';
-import { Injectable, Signal, computed, inject, linkedSignal } from '@angular/core';
+import { Injectable, Signal, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -31,6 +31,15 @@ export class DashboardState {
   private readonly router = inject(Router);
 
   readonly meta = httpResource<Meta>(() => '/api/meta');
+
+  /** Tăng mỗi lần cần tải lại số của màn đang xem (sau một lần đồng bộ TOS, contract 12.1). */
+  private readonly reloadTick = signal(0);
+
+  /** Tải lại meta (`lastSyncAt`, `dataEnd`) và số của mọi màn đang mở. Giữ số cũ hiện mờ trong lúc tải. */
+  reloadAll(): void {
+    this.meta.reload();
+    this.reloadTick.update(n => n + 1);
+  }
 
   private readonly query = toSignal(
     this.router.events.pipe(
@@ -111,6 +120,10 @@ export class DashboardState {
         url: `/api/dashboard/${tab()}`,
         params: { periodType: this.periodType(), year: period.year, index: period.index, compare: this.compare() },
       };
+    });
+    const startTick = this.reloadTick();
+    effect(() => {
+      if (this.reloadTick() !== startTick) resource.reload();
     });
     // 401/403: xoá số cũ ngay (VAN_DIJK R1). Không giữ số kỳ trước dưới lớp mờ như khi mất mạng,
     // vì người xem có thể vừa mất quyền với chính số đó.

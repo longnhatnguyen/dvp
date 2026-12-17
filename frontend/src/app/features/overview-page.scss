@@ -64,6 +64,7 @@
 .att__icon--warning { background: var(--warning-soft); color: var(--warning-text); }
 .att__text { display: flex; flex-direction: column; min-width: 0; }
 .att__name { font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--text-1); }
+.att__tag { margin-left: 6px; vertical-align: 1px; }
 .att__detail { font-size: 13px; line-height: 1.4; color: var(--text-2); font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .att__detail { font-size: 14px; } }
 

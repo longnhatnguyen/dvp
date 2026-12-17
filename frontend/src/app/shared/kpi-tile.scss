@@ -24,6 +24,10 @@
 .tile__name { font-size: 13px; font-weight: 500; color: var(--text-2); }
 .tile__scope { font-weight: 400; color: var(--text-3); }
 .tile__chevron { color: var(--text-3); transition: color 0.15s; }
+// Ô hẹp (điện thoại): tên chỉ số giữ chỗ trước, nhãn nguồn số và nút ⓘ xuống dòng dưới, căn phải.
+.tile__head:has(.tile__tag) { flex-wrap: wrap; row-gap: 4px; }
+.tile__head:has(.tile__tag) .tile__name { flex: 1 1 8em; }
+.tile__tag { margin-left: auto; }
 
 // Số chính và trạng thái chung một hàng; ô hẹp thì trạng thái xuống dưới số.
 .tile__main { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
