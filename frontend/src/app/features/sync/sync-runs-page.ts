@@ -29,10 +29,6 @@ const STATUS_ICON: Record<SyncStatus, IconName> = { running: 'refresh', succeede
       }
       @if (runs.isLoading() && data()) { <span class="page-head__busy" role="status">Đang cập nhật…</span> }
     </div>
-    <p class="lead">
-      Mọi số của dashboard (container, RoRo, cổng, lưu bãi, doanh thu, chấm công) lấy từ TOS khi có người bấm
-      <b>Đồng bộ dữ liệu</b> ở thanh trên cùng. Chạy lại cùng khoảng ngày không làm nhân đôi số; lỗi giữa chừng thì số cũ giữ nguyên.
-    </p>
     <app-coming-soon class="auto" variant="inline" heading="Đồng bộ tự động" text="Hiện chỉ đồng bộ khi bấm tay." />
 
     @if (!data() && failure(); as f) {
@@ -113,7 +109,6 @@ const STATUS_ICON: Record<SyncStatus, IconName> = { running: 'refresh', succeede
   styleUrls: ['../admin/admin-shared.scss'],
   styles: `
     :host { display: block; }
-    .lead { margin: -8px 0 16px; max-width: 72ch; font-size: 14px; color: var(--text-2); }
     .auto { margin: -6px 0 16px; }
     .skel-row td { padding: 14px 12px; }
     .table-wrap { overflow-x: auto; }
