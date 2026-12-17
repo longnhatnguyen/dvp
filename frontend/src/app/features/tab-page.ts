@@ -10,11 +10,7 @@ import { PageState } from '../shared/page-state';
 import { PeriodEmpty } from '../shared/period-empty';
 import { ReportCard } from '../shared/report-card';
 
-/** Trang chi tiết dùng chung cho 4 tab: hàng KPI + lưới báo cáo. Tab lấy từ route data. */
-/** Báo cáo RoRo thuộc module RoRo (Function List), không hiện ở Container. */
-const RORO_REPORTS = new Set(['tp_roro_units', 'tp_roro_tonnes']);
-
-/** Trang chi tiết dùng chung cho các tab con của module Container: hàng KPI + lưới báo cáo. Tab lấy từ route data. */
+/** Trang chi tiết dùng chung cho các tab con của module Container và màn RoRo: hàng KPI + lưới báo cáo. Tab lấy từ route data. */
 @Component({
   selector: 'app-tab-page',
   imports: [KpiTile, ReportCard, PageState, PeriodEmpty, RouterLink, RouterLinkActive],
@@ -38,12 +34,12 @@ const RORO_REPORTS = new Set(['tp_roro_units', 'tp_roro_tonnes']);
         } @else {
         <section class="kpi-grid kpi-grid--fixed" aria-label="Chỉ số chính"
           [style.--kpi-cols-md]="kpiCols(d.kpis.length).md" [style.--kpi-cols-lg]="kpiCols(d.kpis.length).lg">
-          @for (k of d.kpis; track k.code) { <app-kpi-tile [kpi]="k" [scope]="d.scope?.departmentName ?? null" [loading]="loading()" /> }
+          @for (k of d.kpis; track k.code) { <app-kpi-tile [kpi]="k" [compareLabel]="d.compareLabel" [scope]="d.scope?.departmentName ?? null" [loading]="loading()" /> }
         </section>
         }
         <section class="report-grid" aria-label="Báo cáo chi tiết">
           @for (r of reports(); track r.id) {
-            <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" [wide]="isWide(r)"
+            <app-report-card [report]="r" [formula]="formulaOf(r)" [wide]="isWide(r)"
               [scope]="tab() === 'workforce' ? (d.scope?.departmentName ?? null) : null" [direction]="directionOf(r)" [loading]="loading()" />
           }
         </section>
@@ -115,7 +111,7 @@ export class TabPage {
     setTimeout(() => el.classList.remove('is-target'), 2000);
   }
 
-  protected readonly reports = computed<Report[]>(() => (this.dash.data()?.reports ?? []).filter(r => !RORO_REPORTS.has(r.id)));
+  protected readonly reports = computed<Report[]>(() => this.dash.data()?.reports ?? []);
 
   /** Kỳ chưa có số (API trả 200 rỗng): một khối gọn thay cho ô "—" và thẻ trống. */
   protected readonly empty = computed(() => {

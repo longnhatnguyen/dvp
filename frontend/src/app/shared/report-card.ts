@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { reportHasData } from '../core/data-source';
-import { CompareMode, Direction, Report } from '../core/models';
+import { Direction, Report } from '../core/models';
 import { ThemeService } from '../core/theme';
 import { buildChartOption } from './chart-options';
 import { NgTemplateOutlet } from '@angular/common';
@@ -8,7 +8,7 @@ import { Echart } from './echart';
 import { Icon } from './icon';
 import { RANK_NOUN, ReportRank } from './report-rank';
 import { ReportSegments } from './report-segments';
-import { TOP_N, collapseRanked, isRanked, missingLabel, rankWithOther } from './report-rules';
+import { TOP_N, axisUnit, collapseRanked, isRanked, missingLabel, rankWithOther } from './report-rules';
 import { DEPT_REPORT_ID, TableModel, buildTable, toSheet } from './report-table';
 import { toXlsx } from './xlsx';
 
@@ -28,7 +28,6 @@ import { toXlsx } from './xlsx';
 })
 export class ReportCard {
   readonly report = input.required<Report>();
-  readonly compare = input<CompareMode>('yoy');
   /** Công thức của KPI gắn với báo cáo (nếu có) — hiện khi bấm ⓘ. */
   readonly formula = input<string | null>(null);
   readonly wide = input(false);
@@ -53,16 +52,18 @@ export class ReportCard {
   protected readonly isEmpty = computed(() => !reportHasData(this.report()));
   protected readonly ranked = computed(() => isRanked(this.report()));
   protected readonly missing = computed(() => missingLabel(this.report()));
+  /** "ngày" hoặc "tháng" theo trục của biểu đồ. */
+  protected readonly axisWord = computed(() => axisUnit(this.report()));
 
-  protected readonly option = computed(() => buildChartOption(this.report(), this.theme.palette(), this.compare(), this.direction()));
-  protected readonly table = computed(() => buildTable(this.report(), this.compare()));
+  protected readonly option = computed(() => buildChartOption(this.report(), this.theme.palette(), this.direction()));
+  protected readonly table = computed(() => buildTable(this.report()));
 
   protected readonly rows = computed(() => this.sorted(this.table().rows));
 
   /** Bảng trong thẻ xếp hạng: Top N + "Khác (N)" như biểu đồ; dòng Khác luôn đứng cuối. Bản phóng to dùng `rows`. */
   protected readonly cardRows = computed(() => {
     if (!this.ranked()) return this.rows();
-    const all = buildTable(collapseRanked(this.report(), TOP_N), this.compare()).rows;
+    const all = buildTable(collapseRanked(this.report(), TOP_N)).rows;
     if (all.length === this.table().rows.length) return this.rows();
     return [...this.sorted(all.slice(0, -1)), all[all.length - 1]];
   });

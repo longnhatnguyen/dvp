@@ -20,20 +20,20 @@ function dept(pay: (number | null)[], heads: (number | null)[], income: (number 
 
 test('bảng theo phòng: tổng các số hiển thị lệch Tổng hiển thị thì có ghi chú làm tròn', () => {
   // 1,234 + 1,234 + 1,234 tỷ hiện 1,23 ×3 = 3,69, còn Tổng từ số thô 3,702 hiện 3,70.
-  const t = buildTable(dept([1.234e9, 1.234e9, 1.234e9], [10, 20, 30], [15e6, 16e6, 17e6]), 'plan');
+  const t = buildTable(dept([1.234e9, 1.234e9, 1.234e9], [10, 20, 30], [15e6, 16e6, 17e6]));
   assert.deepEqual(t.rows.map(r => r[1].text), ['1,23', '1,23', '1,23']);
   assert.equal(t.footer![1].text, '3,70');
   assert.equal(t.footnote, ROUNDING_NOTE);
 });
 
 test('bảng theo phòng: cộng các số hiển thị khớp Tổng thì không có ghi chú', () => {
-  const t = buildTable(dept([1.2e9, 2.3e9], [10, 20], [15e6, 16e6]), 'plan');
+  const t = buildTable(dept([1.2e9, 2.3e9], [10, 20], [15e6, 16e6]));
   assert.equal(t.footer![1].text, '3,50');
   assert.equal(t.footnote, undefined);
 });
 
 test('bảng theo phòng: cột mọi dòng đều null thì Tổng ghi "—"', () => {
-  const t = buildTable(dept([null, null], [10, 20], [null, null]), 'plan');
+  const t = buildTable(dept([null, null], [10, 20], [null, null]));
   assert.equal(t.footer![1].text, '—');
   assert.equal(t.footer![1].raw, null);
   assert.equal(t.footer![3].text, '—');

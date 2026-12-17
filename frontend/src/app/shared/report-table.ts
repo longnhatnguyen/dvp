@@ -1,5 +1,6 @@
 import { formatDate, formatNumber, formatSignedPercent, formatValue } from '../core/format';
-import { CompareMode, Report, Series, ValueFormat } from '../core/models';
+import { Report, Series, ValueFormat } from '../core/models';
+import { axisUnit, barLineSeries } from './report-rules';
 import type { XlsxSheet } from './xlsx';
 
 export interface TableColumn {
@@ -95,8 +96,13 @@ function deptTable(report: Report): TableModel {
   };
 }
 
+/** Tiêu đề cột thời gian: "Ngày" hoặc "Tháng" theo trục (contract v1.7 mục 15.4). */
+function axisLabel(report: Report): string {
+  return axisUnit(report) === 'ngày' ? 'Ngày' : 'Tháng';
+}
+
 /** Bảng tương ứng với mọi biểu đồ — để đọc số chính xác và đảm bảo tiếp cận khi không xem được màu. */
-export function buildTable(report: Report, compare: CompareMode): TableModel {
+export function buildTable(report: Report): TableModel {
   if (report.id === DEPT_REPORT_ID && report.kind === 'hbar') return deptTable(report);
   switch (report.kind) {
     case 'segments':
@@ -118,23 +124,19 @@ export function buildTable(report: Report, compare: CompareMode): TableModel {
       };
 
     case 'bar-vs-line': {
-      const [actual, comparison] = report.series;
-      const ratioLabel = compare === 'plan' ? `% ${comparison.name.toLowerCase()}` : 'Tăng trưởng';
+      const { actual, comparison } = barLineSeries(report);
+      if (!comparison) return buildTable({ ...report, kind: 'line' });
       return {
         columns: [
-          { label: 'Tháng', numeric: false }, { label: actual.name, numeric: true },
-          { label: comparison.name, numeric: true }, { label: ratioLabel, numeric: true },
+          { label: axisLabel(report), numeric: false }, { label: actual.name, numeric: true },
+          { label: comparison.name, numeric: true }, { label: 'Tăng trưởng', numeric: true },
         ],
         rows: report.categories
           .map((c, i) => {
             const a = actual.data[i];
             const b = comparison.data[i];
             const ratio: Cell =
-              a == null || b == null || b === 0
-                ? { text: '—', raw: null }
-                : compare === 'plan'
-                  ? num((a / b) * 100, 'percent', 1, '%')
-                  : { text: formatSignedPercent((a / b - 1) * 100), raw: (a / b - 1) * 100 };
+              a == null || b == null || b === 0 ? { text: '—', raw: null } : { text: formatSignedPercent((a / b - 1) * 100), raw: (a / b - 1) * 100 };
             return { has: a != null || b != null, row: [text(c), seriesCell(report, actual, a), seriesCell(report, comparison, b), ratio] };
           })
           .filter(r => r.has)
@@ -145,7 +147,7 @@ export function buildTable(report: Report, compare: CompareMode): TableModel {
     default: {
       const isMonthly = report.kind !== 'hbar';
       const columns: TableColumn[] = [
-        { label: isMonthly ? 'Tháng' : 'Hạng mục', numeric: false },
+        { label: isMonthly ? axisLabel(report) : 'Hạng mục', numeric: false },
         ...report.series.map(s => ({ label: s.role === 'actual' && !isMonthly ? report.unit : s.name, numeric: true })),
       ];
       const withTotal = report.kind === 'stacked-bar';

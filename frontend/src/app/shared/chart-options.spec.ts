@@ -24,7 +24,7 @@ function hbarReport(id: string, kpiCode: string, unit: string, format: 'percent'
 }
 
 function barColors(r: Report, direction: 'HigherBetter' | 'LowerBetter') {
-  const o = buildChartOption(r, P, 'plan', direction) as unknown as { series: { data: Bar[] }[] };
+  const o = buildChartOption(r, P, direction) as unknown as { series: { data: Bar[] }[] };
   return o.series[0].data.map(b => b.itemStyle.color);
 }
 

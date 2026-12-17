@@ -1,8 +1,8 @@
 import { axisScale, formatScaled, formatSignedPercent, formatValue } from '../core/format';
-import { CompareMode, Direction, Report, Threshold } from '../core/models';
+import { Direction, Report, Threshold } from '../core/models';
 import { ChartPalette } from '../core/theme';
 import { ChartOption } from './echart';
-import { missingIndices, runs } from './report-rules';
+import { axisUnit, barLineSeries, missingIndices, runs } from './report-rules';
 
 interface TooltipParam {
   seriesName: string;
@@ -70,9 +70,9 @@ function barStatus(v: number | null, thresholds: Threshold[], bad: 'up' | 'down'
 }
 
 /** Dựng option ECharts theo loại báo cáo. Mọi biểu đồ dùng 1 trục giá trị duy nhất. */
-export function buildChartOption(report: Report, p: ChartPalette, compare: CompareMode, direction: Direction | null = null): ChartOption | null {
+export function buildChartOption(report: Report, p: ChartPalette, direction: Direction | null = null): ChartOption | null {
   switch (report.kind) {
-    case 'bar-vs-line': return barVsLine(report, p, compare);
+    case 'bar-vs-line': return barVsLine(report, p);
     case 'line': return lines(report, p);
     case 'stacked-bar': return stacked(report, p);
     case 'hbar': return hbar(report, p, direction);
@@ -179,11 +179,12 @@ function missingArea(report: Report, p: ChartPalette): object | undefined {
 /** Dòng tooltip cho tháng không có số liệu. */
 function missingRow(report: Report, params: TooltipParam[]): string {
   const i = (params[0] as TooltipParam & { dataIndex?: number })?.dataIndex;
-  return i != null && missingIndices(report).includes(i) ? '<div style="margin-top:2px;opacity:.75">Không có số liệu tháng này</div>' : '';
+  return i != null && missingIndices(report).includes(i) ? `<div style="margin-top:2px;opacity:.75">Không có số liệu ${axisUnit(report)} này</div>` : '';
 }
 
-function barVsLine(report: Report, p: ChartPalette, compare: CompareMode): ChartOption {
-  const [actual, comparison] = report.series;
+/** Cột thực hiện + đường so sánh. Tên đường lấy từ `series[role=compare].name` của API ("Năm 2025", "Kỳ trước …"). */
+function barVsLine(report: Report, p: ChartPalette): ChartOption {
+  const { actual, comparison } = barLineSeries(report);
   const highlight = new Set(report.highlight ?? []);
   return {
     ...base(p),
@@ -195,9 +196,7 @@ function barVsLine(report: Report, p: ChartPalette, compare: CompareMode): Chart
         const a = params.find(x => x.seriesName === actual.name)?.value as number | null | undefined;
         const c = params.find(x => x.seriesName === comparison?.name)?.value as number | null | undefined;
         if (a == null || c == null || c === 0) return missingRow(report, params);
-        const label = compare === 'plan' ? `% ${esc(comparison.name.toLowerCase())}` : 'Tăng trưởng';
-        const value = compare === 'plan' ? `${formatValue((a / c) * 100, 'percent', 1, '%')}` : formatSignedPercent((a / c - 1) * 100);
-        return `<div style="display:flex;gap:12px;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid ${p.grid}"><span>${label}</span><b>${value}</b></div>`;
+        return `<div style="display:flex;gap:12px;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid ${p.grid}"><span>Tăng trưởng</span><b>${formatSignedPercent((a / c - 1) * 100)}</b></div>`;
       }),
     },
     xAxis: categoryAxis(report, p),
@@ -222,7 +221,7 @@ function barVsLine(report: Report, p: ChartPalette, compare: CompareMode): Chart
         symbol: 'circle',
         symbolSize: 6,
         showSymbol: true,
-        lineStyle: { color: p.compare, width: 2, type: compare === 'plan' ? 'dashed' : 'solid' },
+        lineStyle: { color: p.compare, width: 2, type: 'solid' },
         itemStyle: { color: p.compare, borderColor: p.surface, borderWidth: 2 },
         z: 3,
       },

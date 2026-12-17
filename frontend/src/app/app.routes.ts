@@ -38,11 +38,10 @@ export const routes: Routes = [
       // Đường dẫn cũ: giữ cho link đã chia sẻ.
       { path: 'san-luong', redirectTo: 'container/san-luong' },
       { path: 'khai-thac', redirectTo: 'container/khai-thac' },
+      // Module RoRo (contract v1.7): `GET /api/dashboard/roro`. Route `/roro` (contract ghi `/ro-ro`): giữ `/ro-ro` làm đường dẫn phụ.
+      { path: 'roro', title: 'RoRo · Cảng Đình Vũ', data: { tab: 'roro' }, canActivate: [tabGuard('roro')], loadComponent: tabPage },
+      { path: 'ro-ro', redirectTo: 'roro' },
       // Module chưa có dữ liệu: "Đang phát triển".
-      {
-        path: 'roro', title: 'RoRo · Cảng Đình Vũ', canActivate: [anyTabGuard(['throughput', 'operations'])], loadComponent: comingSoon,
-        data: { heading: 'RoRo', text: 'Báo cáo xe RoRo (số xe, khối lượng) theo tháng, hãng và chuyến tàu đang được hoàn thiện. Số liệu RoRo đã được đồng bộ từ TOS.' },
-      },
       {
         path: 'hang-roi', title: 'Hàng rời · Cảng Đình Vũ', canActivate: [anyTabGuard(['throughput', 'operations'])], loadComponent: comingSoon,
         data: { heading: 'Hàng rời', text: 'Số liệu hàng rời sẽ nhập từ file Excel. Chức năng nhập đang chờ mẫu file từ phòng nghiệp vụ.' },

@@ -50,6 +50,16 @@ export class KpiTile {
   readonly scope = input<string | null>(null);
   /** Đang tải số của kỳ mới: giữ khung ô, thay phần số bằng khung xương. */
   readonly loading = input(false);
+  /** Nhãn kỳ so sánh của API (contract v1.7 `compareLabel`, vd "Kỳ trước 01–17/11/2026", "Cùng kỳ 2025"). */
+  readonly compareLabel = input<string | null>(null);
+
+  /** Nhãn dòng so sánh; thiếu thì "Cùng kỳ". */
+  protected readonly cmpLabel = computed(() => this.compareLabel() || 'Cùng kỳ');
+  /** Như trên, viết thường chữ đầu để ghép sau "so với". */
+  protected readonly cmpLower = computed(() => {
+    const l = this.cmpLabel();
+    return l.charAt(0).toLowerCase() + l.slice(1);
+  });
 
   protected readonly showFormula = signal(false);
 
@@ -101,7 +111,7 @@ export class KpiTile {
     const trend = this.trend();
     return kpiComparisons(k).map(c => ({
       kind: c.kind,
-      label: c.kind === 'yoy' ? 'Cùng kỳ' : c.label,
+      label: c.kind === 'yoy' ? this.cmpLabel() : c.label,
       reference: keepUnit(c.reference),
       delta: keepUnit(c.gap.text),
       tone: c.kind === 'plan' && st ? st : c.kind === 'yoy' && trend ? `trend-${trend.tone}` : 'neutral',

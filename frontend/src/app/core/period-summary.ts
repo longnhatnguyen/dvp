@@ -3,7 +3,8 @@ import { Alert, Dashboard, KpiValue } from './models';
 
 /**
  * Câu kết luận kỳ ở đầu Tổng quan, sinh bằng mẫu câu (không dùng LLM, không gửi số ra ngoài).
- * Contract v1.6: chỉ còn so cùng kỳ năm trước. Gồm các vế về sản lượng, lượt tàu (vế nào có trong payload mới nói),
+ * Contract v1.7: so theo `compareLabel` (kỳ trước hoặc cùng kỳ). Gồm các vế về sản lượng, lượt tàu, số xe RoRo (vế nào
+ * có trong payload mới nói),
  * rồi các mục vượt ngưỡng lấy từ danh sách cảnh báo. Số trong câu lấy từ cùng hàm `gap()` với ô KPI.
  */
 
@@ -11,6 +12,7 @@ import { Alert, Dashboard, KpiValue } from './models';
 const HEADLINE: { code: string; name: string }[] = [
   { code: 'teu', name: 'sản lượng' },
   { code: 'vessel_calls', name: 'lượt tàu' },
+  { code: 'roro_units', name: 'số xe RoRo' },
 ];
 
 /** Số mục nghiêm trọng được gọi tên; quá số này thì ghi "và N mục khác". */
@@ -29,13 +31,13 @@ function magnitude(k: KpiValue, g: Gap): string {
   return g.pct ?? g.abs;
 }
 
-/** Vế so cùng kỳ. Số hoặc mốc âm thì % không có nghĩa: nói thẳng hai con số. */
-function clause(k: KpiValue, name: string): string | null {
+/** Vế so với kỳ so sánh (`ref`: "cùng kỳ", "kỳ trước"). Số hoặc mốc âm thì % không có nghĩa: nói thẳng hai con số. */
+function clause(k: KpiValue, name: string, ref: string): string | null {
   if (k.value == null || k.previous == null) return null;
   if (k.value < 0 || k.previous < 0)
-    return `${name} ${formatShort(k.value, k.format, k.decimals)} (cùng kỳ ${formatShort(k.previous, k.format, k.decimals)})`;
+    return `${name} ${formatShort(k.value, k.format, k.decimals)} (${ref} ${formatShort(k.previous, k.format, k.decimals)})`;
   const g = gap(k.value, k.previous, k.format, k.decimals, k.unit);
-  if (g.met) return `${name} bằng cùng kỳ`;
+  if (g.met) return `${name} bằng ${ref}`;
   return `${name} ${g.sign > 0 ? 'tăng' : 'giảm'} ${magnitude(k, g)}`;
 }
 
@@ -55,15 +57,16 @@ function exceptions(d: Dashboard): string {
 }
 
 export function periodSummary(d: Dashboard): string {
+  const ref = d.compare === 'prev' ? 'kỳ trước' : 'cùng kỳ';
   const clauses = HEADLINE.map(h => {
     const k = d.kpis.find(x => x.code === h.code);
-    return k ? clause(k, h.name) : null;
+    return k ? clause(k, h.name, ref) : null;
   }).filter((c): c is string => c !== null);
   const hasHeadlineKpi = HEADLINE.some(h => d.kpis.some(k => k.code === h.code));
 
   const parts: string[] = [];
-  if (clauses.length) parts.push(`So với cùng kỳ ${d.period.year - 1}, ${clauses.join(', ')}`);
-  else if (hasHeadlineKpi) parts.push('Chưa có số liệu cùng kỳ năm trước để so sánh');
+  if (clauses.length) parts.push(`So với ${lowerFirst(d.compareLabel || `Cùng kỳ ${d.period.year - 1}`)}, ${clauses.join(', ')}`);
+  else if (hasHeadlineKpi) parts.push(`Chưa có số liệu ${d.compare === 'prev' ? 'kỳ trước' : 'cùng kỳ năm trước'} để so sánh`);
   const ex = exceptions(d);
   if (ex) parts.push(ex);
   return parts.map(p => p + '.').join(' ');

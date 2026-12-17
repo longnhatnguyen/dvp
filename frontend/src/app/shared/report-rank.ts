@@ -4,7 +4,7 @@ import { Report } from '../core/models';
 import { TOP_N, rankWithOther } from './report-rules';
 
 /** Danh từ đếm của thẻ xếp hạng, cho "Tổng cộng 14 hãng". */
-export const RANK_NOUN: Record<string, string> = { tp_lines: 'hãng' };
+export const RANK_NOUN: Record<string, string> = { tp_lines: 'hãng', rr_operators: 'hãng' };
 
 /**
  * Xếp hạng thanh ngang (mẫu mix-and-operators.png): thẻ gọn Top 5 + "Khác (N)" + dòng tổng; bản phóng to (`all`) hiện đủ.

@@ -5,13 +5,12 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { errorKind, toProblem } from './auth-rules';
 import { CompareMode, Dashboard, Meta, PeriodType, TabId } from './models';
+import {
+  ALL_PERIOD_TYPES, DataRange, PeriodOption, PeriodSel, compareModesFor, effectiveCompare, periodOptions, periodParams, periodUrl,
+  resolvePeriod, selectionLabel,
+} from './period-rules';
 
-export interface PeriodOption {
-  value: string; // "2026-11"
-  year: number;
-  index: number;
-  label: string;
-}
+export type { PeriodOption } from './period-rules';
 
 /** Lỗi không được giữ số cũ: hết phiên (401) hoặc thiếu quyền (403). */
 function dropsData(error: unknown): boolean {
@@ -20,11 +19,10 @@ function dropsData(error: unknown): boolean {
   return kind === 'unauthenticated' || kind === 'forbidden' || kind === 'must_change';
 }
 
-const TYPE_LABEL: Record<PeriodType, string> = { month: 'Tháng', quarter: 'Quý', year: 'Năm' };
-
 /**
  * Bộ lọc dùng chung cho mọi màn hình. Nguồn sự thật là query string của URL
- * (?period=month&year=2026&index=11) → chia sẻ link là mở đúng kỳ đang xem.
+ * (?period=month&year=2026&index=11, ?period=day&date=…, ?period=custom&from=…&to=…, &compare=prev) → chia sẻ link là
+ * mở đúng kỳ đang xem.
  */
 @Injectable({ providedIn: 'root' })
 export class DashboardState {
@@ -49,58 +47,79 @@ export class DashboardState {
     { initialValue: this.router.parseUrl(this.router.url).queryParamMap },
   );
 
-  private readonly dataEnd = computed(() => {
-    const end = this.meta.hasValue() ? this.meta.value().dataEnd : undefined;
-    return end ? { year: +end.slice(0, 4), month: +end.slice(5, 7) } : null;
+  /** Khoảng ngày có dữ liệu (contract mục 8). */
+  readonly range = computed<DataRange | null>(() => {
+    const m = this.meta.hasValue() ? this.meta.value() : undefined;
+    return m?.dataStart && m.dataEnd ? { dataStart: m.dataStart, dataEnd: m.dataEnd } : null;
   });
 
-  readonly periodType = computed<PeriodType>(() => {
-    const p = this.query().get('period');
-    return p === 'quarter' || p === 'year' ? p : 'month';
+  /** Kiểu kỳ API nhận (contract 15.5), theo thứ tự của meta; thiếu thì dùng danh sách mặc định. */
+  readonly periodTypes = computed<PeriodType[]>(() => {
+    const list = this.meta.hasValue() ? this.meta.value().periodTypes : undefined;
+    return (list ?? ALL_PERIOD_TYPES).filter(t => ALL_PERIOD_TYPES.includes(t));
   });
 
-  /** Contract v1.6: chỉ còn so cùng kỳ năm trước. Tham số `compare` cũ trên URL được bỏ qua. */
-  readonly compare = computed<CompareMode>(() => 'yoy');
+  readonly maxCustomDays = computed(() => (this.meta.hasValue() ? this.meta.value().maxCustomDays : undefined) ?? 366);
 
-  /** Danh sách kỳ có dữ liệu, mới nhất trước. */
+  /** Kỳ đang chọn; null khi chưa có meta. */
+  readonly selection = computed<PeriodSel | null>(() => {
+    const range = this.range();
+    return range ? resolvePeriod(this.query(), range) : null;
+  });
+
+  readonly periodType = computed<PeriodType>(() => this.selection()?.type ?? 'month');
+
+  /** Danh sách kỳ cho kiểu chọn theo danh sách (tháng, quý, năm, tuần), mới nhất trước. */
   readonly options = computed<PeriodOption[]>(() => {
-    const meta = this.meta.hasValue() ? this.meta.value() : undefined;
-    const end = this.dataEnd();
-    if (!meta || !end) return [];
-    const start = { year: +meta.dataStart.slice(0, 4), month: +meta.dataStart.slice(5, 7) };
+    const range = this.range();
     const type = this.periodType();
-    const result: PeriodOption[] = [];
-    for (let y = end.year; y >= start.year; y--) {
-      const lastIndex =
-        type === 'year' ? 1 : type === 'quarter' ? (y === end.year ? Math.ceil(end.month / 3) : 4) : y === end.year ? end.month : 12;
-      // Dữ liệu thật có thể bắt đầu giữa năm. Bỏ các tháng/quý trước DataStart, vì API trả 400 cho các kỳ đó.
-      const firstIndex = y !== start.year || type === 'year' ? 1 : type === 'quarter' ? Math.ceil(start.month / 3) : start.month;
-      for (let i = lastIndex; i >= firstIndex; i--) {
-        const partial = y === end.year && ((type === 'year' && end.month !== 12) || (type === 'quarter' && i === Math.ceil(end.month / 3) && end.month % 3 !== 0));
-        const label = type === 'year' ? `Năm ${y}` : `${TYPE_LABEL[type]} ${i}/${y}`;
-        result.push({ value: `${y}-${i}`, year: y, index: i, label: partial ? `${label} (lũy kế)` : label });
-      }
-    }
-    return result;
+    if (!range || (type !== 'month' && type !== 'quarter' && type !== 'year' && type !== 'week')) return [];
+    return periodOptions(type, range);
   });
 
-  /** Kỳ đang chọn — mặc định là kỳ mới nhất có dữ liệu. */
+  /** Kỳ theo danh sách đang chọn (tháng, quý, năm, tuần). */
   readonly selected = computed<PeriodOption | null>(() => {
-    const options = this.options();
-    if (options.length === 0) return null;
-    const q = this.query();
-    const year = Number(q.get('year'));
-    const index = Number(q.get('index') ?? 1);
-    return options.find(o => o.year === year && o.index === (this.periodType() === 'year' ? 1 : index)) ?? options[0];
+    const sel = this.selection();
+    if (!sel || !('index' in sel)) return null;
+    return this.options().find(o => o.year === sel.year && o.index === sel.index) ?? null;
   });
+
+  /** Nhãn kỳ đang chọn, cho dòng "Đang tải số liệu …". */
+  readonly selectionLabel = computed(() => {
+    const sel = this.selection();
+    return sel ? selectionLabel(sel) : '';
+  });
+
+  /** Kiểu so sánh được chọn trên bộ lọc (contract 15.2). */
+  readonly compareModes = computed<CompareMode[]>(() => {
+    const modes = this.meta.hasValue() ? this.meta.value().compareModes : undefined;
+    return compareModesFor(this.periodType(), modes ?? ['prev', 'yoy']);
+  });
+  readonly compare = computed<CompareMode>(() => effectiveCompare(this.periodType(), this.query().get('compare')));
+
+  /** Lỗi 400 theo trường của kỳ đang chọn (`errors.date`, `from`, `to`…), hiện cạnh ô trên bộ lọc. */
+  readonly fieldErrors = signal<Record<string, string>>({});
 
   setPeriodType(type: PeriodType): void {
-    this.navigate({ period: type, year: null, index: null });
+    const range = this.range();
+    if (!range) return;
+    this.navigate(periodUrl(resolvePeriod({ get: k => (k === 'period' ? type : null) }, range)));
   }
 
+  setSelection(sel: PeriodSel): void {
+    this.navigate(periodUrl(sel));
+  }
+
+  /** Kỳ theo danh sách: giá trị "năm-số thứ tự" của ô chọn. */
   setPeriod(value: string): void {
-    const [year, index] = value.split('-');
-    this.navigate({ year, index });
+    const type = this.periodType();
+    if (type !== 'month' && type !== 'quarter' && type !== 'year' && type !== 'week') return;
+    const [year, index] = value.split('-').map(Number);
+    this.setSelection({ type, year, index });
+  }
+
+  setCompare(mode: CompareMode): void {
+    this.navigate({ compare: mode === 'yoy' ? null : mode });
   }
 
   /**
@@ -111,12 +130,16 @@ export class DashboardState {
    */
   dashboard(tab: Signal<TabId>) {
     const resource = httpResource<Dashboard>(() => {
-      const period = this.selected();
-      if (!period) return undefined;
-      return {
-        url: `/api/dashboard/${tab()}`,
-        params: { periodType: this.periodType(), year: period.year, index: period.index, compare: this.compare() },
-      };
+      const sel = this.selection();
+      if (!sel) return undefined;
+      return { url: `/api/dashboard/${tab()}`, params: periodParams(sel, this.compare()) };
+    });
+    // 400 theo trường: đưa lên bộ lọc để hiện cạnh ô (contract 15.1). Có số mới hoặc lỗi khác thì xoá.
+    effect(() => {
+      const err = resource.error();
+      const p = err ? toProblem(err) : null;
+      const errors = p?.status === 400 ? Object.fromEntries(Object.entries(p.errors).map(([k, v]) => [k, v[0]])) : {};
+      if (!resource.isLoading()) this.fieldErrors.set(errors);
     });
     const startTick = this.reloadTick();
     effect(() => {

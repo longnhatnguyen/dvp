@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Report } from '../core/models';
-import { collapseRanked, isRanked, missingIndices, missingLabel, rankWithOther, runs } from './report-rules';
+import { axisUnit, barLineSeries, collapseRanked, isRanked, missingIndices, missingLabel, rankWithOther, runs } from './report-rules';
 
 // Số thật tp_lines tháng 5/2026: 14 hãng.
 const CATS = ['SIT', 'C89', 'NOS', 'HAS', 'SKR', 'SNL', 'SOC', 'SOC1', 'HMM', 'WHL', 'SOC2', 'COS', 'FES', 'AEL'];
@@ -79,4 +79,31 @@ test('collapseRanked: bảng trong thẻ giữ Top 5 theo thứ tự hạng, m�
   assert.deepEqual(c.series[0].data, [10697, 2772, 2257, 493, 488, 551]);
   assert.equal(c.series[1].data[5], 8); // 9 hãng còn lại, một hãng không có số lượt tàu
   assert.equal(collapseRanked({ ...r, categories: CATS.slice(0, 6), series: [{ ...r.series[0], data: VALS.slice(0, 6) }] }, 5).categories.length, 6);
+});
+
+test('trục theo ngày (v1.7): ô thiếu số ghi "ngày", ô null sau dataEnd không tính', () => {
+  const r = {
+    id: 'ov_teu', kind: 'bar-vs-line', categories: ['01/12', '02/12', '03/12', '04/12'],
+    series: [
+      { name: 'Thực hiện', role: 'actual', data: [5, null, 7, null] },
+      { name: 'Năm 2025', role: 'compare', data: [1, 2, 3, 4] },
+    ],
+  } as unknown as Report;
+  assert.equal(axisUnit(r), 'ngày');
+  assert.deepEqual(missingIndices(r), [1]);
+  assert.equal(missingLabel(r), '02/12');
+  assert.equal(axisUnit({ categories: ['T1', 'T2'] }), 'tháng');
+  assert.equal(axisUnit({ categories: ['T1/26', 'T2/26'] }), 'tháng');
+});
+
+test('cột-đường: chuỗi so sánh lấy theo role, không theo vị trí', () => {
+  const r = {
+    series: [
+      { name: 'Kỳ trước 08/09–14/10/2026', role: 'compare', data: [1] },
+      { name: 'Thực hiện', role: 'actual', data: [2] },
+    ],
+  } as unknown as Report;
+  const s = barLineSeries(r);
+  assert.equal(s.actual.name, 'Thực hiện');
+  assert.equal(s.comparison?.name, 'Kỳ trước 08/09–14/10/2026');
 });

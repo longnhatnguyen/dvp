@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
 import { lastSyncText, periodIsEmpty } from '../core/data-source';
-import { Dashboard, Report } from '../core/models';
+import { Report } from '../core/models';
 import { alertDetail, periodSummary } from '../core/period-summary';
 import { tabPath } from '../core/tabs';
 import { Icon } from '../shared/icon';
@@ -14,12 +14,6 @@ import { ReportCard } from '../shared/report-card';
 /** Số mục "Cần chú ý" hiện sẵn: vừa một hàng ở máy tính. Phần còn lại mở bằng nút "+N mục". */
 const ALERTS_SHOWN = 4;
 
-/**
- * KPI chưa thuộc module có dữ liệu (Function List, CR7 17/12): Tổng quan chỉ hiện Container (và RoRo khi có).
- * API v1.6 vẫn trả doanh thu và năng suất lao động; lọc theo mã để không vỡ khi API v1.7 bỏ hẳn.
- */
-const HIDDEN_KPIS = new Set(['revenue', 'teu_per_worker']);
-
 /** Tổng quan cho Ban giám đốc: kết luận kỳ, việc cần chú ý, các chỉ số chính, rồi xu hướng sản lượng. */
 @Component({
   selector: 'app-overview-page',
@@ -30,15 +24,8 @@ const HIDDEN_KPIS = new Set(['revenue', 'teu_per_worker']);
 })
 export class OverviewPage {
   private readonly state = inject(DashboardState);
-  private readonly raw = this.state.dashboard(signal('overview' as const));
-  /** Số của màn sau khi bỏ KPI của module chưa có dữ liệu; mọi phần dưới đọc từ đây. */
-  protected readonly dash = {
-    resource: this.raw.resource,
-    data: computed<Dashboard | undefined>(() => {
-      const d = this.raw.data();
-      return d && { ...d, kpis: d.kpis.filter(k => !HIDDEN_KPIS.has(k.code)) };
-    }),
-  };
+  /** Contract v1.7: API chỉ trả KPI Container và RoRo, FE không lọc thêm. */
+  protected readonly dash = this.state.dashboard(signal('overview' as const));
   /** Đang tải số của kỳ mới: từng khối hiện khung xương. */
   protected readonly loading = computed(() => this.dash.resource.isLoading() && !this.dash.resource.error());
   protected readonly tabPath = tabPath;
@@ -87,10 +74,20 @@ export class OverviewPage {
     const d = this.dash.data();
     return !!d && periodIsEmpty(d);
   });
-  /** Mọi ô KPI là null: câu kết luận và ô "—" không nói được gì, thay bằng một khối gọn. */
-  protected readonly kpisEmpty = computed(() => {
-    const k = this.dash.data()?.kpis ?? [];
-    return k.length > 0 && k.every(x => x.value == null);
+  /**
+   * Mọi ô KPI là null, hoặc không có ô nào (contract v1.7: người chỉ có quyền Tài chính/Nhân sự nhận Tổng quan trống):
+   * câu kết luận và ô "—" không nói được gì, thay bằng một khối gọn.
+   */
+  protected readonly kpisEmpty = computed(() => (this.dash.data()?.kpis ?? []).every(x => x.value == null));
+  /** Tổng quan không có khối nào theo quyền (`kpis = []`, `reports = []`). */
+  protected readonly noBlocks = computed(() => {
+    const d = this.dash.data();
+    return !!d && d.kpis.length === 0 && d.reports.length === 0;
+  });
+  /** "kỳ trước 01–17/11/2026", "cùng kỳ 2025": nhãn so sánh của API, viết thường chữ đầu để ghép giữa câu. */
+  protected readonly compareText = computed(() => {
+    const l = this.dash.data()?.compareLabel ?? '';
+    return l.charAt(0).toLowerCase() + l.slice(1);
   });
 
   protected formulaOf(r: Report): string | null {

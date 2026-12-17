@@ -1,5 +1,5 @@
 // Luật thuần của thẻ báo cáo: gộp Top N + "Khác", tháng không có số liệu. Không phụ thuộc Angular.
-import type { Report } from '../core/models';
+import type { Report, Series } from '../core/models';
 
 /** Số hãng hiện ở thẻ gọn (mẫu mix-and-operators.png); bản phóng to hiện đủ. */
 export const TOP_N = 5;
@@ -49,8 +49,8 @@ export function isRanked(r: Report): boolean {
 }
 
 /**
- * Tháng không có số liệu của biểu đồ theo tháng: số thực hiện là null (stacked: mọi phần null) nằm trước tháng cuối
- * có số. Các tháng null ở cuối là tháng chưa tới, không tính. API trả null khi chưa đồng bộ phủ (contract mục 8).
+ * Ô không có số liệu của biểu đồ theo thời gian (tháng hoặc ngày): số thực hiện là null (stacked: mọi phần null) nằm
+ * trước ô cuối có số. Các ô null ở cuối là ô chưa tới (sau `dataEnd`), không tính. API trả null khi chưa đồng bộ phủ (contract mục 8).
  */
 export function missingIndices(r: Report): number[] {
   if (r.kind !== 'bar-vs-line' && r.kind !== 'line' && r.kind !== 'stacked-bar') return [];
@@ -59,6 +59,20 @@ export function missingIndices(r: Report): number[] {
   const empty = r.categories.map((_, i) => shown.every(s => s.data[i] == null));
   const last = empty.lastIndexOf(false);
   return empty.flatMap((e, i) => (e && i < last ? [i] : []));
+}
+
+/**
+ * Đơn vị của trục thời gian (contract v1.7 mục 15.4): ô "dd/MM" là ngày; "T1"…"T12", "T1/26" là tháng.
+ * Dùng cho chữ "Không có số liệu ngày/tháng này" và tiêu đề cột đầu của bảng.
+ */
+export function axisUnit(r: Pick<Report, 'categories'>): 'ngày' | 'tháng' {
+  return r.categories.length > 0 && /^\d{2}\/\d{2}$/.test(r.categories[0]) ? 'ngày' : 'tháng';
+}
+
+/** Chuỗi thực hiện và chuỗi so sánh của biểu đồ cột-đường, theo `role` (không theo vị trí). */
+export function barLineSeries(r: Report): { actual: Series; comparison: Series | undefined } {
+  const actual = r.series.find(s => s.role === 'actual') ?? r.series[0];
+  return { actual, comparison: r.series.find(s => s.role === 'compare') ?? r.series.find(s => s !== actual) };
 }
 
 /** Gộp các chỉ số liền nhau thành dải [đầu, cuối]. */

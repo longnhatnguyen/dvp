@@ -1,8 +1,10 @@
 // Kiểu dữ liệu khớp với DvpDashboard.Api/Contracts/DashboardDtos.cs
 
-export type TabId = 'overview' | 'throughput' | 'operations' | 'workforce' | 'finance';
-export type PeriodType = 'month' | 'quarter' | 'year';
-export type CompareMode = 'plan' | 'yoy';
+export type TabId = 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance';
+/** Contract v1.7 mục 15.1. `realtime`, `shift` chưa làm: FE không gửi. */
+export type PeriodType = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'ytd' | 'custom';
+/** Contract v1.7 mục 15.2. `plan` chưa có: FE không gửi. */
+export type CompareMode = 'prev' | 'yoy';
 export type ValueFormat = 'number' | 'percent' | 'currency';
 export type Status = 'good' | 'warning' | 'critical' | 'none';
 export type Direction = 'HigherBetter' | 'LowerBetter' | 'Neutral';
@@ -15,6 +17,8 @@ export interface PeriodDto {
   start: string;
   end: string;
   partial: boolean;
+  /** Contract v1.7 mục 15.3. */
+  basis?: 'recording' | 'workDate';
 }
 
 export interface KpiValue {
@@ -120,6 +124,11 @@ export interface Dashboard {
   period: PeriodDto;
   compare: CompareMode;
   compareLabel: string;
+  /** Contract v1.7: khoảng so sánh. */
+  compareStart?: string;
+  compareEnd?: string;
+  /** Contract v1.7 mục 15.4: trục của biểu đồ theo thời gian. */
+  axis?: 'day' | 'month';
   dataAsOf: string;
   simulated: boolean;
   kpis: KpiValue[];
@@ -136,4 +145,8 @@ export interface Meta {
   defaultPeriod: PeriodDto;
   simulated: boolean;
   lastSyncAt?: string | null;
+  /** Contract v1.7 mục 15.5. */
+  periodTypes?: PeriodType[];
+  compareModes?: CompareMode[];
+  maxCustomDays?: number;
 }

@@ -111,7 +111,7 @@ export class PageState {
   protected readonly asOf = formatDate;
   protected readonly refreshing = computed(() => this.hasData() && this.resource().isLoading());
   /** Kỳ đang được tải (lấy từ bộ lọc), để người xem biết số đang hiện là kỳ cũ. */
-  protected readonly pendingLabel = computed(() => this.state.selected()?.label ?? '');
+  protected readonly pendingLabel = computed(() => this.state.selectionLabel());
   protected readonly error = computed(() => this.resource().error());
   private readonly problem = computed(() => (this.error() ? toProblem(this.error()) : null));
   private readonly kind = computed(() => {

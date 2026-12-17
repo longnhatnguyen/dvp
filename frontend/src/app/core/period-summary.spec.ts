@@ -81,3 +81,12 @@ test('cảnh báo ngưỡng định dạng như ô KPI', () => {
   assert.equal(alertDetail({ ...EMPTY_RATIO, value: null }), EMPTY_RATIO.detail);
   assert.equal(gap(31.2, 25, 'percent', 1).text, '+6,2 điểm %');
 });
+
+test('v1.7 so kỳ trước: nhãn lấy từ compareLabel của API', () => {
+  const d = { ...dash(), compare: 'prev' as const, compareLabel: 'Kỳ trước 01–30/04/2026' };
+  assert.ok(periodSummary(d).startsWith('So với kỳ trước 01–30/04/2026, sản lượng giảm 64,6%'));
+  const none = { ...d, kpis: KPIS.map(x => ({ ...x, previous: null })) };
+  assert.equal(periodSummary(none), 'Chưa có số liệu kỳ trước để so sánh.');
+  const same = { ...d, kpis: [{ ...KPIS[0], previous: KPIS[0].value }] };
+  assert.equal(periodSummary(same), 'So với kỳ trước 01–30/04/2026, sản lượng bằng kỳ trước.');
+});
