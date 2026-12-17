@@ -51,7 +51,12 @@ const DARK: ChartPalette = {
   sequential: ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'],
 };
 
-const STORAGE_KEY = 'dvp-theme';
+/**
+ * Chỉ lưu khi người dùng tự bấm đổi. Khoá cũ `dvp-theme` bị ghi ở mọi lần mở app theo cài đặt hệ điều hành,
+ * nên không phân biệt được lựa chọn thật; bỏ khoá đó để mọi người về giao diện sáng mặc định.
+ */
+const STORAGE_KEY = 'dvp-theme-choice';
+const LEGACY_KEY = 'dvp-theme';
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
@@ -64,16 +69,26 @@ export class ThemeService {
     effect(() => {
       const mode = this.mode();
       this.document.documentElement.dataset['theme'] = mode;
-      localStorage.setItem(STORAGE_KEY, mode);
     });
   }
 
   toggle(): void {
     this.mode.update(m => (m === 'dark' ? 'light' : 'dark'));
+    try {
+      localStorage.setItem(STORAGE_KEY, this.mode());
+    } catch {
+      /* Không lưu được thì chỉ đổi trong phiên này. */
+    }
   }
 
   private initialMode(): ThemeMode {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    let saved: string | null = null;
+    try {
+      localStorage.removeItem(LEGACY_KEY);
+      saved = localStorage.getItem(STORAGE_KEY);
+    } catch {
+      /* Trình duyệt chặn bộ nhớ thì dùng mặc định. */
+    }
     if (saved === 'light' || saved === 'dark') return saved;
     // Sáng là mặc định, không theo cài đặt hệ điều hành; người dùng tự chuyển sang tối khi cần.
     return 'light';
