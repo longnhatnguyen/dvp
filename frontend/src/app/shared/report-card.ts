@@ -11,7 +11,7 @@ import { RANK_NOUN, ReportRank } from './report-rank';
 import { ReportSegments } from './report-segments';
 import { TOP_N, axisUnit, collapseRanked, isRanked, missingLabel, rankWithOther } from './report-rules';
 import { DEPT_REPORT_ID, TableModel, buildTable, toSheet } from './report-table';
-import { toXlsx } from './xlsx';
+import { toXlsx, xlsxFileName } from './xlsx';
 
 
 /**
@@ -152,7 +152,7 @@ export class ReportCard {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${r.id}_${now.toISOString().slice(0, 10)}.xlsx`;
+    a.download = xlsxFileName(r.title, r.subtitle, now);
     a.click();
     URL.revokeObjectURL(url);
   }

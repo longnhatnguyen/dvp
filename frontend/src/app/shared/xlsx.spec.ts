@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { colName, crc32, sheetName, toXlsx, xmlText } from './xlsx';
+import { colName, crc32, sheetName, toXlsx, xlsxFileName, xmlText } from './xlsx';
 
 test('crc32 theo chuẩn zip', () => {
   assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
@@ -39,4 +39,10 @@ test('gói xlsx: chữ ký zip, đủ 6 phần, phần đầu không gộp ô, b
   assert.match(text, /<c r="A7" t="inlineStr" s="5"><is><t xml:space="preserve">=1\+1<\/t>/);
   assert.match(text, /<c r="C7" s="5"\/>/);
   assert.match(text, /<c r="B8" s="10"><v>17803.5<\/v><\/c>/);
+});
+
+test('tên file tải về: tên báo cáo và kỳ, bỏ ký tự cấm', () => {
+  const d = new Date(2026, 11, 17);
+  assert.equal(xlsxFileName('Sản lượng theo hãng tàu', 'Tháng 12/2026', d), 'Sản lượng theo hãng tàu - Tháng 12-2026.xlsx');
+  assert.equal(xlsxFileName('TEU: tổng?', null, d), 'TEU- tổng- - 17-12-2026.xlsx');
 });

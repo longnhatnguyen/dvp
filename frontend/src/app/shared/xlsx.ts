@@ -190,3 +190,10 @@ export function toXlsx(sheet: XlsxSheet): Uint8Array {
     file('xl/worksheets/sheet1.xml', sheetXml(sheet)),
   ]);
 }
+
+/** Tên file tải về dễ đọc: "<tên báo cáo> - <kỳ>.xlsx"; thay ký tự Windows cấm (\/:*?"<>|) bằng "-". */
+export function xlsxFileName(title: string, period: string | null, exportedAt: Date): string {
+  const p = period?.trim() || `${String(exportedAt.getDate()).padStart(2, '0')}-${String(exportedAt.getMonth() + 1).padStart(2, '0')}-${exportedAt.getFullYear()}`;
+  const name = `${title.trim()} - ${p}`.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').replace(/[. ]+$/, '');
+  return `${name}.xlsx`;
+}
