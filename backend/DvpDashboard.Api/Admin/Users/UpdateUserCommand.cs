@@ -13,7 +13,7 @@ namespace DvpDashboard.Api.Admin.Users;
 /// </summary>
 public sealed record UpdateUserCommand(string Id, UpdateUserRequest? Body, AdminActor Actor) : ICommand<Result<UserSummaryDto>>;
 
-public sealed class UpdateUserHandler(UserManager<AppUser> users, AuthDbContext db, IPortDataSource data, AuditLog audit)
+public sealed class UpdateUserHandler(UserManager<AppUser> users, AuthDbContext db, DepartmentCatalog data, AuditLog audit)
     : ICommandHandler<UpdateUserCommand, Result<UserSummaryDto>>
 {
     public async ValueTask<Result<UserSummaryDto>> Handle(UpdateUserCommand command, CancellationToken cancellationToken)

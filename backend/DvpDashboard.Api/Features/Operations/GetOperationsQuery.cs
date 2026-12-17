@@ -12,8 +12,8 @@ public sealed record GetOperationsQuery(PeriodRequest Period, AccessScope Scope)
 
 public sealed class GetOperationsHandler(DashboardService dashboards) : IQueryHandler<GetOperationsQuery, DashboardResult>
 {
-    /// <summary>Chỉ tiêu khai thác là số cố định, không cần kế hoạch.</summary>
-    private const PortFactKinds Needs = PortFactKinds.Calls | PortFactKinds.Shifts | PortFactKinds.Yard | PortFactKinds.Gates | PortFactKinds.Equipment;
+    /// <summary>Chuyến tàu (năng suất, thời gian, cầu bến), cổng, lưu bãi.</summary>
+    private const PortFactKinds Needs = PortFactKinds.Vessels | PortFactKinds.Gates | PortFactKinds.Dwell;
 
     public ValueTask<DashboardResult> Handle(GetOperationsQuery query, CancellationToken cancellationToken) =>
         dashboards.HandleAsync(query, Needs, TabReports.Operations, cancellationToken);

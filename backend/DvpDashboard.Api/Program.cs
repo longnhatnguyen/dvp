@@ -14,10 +14,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPortDatabase();
 // PortMetrics không là singleton: mỗi request tạo 1 bản trên số liệu đã nạp theo kỳ và quyền của người xem (DashboardService).
 builder.Services.AddSingleton<DashboardService>();
-// Đồng bộ TOS: nguồn đọc TOS chỉ đọc (test thay bằng bản giả), bộ đồng bộ, và nguồn đọc số đã đồng bộ cho dashboard.
+// Đồng bộ TOS: nguồn đọc TOS chỉ đọc (test thay bằng bản giả) và bộ đồng bộ. Nguồn đọc số đã đồng bộ đăng ký trong AddPortDatabase.
 builder.Services.AddSingleton<ITosSource, SqlTosSource>();
 builder.Services.AddSingleton<TosSynchronizer>();
-builder.Services.AddSingleton<ThroughputSource>();
 // Mediator (source generator): mỗi màn số liệu và mỗi thao tác quản trị 1 query/command + handler. Log ngoài cùng, rồi kiểm tham số kỳ.
 // Scoped: handler quản trị cần UserManager/AuthDbContext của chính request (cùng unit of work với filter GuardPrivilegedTarget);
 // Singleton sẽ giữ chúng từ root (captive dependency). Lifetime được sinh lúc biên dịch: đổi ở đây là đổi code sinh ra.
@@ -99,15 +98,13 @@ api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? ye
             : scope.Workforce == WorkforceScope.Own ? $"phòng {scope.DepartmentCode}" : "tất cả phòng ban";
         // Cùng người, cùng kỳ, cùng phạm vi chỉ ghi 1 dòng mỗi 10 phút: tải lại trang không làm ngập nhật ký.
         await audit.WriteViewAsync(http, $"view.{tab}", AuditLog.Actor(http),
-            $"{dashboard.Period.Label}, {(dashboard.Compare == "yoy" ? "so cùng kỳ" : "so kế hoạch")}, phạm vi {range}.");
+            $"{dashboard.Period.Label}, so cùng kỳ, phạm vi {range}.");
     }
     return Results.Ok(dashboard);
 }).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
 
-// Tạo/nâng cấp DB số liệu cảng; DB trống thì seed từ bộ sinh mock; nạp danh mục.
+// Tạo/nâng cấp DB số liệu cảng, seed danh mục phòng ban, nạp khoảng ngày đã đồng bộ TOS (giới hạn kỳ báo cáo, contract v1.6 mục 8).
 await PortDatabase.InitializeAsync(app.Services);
-// Ngày cuối đã đồng bộ TOS: giới hạn cuối của kỳ báo cáo (contract v1.5, mục 8).
-await app.Services.GetRequiredService<ThroughputSource>().RefreshSyncedEndAsync(CancellationToken.None);
 // Tạo/nâng cấp DB tài khoản rồi seed. Ngoài Development mà chưa có tài khoản và thiếu Seed__AdminPassword thì dừng ở đây.
 await AuthSeeder.InitializeAsync(app);
 

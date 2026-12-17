@@ -88,6 +88,66 @@ public static class TosRules
     /// <summary>Kỳ sửa tay được cách kỳ mặc định tối đa chừng này tháng: chặn gõ nhầm năm, đủ rộng cho chuyến giáp tháng.</summary>
     public const int MaxManualShiftMonths = 3;
 
+    /// <summary>
+    /// Lần đồng bộ đầu (chưa có lần thành công) lấy từ ngày này. Tháng 12/2024 chứ không phải 01/2025: số tháng 1/2025 gom theo kỳ
+    /// ghi nhận của chuyến, chuyến rời cầu tháng 1 có thể làm hàng từ tháng 12 (xem <see cref="CoverageStart"/>).
+    /// </summary>
+    public static readonly DateOnly FirstSyncFrom = new(2024, 12, 1);
+
+    /// <summary>
+    /// Ngày đầu phải được đồng bộ để số của khoảng bắt đầu ở <paramref name="start"/> là đủ: ngày 1 của tháng liền trước
+    /// (contract v1.6 mục 8, "Độ phủ"). Khác <see cref="MonthOf"/>: lùi thêm 1 tháng, vì chuyến ghi nhận tháng M làm hàng từ M−1.
+    /// </summary>
+    public static DateOnly CoverageStart(DateOnly start) => MonthOf(start).AddMonths(-1);
+
+    /// <summary>
+    /// Tháng đầu tiên có thể có số đủ khi dữ liệu đồng bộ bắt đầu từ <paramref name="earliestSynced"/>: tháng mà
+    /// <see cref="CoverageStart"/> của nó không sớm hơn ngày đó. Bắt đầu ngày 1 thì là tháng sau; giữa tháng thì tháng thứ hai sau.
+    /// </summary>
+    public static DateOnly FirstReportableMonth(DateOnly earliestSynced) =>
+        MonthOf(earliestSynced).AddMonths(earliestSynced.Day == 1 ? 1 : 2);
+
+    // ---- Thời gian tàu (contract v1.6 mục 12.2) ----
+
+    /// <summary>
+    /// Giờ nằm cầu (ATD − BerthDate) dài hơn mức này coi là dữ liệu lỗi hoặc chuyến giả, bỏ khỏi số thời gian. Dữ liệu thật có
+    /// chuyến <c>SLAN…</c> (sà lan gộp cả tháng) nằm cầu 700 giờ và vài chuyến ATD gõ nhầm năm; tàu container thật nằm cầu dưới 5 ngày.
+    /// </summary>
+    public const double MaxBerthHours = 168;
+
+    /// <summary>Cầu bến của cảng Đình Vũ, mẫu số của chiếm dụng cầu bến. TANVU, PTSC trong bảng BERTHS là bến khác.</summary>
+    public static readonly IReadOnlyList<string> DvpBerths = ["BERTH1", "BERTH2"];
+
+    /// <summary>Giờ nằm cầu của 1 chuyến; null nếu thiếu mốc hoặc ngoài khoảng hợp lệ (0, <see cref="MaxBerthHours"/>].</summary>
+    public static double? BerthHours(DateTime? berthDate, DateTime? atd) =>
+        berthDate is { } b && atd is { } d && (d - b).TotalHours is var h and > 0 and <= MaxBerthHours ? h : null;
+
+    /// <summary>Giờ chờ cầu (BerthDate − ATA) của chuyến hợp lệ; null nếu thiếu ATA hoặc ATA sau giờ cập cầu.</summary>
+    public static double? WaitHours(DateTime? ata, DateTime? berthDate, DateTime? atd) =>
+        BerthHours(berthDate, atd) is not null && ata is { } a && berthDate is { } b && a <= b ? (b - a).TotalHours : null;
+
+    // ---- Cổng, lưu bãi (contract v1.6 mục 12.2) ----
+
+    /// <summary>Lượt xe ở trong cảng lâu hơn mức này (TimeOut − TimeIn) là ghi sai giờ ra, bỏ khỏi bình quân.</summary>
+    public const int MaxTruckMinutes = 24 * 60;
+
+    /// <summary>Cont nằm bãi lâu hơn mức này (DateOut − DateIn) là ngày vào/ra gõ nhầm năm, bỏ khỏi bình quân.</summary>
+    public const int MaxDwellDays = 365;
+
+    // ---- Doanh thu (contract v1.6 mục 12.2) ----
+
+    /// <summary>
+    /// Tiền tệ không cần quy đổi. Hoá đơn VND trong TOS vẫn ghi <c>RATE</c> là tỷ giá USD của ngày đó: nhân <c>AMOUNT × RATE</c>
+    /// cho mọi dòng (như truy vấn mẫu trong tài liệu DB) thổi doanh thu tháng 3 và 6/2026 lên hàng trăm tỷ.
+    /// </summary>
+    public const string LocalCurrency = "VND";
+
+    /// <summary>
+    /// <c>INV_VAT.PAYMENT_STATUS</c> của hoá đơn đã huỷ. Khác <c>CancelDate</c>: dữ liệu thật có 1 hoá đơn trạng thái <c>C</c> mà không có
+    /// ngày huỷ, nên lọc cả hai. <c>U</c> (chưa thu) vẫn là doanh thu.
+    /// </summary>
+    public const string CancelledPaymentStatus = "C";
+
     /// <summary>Giờ TOS (Việt Nam) sang UTC.</summary>
     public static DateTime ToUtc(DateTime tosLocal) => DateTime.SpecifyKind(tosLocal - VietnamOffset, DateTimeKind.Utc);
 

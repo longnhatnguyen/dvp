@@ -4,7 +4,7 @@ namespace DvpDashboard.Tests.Infrastructure;
 
 /// <summary>
 /// Mỗi API test (hoặc lớp test) dùng 1 DB SQL Server riêng, tên ngẫu nhiên, xoá khi xong. Test chạy trên đúng engine thật
-/// vì ngữ nghĩa khoá và transaction khác SQLite. Máy chủ lấy từ biến môi trường <see cref="ServerVariable"/>,
+/// vì ngữ nghĩa khoá và transaction khác giữa các engine. Máy chủ lấy từ biến môi trường <see cref="ServerVariable"/>,
 /// mặc định SQL Express cục bộ bằng Windows auth. DB sót lại do test bị ngắt giữa chừng mang tiền tố <see cref="Prefix"/>.
 /// </summary>
 public static class TestDatabase

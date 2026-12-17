@@ -7,8 +7,8 @@ namespace DvpDashboard.Api.Auth;
 /// Transaction của mọi thao tác quản trị ghi tài khoản/vai trò: mở transaction READ COMMITTED rồi lấy ngay
 /// khoá ứng dụng độc quyền <see cref="Resource"/> (<c>sp_getapplock</c>, nhả khi commit/rollback).
 /// <para>
-/// Vì sao không giữ Serializable như thời SQLite: trên SQLite, Serializable là <c>BEGIN IMMEDIATE</c>, khoá ghi cả DB, nên
-/// các thao tác quản trị chạy tuần tự tuyệt đối. Trên SQL Server, Serializable chỉ khoá theo dải những dòng đã đọc:
+/// Vì sao không dùng Serializable (lý do lịch sử: bản đầu chạy trên engine khoá ghi cả DB nên tự tuần tự). Trên SQL Server,
+/// Serializable chỉ khoá theo dải những dòng đã đọc:
 /// hai transaction cùng đọc (khoá S) rồi cùng ghi sẽ deadlock, một bên nhận lỗi 1205 thành 500, và kiểm tra kiểu
 /// "còn admin hệ thống nào khác" quét nhiều bảng nên dễ khoá chéo. Khoá ứng dụng lấy TRƯỚC mọi lệnh đọc cho lại đúng
 /// ngữ nghĩa cũ (tuần tự hoá toàn bộ thao tác quản trị) mà không thể deadlock giữa chúng.
@@ -24,7 +24,7 @@ public static class AdminWriteLock
 {
     public const string Resource = "dvp:admin-write";
 
-    /// <summary>Chờ tối đa chừng này; quá hạn thì ném lỗi (500), như SQLite hết busy timeout trước đây.</summary>
+    /// <summary>Chờ tối đa chừng này; quá hạn thì ném lỗi (500).</summary>
     public const int TimeoutMilliseconds = 20_000; // < CommandTimeout mặc định 30 s, để nhánh THROW có cơ hội chạy
 
     public static async Task<IDbContextTransaction> BeginAsync(AuthDbContext db, CancellationToken ct = default)

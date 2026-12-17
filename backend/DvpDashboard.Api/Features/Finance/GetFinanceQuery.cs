@@ -12,8 +12,8 @@ public sealed record GetFinanceQuery(PeriodRequest Period, AccessScope Scope) : 
 
 public sealed class GetFinanceHandler(DashboardService dashboards) : IQueryHandler<GetFinanceQuery, DashboardResult>
 {
-    /// <summary>Lượt tàu cho doanh thu, chi phí trên mỗi TEU.</summary>
-    private const PortFactKinds Needs = PortFactKinds.Finance | PortFactKinds.Calls | PortFactKinds.Plans;
+    /// <summary>Doanh thu; container cho doanh thu trên mỗi TEU.</summary>
+    private const PortFactKinds Needs = PortFactKinds.Revenue | PortFactKinds.Containers;
 
     public ValueTask<DashboardResult> Handle(GetFinanceQuery query, CancellationToken cancellationToken) =>
         dashboards.HandleAsync(query, Needs, TabReports.Finance, cancellationToken);

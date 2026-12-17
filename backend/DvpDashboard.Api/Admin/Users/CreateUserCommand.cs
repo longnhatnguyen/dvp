@@ -10,7 +10,7 @@ namespace DvpDashboard.Api.Admin.Users;
 /// <summary>Tạo tài khoản với mật khẩu tạm (bắt đổi ở lần đăng nhập đầu).</summary>
 public sealed record CreateUserCommand(CreateUserRequest? Body, AdminActor Actor) : ICommand<Result<CreateUserResultDto>>;
 
-public sealed class CreateUserHandler(UserManager<AppUser> users, AuthDbContext db, IPortDataSource data, AuditLog audit)
+public sealed class CreateUserHandler(UserManager<AppUser> users, AuthDbContext db, DepartmentCatalog data, AuditLog audit)
     : ICommandHandler<CreateUserCommand, Result<CreateUserResultDto>>
 {
     public async ValueTask<Result<CreateUserResultDto>> Handle(CreateUserCommand command, CancellationToken cancellationToken)

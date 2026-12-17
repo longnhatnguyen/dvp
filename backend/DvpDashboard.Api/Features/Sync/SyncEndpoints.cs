@@ -18,11 +18,13 @@ public static class SyncEndpoints
         var sync = api.MapGroup("/sync").RequirePermission(Permissions.DataSync);
         sync.MapPost("/tos", async (SyncRequest? body, AdminActor actor, ISender sender) =>
             (await sender.Send(new RunTosSyncCommand(body, actor))).ToResult(run => Results.Ok(run)));
-        sync.MapGet("/runs", async (string? limit, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new ListSyncRunsQuery(limit), ct)).ToResult(status => Results.Ok(status)));
+        sync.MapGet("/runs", async (string? page, string? pageSize, string? sort, string? dir, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ListSyncRunsQuery(page, pageSize, sort, dir), ct)).ToResult(status => Results.Ok(status)));
         // Số sản lượng của chuyến chỉ trả cho người được xem màn Sản lượng (contract v1.5, mục 12.3); data:sync không đủ.
-        sync.MapGet("/vessels", async (string? month, HttpContext http, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new ListVesselsQuery(month, CanSeeThroughput(http)), ct)).ToResult(list => Results.Ok(list)));
+        sync.MapGet("/vessels", async (string? month, string? @operator, string? q, string? page, string? pageSize, string? sort, string? dir,
+                HttpContext http, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ListVesselsQuery(month, @operator, q, page, pageSize, sort, dir, CanSeeThroughput(http)), ct))
+                .ToResult(list => Results.Ok(list)));
         sync.MapPut("/vessels/{shipKey}/period", async (string shipKey, VesselPeriodRequest? body, AdminActor actor, HttpContext http, ISender sender) =>
             (await sender.Send(new UpdateVesselPeriodCommand(shipKey, body, actor, CanSeeThroughput(http))))
                 .ToResult(visit => Results.Ok(visit)));
@@ -64,7 +66,7 @@ internal static class SyncDtos
 {
     public static SyncRunDto Of(SyncRun r) => new(
         r.Id, IsoTime.Utc(r.StartedAtUtc), IsoTime.Utc(r.FinishedAtUtc), SyncDates.Day(r.From), SyncDates.Day(r.To), r.Status,
-        r.RequestedBy, r.ContainerRows, r.RoroRows, r.VesselRows, r.Error);
+        r.RequestedBy, r.ContainerRows, r.RoroRows, r.VesselRows, r.GateRows, r.DwellRows, r.RevenueRows, r.StaffRows, r.Error);
 
     public static VesselVisitDto Of(VesselVisit v, int? teu, int? boxes, int? roroUnits, double? roroTonnes) => new(
         v.ShipKey, v.ShipId,

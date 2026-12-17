@@ -3,8 +3,8 @@ namespace DvpDashboard.Api.Contracts;
 public sealed record PeriodDto(string Type, int Year, int Index, string Label, string Start, string End, bool Partial);
 
 /// <summary>
-/// <c>Source</c>: "tos" | "mock", nguồn của value/previous/sparkline. <c>TargetSource</c>: "mock" (kế hoạch) | "fixed" (chỉ tiêu cố định) | null
-/// (contract mục 8, nguồn số).
+/// <c>Source</c>: luôn "tos" (v1.6). <c>TargetSource</c>: "fixed" khi KPI có ngưỡng cố định, ngược lại null (contract mục 8).
+/// Hai trường giữ lại để giao diện cũ không vỡ.
 /// </summary>
 public sealed record KpiValueDto(
     string Code,
@@ -66,7 +66,7 @@ public sealed record CalendarPointDto(string Date, double Value);
 /// <summary>
 /// Một mục "Cần chú ý". Từ contract v1.1 có thêm các trường số ở cuối (đều có thể null):
 /// cảnh báo KPI có <paramref name="KpiCode"/>, cảnh báo báo cáo (khu bãi, cẩu) có <paramref name="ReportId"/>.
-/// ReferenceKind: "plan" (so với kế hoạch) | "threshold" (chỉ tiêu cố định hoặc ngưỡng). Source (v1.5): "tos" | "mock", nguồn của Value.
+/// ReferenceKind: từ v1.6 chỉ còn "threshold" (ngưỡng cố định). Source: luôn "tos" (v1.6).
 /// </summary>
 public sealed record AlertDto(
     string Severity,
@@ -81,7 +81,7 @@ public sealed record AlertDto(
     string? Unit = null,
     string? Format = null,
     int? Decimals = null,
-    string Source = "mock");
+    string Source = "tos");
 
 /// <summary>Phòng mà số nhân sự và lương trong response được giới hạn vào (chỉ khi quyền là "own").</summary>
 public sealed record ScopeDto(string DepartmentCode, string DepartmentName);

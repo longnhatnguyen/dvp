@@ -65,7 +65,7 @@ internal static partial class UserAdmin
     }
 
     internal static async Task<Profile> ValidateProfileAsync(string? fullName, string? departmentCode, IReadOnlyList<string?>? roleIds,
-        AuthDbContext db, IPortDataSource data, Dictionary<string, string[]> errors)
+        AuthDbContext db, DepartmentCatalog data, Dictionary<string, string[]> errors)
     {
         var name = (fullName ?? "").Trim();
         if (name.Length is < 1 or > 100) errors["fullName"] = ["Họ tên dài 1–100 ký tự."];
@@ -107,7 +107,7 @@ internal static partial class UserAdmin
             g => g.Select(x => new RoleRefDto(x.Id, x.Name ?? "")).OrderBy(r => r.Name, StringComparer.Ordinal).ToList());
     }
 
-    internal static UserSummaryDto Summary(AppUser u, Dictionary<string, List<RoleRefDto>> roles, IPortDataSource data) =>
+    internal static UserSummaryDto Summary(AppUser u, Dictionary<string, List<RoleRefDto>> roles, DepartmentCatalog data) =>
         new(u.Id, u.UserName ?? "", u.FullName, AuthEndpoints.DepartmentOf(u.DepartmentCode, data),
             roles.GetValueOrDefault(u.Id) ?? [],
             u.IsDisabled ? "disabled" : u.LockoutEnd > DateTimeOffset.UtcNow ? "locked" : "active",

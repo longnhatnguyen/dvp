@@ -17,11 +17,12 @@ public static class AdminEndpoints
     public static RouteGroupBuilder MapAdminEndpoints(this RouteGroupBuilder api)
     {
         var admin = api.MapGroup("/admin");
-        admin.MapGet("/departments", (IPortDataSource data) => data.Departments.Select(d => new DepartmentDto(d.Code, d.Name)).ToList())
+        admin.MapGet("/departments", (DepartmentCatalog data) => data.Departments.Select(d => new DepartmentDto(d.Code, d.Name)).ToList())
             .RequirePermission(Permissions.AdminUsers);
         admin.MapGet("/permissions", () => Permissions.All).RequirePermission(Permissions.AdminRoles);
-        admin.MapGet("/audit", async (string? from, string? to, string? user, string? action, string? page, string? pageSize, ISender sender) =>
-                (await sender.Send(new GetAuditPageQuery(from, to, user, action, page, pageSize))).ToResult(value => Results.Ok(value)))
+        admin.MapGet("/audit", async (string? from, string? to, string? user, string? action, string? page, string? pageSize, string? sort,
+                string? dir, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new GetAuditPageQuery(from, to, user, action, page, pageSize, sort, dir), ct)).ToResult(value => Results.Ok(value)))
             .RequirePermission(Permissions.AdminAudit);
         UserAdmin.Map(admin);
         RoleAdmin.Map(admin);

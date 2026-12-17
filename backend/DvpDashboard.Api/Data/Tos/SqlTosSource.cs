@@ -70,6 +70,50 @@ public sealed class SqlTosSource(IConfiguration config) : ITosSource
         LEFT JOIN dbo.VESSEL_SCHEDULE AS vs ON vs.ShipKey = s.ShipKey;
         """;
 
+    // DATEDIFF_BIG: ngày gõ nhầm năm (vd 1900, 2202) làm DATEDIFF(second) tràn int và hỏng cả câu. Lọc khoảng hợp lệ trong SQL
+    // (ngưỡng nhận qua tham số từ TosRules) để chỉ kéo về số đã cộng.
+    private const string GateSql = ReadUncommitted + """
+        SELECT CAST(g.TimeIn AS date) AS Day,
+               COUNT(*) AS Trucks,
+               CAST(SUM(DATEDIFF_BIG(second, g.TimeIn, g.TimeOut)) / 60.0 AS decimal(19, 4)) AS Minutes
+        FROM dbo.GATE_MONITOR AS g
+        WHERE g.TimeIn >= @from AND g.TimeIn < @toExclusive AND g.TimeOut > g.TimeIn
+          AND DATEDIFF_BIG(second, g.TimeIn, g.TimeOut) <= @maxSeconds
+        GROUP BY CAST(g.TimeIn AS date);
+        """;
+
+    private const string DwellSql = ReadUncommitted + """
+        SELECT CAST(c.DateOut AS date) AS Day,
+               COUNT(*) AS Containers,
+               CAST(SUM(DATEDIFF_BIG(second, c.DateIn, c.DateOut)) / 86400.0 AS decimal(19, 4)) AS Days
+        FROM dbo.CNTR_DETAILS AS c
+        WHERE c.DateOut >= @from AND c.DateOut < @toExclusive AND c.DateOut > c.DateIn
+          AND DATEDIFF_BIG(second, c.DateIn, c.DateOut) <= @maxSeconds
+        GROUP BY CAST(c.DateOut AS date);
+        """;
+
+    // Tiền tệ trống coi là VND. Hoá đơn ngoại tệ thiếu RATE cho ra NULL và không được cộng (dữ liệu thật 2024–2026 không có dòng nào như vậy).
+    private const string RevenueSql = ReadUncommitted + """
+        SELECT CAST(v.INV_DATE AS date) AS Day,
+               COUNT(*) AS Invoices,
+               CAST(ISNULL(SUM(CASE WHEN ISNULL(v.CURRENCYID, @localCurrency) = @localCurrency THEN v.AMOUNT ELSE v.AMOUNT * v.RATE END), 0)
+                    AS decimal(19, 2)) AS Amount
+        FROM dbo.INV_VAT AS v
+        WHERE v.INV_DATE >= @from AND v.INV_DATE < @toExclusive AND v.CancelDate IS NULL
+          AND ISNULL(v.PAYMENT_STATUS, N'') <> @cancelled
+        GROUP BY CAST(v.INV_DATE AS date);
+        """;
+
+    // Không có MaCanBo1 thì không đếm được là ai. Collation của TOS không phân biệt hoa thường và bỏ khoảng trắng cuối khi so sánh,
+    // nên DISTINCT đã gộp các cách ghi khác nhau của cùng một mã.
+    private const string StaffSql = ReadUncommitted + """
+        SELECT DATEFROMPARTS(YEAR(t.ThuocNgay), MONTH(t.ThuocNgay), 1) AS Month,
+               COUNT(DISTINCT t.MaCanBo1) AS Headcount
+        FROM dbo.PR_TIMEKEEPING_DATA AS t
+        WHERE t.ThuocNgay >= @from AND t.ThuocNgay < @toExclusive AND t.MaCanBo1 IS NOT NULL AND LTRIM(RTRIM(t.MaCanBo1)) <> N''
+        GROUP BY DATEFROMPARTS(YEAR(t.ThuocNgay), MONTH(t.ThuocNgay), 1);
+        """;
+
     public Task<IReadOnlyList<TosContainerGroup>> GetContainerMovesAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
         QueryAsync(ContainerSql, from, to, null, r => new TosContainerGroup(
             DateOnly.FromDateTime(r.GetDateTime(0)), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5),
@@ -91,6 +135,28 @@ public sealed class SqlTosSource(IConfiguration config) : ITosSource
             return new TosVessel(r.GetString(0), NullableString(r, 1), NullableString(r, 2), NullableString(r, 3), NullableString(r, 4),
                 NullableString(r, 5), NullableDate(r, 6), NullableDate(r, 7), NullableDate(r, 8), lastWork);
         }, ct);
+
+    public Task<IReadOnlyList<TosGateDay>> GetGateDaysAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        QueryAsync(GateSql, from, to, cmd => cmd.Parameters.Add(new SqlParameter("@maxSeconds", SqlDbType.BigInt)
+        {
+            Value = (long)TosRules.MaxTruckMinutes * 60,
+        }), r => new TosGateDay(DateOnly.FromDateTime(r.GetDateTime(0)), r.GetInt32(1), r.GetDecimal(2)), ct);
+
+    public Task<IReadOnlyList<TosDwellDay>> GetDwellDaysAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        QueryAsync(DwellSql, from, to, cmd => cmd.Parameters.Add(new SqlParameter("@maxSeconds", SqlDbType.BigInt)
+        {
+            Value = (long)TosRules.MaxDwellDays * 86400,
+        }), r => new TosDwellDay(DateOnly.FromDateTime(r.GetDateTime(0)), r.GetInt32(1), r.GetDecimal(2)), ct);
+
+    public Task<IReadOnlyList<TosRevenueDay>> GetRevenueDaysAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        QueryAsync(RevenueSql, from, to, cmd =>
+        {
+            cmd.Parameters.Add(new SqlParameter("@localCurrency", SqlDbType.NVarChar, 10) { Value = TosRules.LocalCurrency });
+            cmd.Parameters.Add(new SqlParameter("@cancelled", SqlDbType.NVarChar, 10) { Value = TosRules.CancelledPaymentStatus });
+        }, r => new TosRevenueDay(DateOnly.FromDateTime(r.GetDateTime(0)), r.GetInt32(1), r.GetDecimal(2)), ct);
+
+    public Task<IReadOnlyList<TosStaffMonth>> GetStaffMonthsAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        QueryAsync(StaffSql, from, to, null, r => new TosStaffMonth(DateOnly.FromDateTime(r.GetDateTime(0)), r.GetInt32(1)), ct);
 
     private async Task<IReadOnlyList<T>> QueryAsync<T>(
         string sql, DateOnly from, DateOnly to, Action<SqlCommand>? addParameters, Func<SqlDataReader, T> map, CancellationToken ct)

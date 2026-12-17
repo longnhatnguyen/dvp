@@ -12,7 +12,28 @@ public interface ITosSource
 
     /// <summary>Các chuyến có tác nghiệp container hoặc RoRo trong khoảng, kèm mốc thời gian để tính kỳ ghi nhận.</summary>
     Task<IReadOnlyList<TosVessel>> GetVesselsAsync(DateOnly from, DateOnly to, CancellationToken ct);
+
+    /// <summary>Lượt xe qua cổng có thời gian hợp lệ, theo ngày vào cổng.</summary>
+    Task<IReadOnlyList<TosGateDay>> GetGateDaysAsync(DateOnly from, DateOnly to, CancellationToken ct);
+
+    /// <summary>Cont rời bãi có thời gian lưu hợp lệ, theo ngày ra.</summary>
+    Task<IReadOnlyList<TosDwellDay>> GetDwellDaysAsync(DateOnly from, DateOnly to, CancellationToken ct);
+
+    /// <summary>Doanh thu hoá đơn VAT hợp lệ, theo ngày hoá đơn.</summary>
+    Task<IReadOnlyList<TosRevenueDay>> GetRevenueDaysAsync(DateOnly from, DateOnly to, CancellationToken ct);
+
+    /// <summary>Số cán bộ có chấm công theo tháng. Người gọi truyền trọn tháng: số người khác nhau của nửa tháng không phải số của tháng.</summary>
+    Task<IReadOnlyList<TosStaffMonth>> GetStaffMonthsAsync(DateOnly from, DateOnly to, CancellationToken ct);
 }
+
+public sealed record TosGateDay(DateOnly Day, int Trucks, decimal Minutes);
+
+public sealed record TosDwellDay(DateOnly Day, int Containers, decimal Days);
+
+public sealed record TosRevenueDay(DateOnly Day, int Invoices, decimal Amount);
+
+/// <summary><paramref name="Month"/>: ngày đầu tháng.</summary>
+public sealed record TosStaffMonth(DateOnly Month, int Headcount);
 
 /// <summary>Số container đã xong ở cầu tàu, gom theo ngày × chuyến × hãng × tác nghiệp × CntrClass × hàng/rỗng × cỡ. Chuỗi trống thay cho NULL.</summary>
 public sealed record TosContainerGroup(

@@ -12,7 +12,7 @@ public static class Demo
 
     public const string SystemRole = "Quản trị hệ thống";
 
-    /// <summary>Tháng 11/2026: kỳ mặc định (tháng cuối có dữ liệu), có sự cố cẩu QC06 và khu A quá tải trong mock.</summary>
+    /// <summary>Tháng 11/2026. Chưa đồng bộ TOS thì mọi số null; test cần số tự đồng bộ TOS giả (<see cref="TosSyncFactory"/>).</summary>
     public const string Nov2026 = "periodType=month&year=2026&index=11";
 
     public static readonly string[] Tabs = ["overview", "throughput", "operations", "workforce", "finance"];
@@ -37,16 +37,16 @@ public static class Demo
     [
         new(Admin, null, [SystemRole], [], null, ["users", "roles", "audit"], []),
         new(Bgd, null, ["Ban Giám đốc"], ["overview", "throughput", "operations", "workforce", "finance"], "all", [],
-            ["teu", "vessel_calls", "gcr", "port_stay", "revenue", "profit", "payroll", "teu_per_worker"]),
-        // "own": bỏ teu_per_worker (contract mục 8).
+            ["teu", "vessel_calls", "bph", "port_stay", "revenue", "teu_per_worker"]),
+        // "own": bỏ teu_per_worker (contract v1.6 mục 8: KPI nhân sự chỉ cho phạm vi toàn cảng).
         new(KhaiThac, "KTCT", ["Khai thác", "Trưởng đơn vị"], ["overview", "throughput", "operations", "workforce"], "own", [],
-            ["teu", "vessel_calls", "gcr", "port_stay", "payroll"]),
+            ["teu", "vessel_calls", "bph", "port_stay"]),
         new(KyThuat, "KTVT", ["Kỹ thuật – Cơ giới", "Trưởng đơn vị"], ["overview", "operations", "workforce"], "own", [],
-            ["gcr", "port_stay", "payroll"]),
+            ["bph", "port_stay"]),
         new(TaiChinh, "TCKT", ["Tài chính – Kế toán", "Trưởng đơn vị"], ["overview", "workforce", "finance"], "own", [],
-            ["revenue", "profit", "payroll"]),
+            ["revenue"]),
         new(NhanSu, "HCNS", ["Nhân sự"], ["overview", "workforce"], "all", [],
-            ["payroll", "teu_per_worker"]),
+            ["teu_per_worker"]),
     ];
 
     public static Account Get(string userName) => Accounts.Single(a => a.UserName == userName);
