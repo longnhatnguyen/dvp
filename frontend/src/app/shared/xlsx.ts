@@ -95,15 +95,15 @@ export function colName(i: number): string {
   return s;
 }
 
-// Kiểu ô (cellXfs). Font: 0 thường, 1 đậm, 2 tiêu đề (đậm 14), 3 nhãn xám. Fill 2: nền tiêu đề cột. Border 1: viền mảnh.
+// Kiểu ô (cellXfs). Font: 0 thường, 1 đậm, 2 tiêu đề (đậm 14), 3 nhãn phần đầu (đậm). Fill 2: nền tiêu đề cột. Border 1: viền mảnh màu mặc định.
 const S = { title: 1, label: 2, value: 3, head: 4, text: 5, int: 6, dec: 7, footText: 8, footInt: 9, footDec: 10 } as const;
 const XF = (num: number, font: number, fill: number, border: number, wrap = false) =>
   `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${wrap ? ' applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' : '/>'}`;
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF5B6475"/><name val="Calibri"/></font></fonts>
+<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
 <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EDF5"/><bgColor indexed="64"/></patternFill></fill></fills>
-<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFC9D0DB"/></left><right style="thin"><color rgb="FFC9D0DB"/></right><top style="thin"><color rgb="FFC9D0DB"/></top><bottom style="thin"><color rgb="FFC9D0DB"/></bottom><diagonal/></border></borders>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
 <cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${[
   XF(0, 2, 0, 0), XF(0, 3, 0, 0), XF(0, 0, 0, 0), XF(0, 1, 2, 1, true),
@@ -166,7 +166,7 @@ function sheetXml(sheet: XlsxSheet): string {
   }).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
 <cols>${cols}</cols><sheetData>${rows.join('')}</sheetData></worksheet>`;
 }
 
