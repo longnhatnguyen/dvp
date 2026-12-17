@@ -28,21 +28,22 @@ export interface KpiValue {
   target: number | null;
   targetLabel: string;
   previous: number | null;
-  /** v1.5.1: null khi số TOS so với kế hoạch mock (không tô tốt/xấu). */
+  /** Contract v1.6: chỉ KPI có ngưỡng cố định mới có good/warning/critical; còn lại "none" (không đánh giá, tô trung tính). */
   status: Status | null;
   sparkline: (number | null)[];
   sparklineLabels: string[];
   formula: string;
   tab: TabId;
-  /** Contract v1.4 mục 8: nguồn của value, previous, sparkline. Thiếu (API cũ) coi như "mock". */
+  /** Contract v1.6: luôn "tos". */
   source?: DataSource;
-  /** "mock": kế hoạch chưa có nguồn thật; "fixed": chỉ tiêu cố định; null: không có mục tiêu. */
-  targetSource?: 'mock' | 'fixed' | null;
+  /** "fixed": ngưỡng cố định (`targetLabel = "Ngưỡng"`); null: không có mốc. */
+  targetSource?: 'fixed' | null;
 }
 
-export type DataSource = 'tos' | 'mock';
+/** Contract v1.6: mọi số lấy từ TOS đã đồng bộ. */
+export type DataSource = 'tos';
 
-export type ReportKind = 'bar-vs-line' | 'line' | 'stacked-bar' | 'hbar' | 'segments' | 'calendar' | 'waterfall';
+export type ReportKind = 'bar-vs-line' | 'line' | 'stacked-bar' | 'hbar' | 'segments' | 'calendar';
 export type SeriesRole = 'actual' | 'compare' | 'part' | 'table';
 
 export interface Series {
@@ -99,7 +100,8 @@ export interface Alert {
   reportId?: string | null;
   value?: number | null;
   reference?: number | null;
-  referenceKind?: 'plan' | 'threshold' | null;
+  /** Contract v1.6: chỉ còn "threshold". */
+  referenceKind?: 'threshold' | null;
   unit?: string | null;
   format?: ValueFormat | null;
   decimals?: number | null;

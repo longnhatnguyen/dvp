@@ -1,45 +1,65 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
-import { MockLabel, MockMode, SHOW_MOCK_LABELS, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, reportMockLabel } from '../core/data-source';
-import { Direction, KpiValue, Report, TabId } from '../core/models';
-import { TABS } from '../core/tabs';
-import { buildProfitBridge } from '../shared/chart-options';
+import { lastSyncText, periodIsEmpty } from '../core/data-source';
+import { AuthService } from '../core/auth';
+import { Direction, Report, TabId } from '../core/models';
+import { CONTAINER_TABS, TABS } from '../core/tabs';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
 import { PeriodEmpty } from '../shared/period-empty';
 import { ReportCard } from '../shared/report-card';
 
 /** Trang chi tiết dùng chung cho 4 tab: hàng KPI + lưới báo cáo. Tab lấy từ route data. */
+/** Báo cáo RoRo thuộc module RoRo (Function List), không hiện ở Container. */
+const RORO_REPORTS = new Set(['tp_roro_units', 'tp_roro_tonnes']);
+
+/** Trang chi tiết dùng chung cho các tab con của module Container: hàng KPI + lưới báo cáo. Tab lấy từ route data. */
 @Component({
   selector: 'app-tab-page',
-  imports: [KpiTile, ReportCard, PageState, PeriodEmpty],
+  imports: [KpiTile, ReportCard, PageState, PeriodEmpty, RouterLink, RouterLinkActive],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (subTabs().length > 1) {
+      <nav class="subnav" aria-label="Module Container">
+        @for (t of subTabs(); track t.id) {
+          <a class="subnav__item" [routerLink]="'/' + t.path" routerLinkActive="active" ariaCurrentWhenActive="page" queryParamsHandling="preserve">{{ t.label }}</a>
+        }
+      </nav>
+    }
     <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" [title]="title()" [periodLabel]="dash.data()?.period?.label ?? null"
-      [mock]="mode()" [syncLine]="syncLine()">
+      [syncLine]="syncLine()">
       @if (dash.data(); as d) {
-        @if (empty()) {
+        @if (empty() && !loading()) {
           <app-period-empty [periodLabel]="d.period.label" [whole]="true" />
         } @else {
-        @if (kpisEmpty()) {
+        @if (kpisEmpty() && !loading()) {
           <app-period-empty [periodLabel]="d.period.label" />
         } @else {
         <section class="kpi-grid kpi-grid--fixed" aria-label="Chỉ số chính"
           [style.--kpi-cols-md]="kpiCols(d.kpis.length).md" [style.--kpi-cols-lg]="kpiCols(d.kpis.length).lg">
-          @for (k of d.kpis; track k.code) { <app-kpi-tile [kpi]="k" [compare]="d.compare" [scope]="d.scope?.departmentName ?? null" [mock]="kpiMock(k)" /> }
+          @for (k of d.kpis; track k.code) { <app-kpi-tile [kpi]="k" [scope]="d.scope?.departmentName ?? null" [loading]="loading()" /> }
         </section>
         }
         <section class="report-grid" aria-label="Báo cáo chi tiết">
           @for (r of reports(); track r.id) {
             <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" [wide]="isWide(r)"
-              [scope]="tab() === 'workforce' ? (d.scope?.departmentName ?? null) : null" [direction]="directionOf(r)"
-              [mock]="reportMock(r)" />
+              [scope]="tab() === 'workforce' ? (d.scope?.departmentName ?? null) : null" [direction]="directionOf(r)" [loading]="loading()" />
           }
         </section>
         }
       }
     </app-page-state>
+  `,
+  styles: `
+    .subnav { display: flex; gap: 4px; margin: -4px 0 14px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    .subnav__item {
+      display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; margin-bottom: -1px;
+      border-bottom: 2px solid transparent; color: var(--text-2); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap;
+      &:hover { color: var(--text-1); }
+      &.active { color: var(--text-1); font-weight: 600; border-bottom-color: var(--brand-accent); }
+    }
+    @media (pointer: coarse) { .subnav__item { min-height: 44px; } }
   `,
 })
 export class TabPage {
@@ -48,6 +68,13 @@ export class TabPage {
   private readonly state = inject(DashboardState);
   protected readonly dash = this.state.dashboard(this.tab);
   protected readonly title = computed(() => TABS.find(t => t.id === this.tab())?.label ?? '');
+  private readonly auth = inject(AuthService);
+  /** Tab con của module Container mà người xem được phép. */
+  protected readonly subTabs = computed(() =>
+    CONTAINER_TABS.includes(this.tab()) ? TABS.filter(t => CONTAINER_TABS.includes(t.id) && this.auth.canView(t.id)) : [],
+  );
+  /** Đang tải số của kỳ mới: các khối hiện khung xương thay cho số cũ. */
+  protected readonly loading = computed(() => this.dash.resource.isLoading() && !this.dash.resource.error());
 
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -88,19 +115,7 @@ export class TabPage {
     setTimeout(() => el.classList.remove('is-target'), 2000);
   }
 
-  /** Màn Tài chính mở đầu bằng cầu lợi nhuận (P1-1), dựng ở FE từ KPI doanh thu, chi phí, lợi nhuận. */
-  protected readonly reports = computed<Report[]>(() => {
-    const d = this.dash.data();
-    if (!d) return [];
-    const bridge = d.tab === 'finance' ? buildProfitBridge(d) : null;
-    return bridge ? [bridge, ...d.reports] : d.reports;
-  });
-
-  /** Nguồn số của màn (contract v1.4): nhãn "Số mock" ở tiêu đề, và ở từng khối khi màn trộn số TOS với số mock. */
-  protected readonly mode = computed<MockMode | null>(() => {
-    const d = this.dash.data();
-    return d ? mockMode({ kpis: d.kpis, reports: this.reports() }) : null;
-  });
+  protected readonly reports = computed<Report[]>(() => (this.dash.data()?.reports ?? []).filter(r => !RORO_REPORTS.has(r.id)));
 
   /** Kỳ chưa có số (API trả 200 rỗng): một khối gọn thay cho ô "—" và thẻ trống. */
   protected readonly empty = computed(() => {
@@ -112,21 +127,11 @@ export class TabPage {
     return k.length > 0 && k.every(x => x.value == null);
   });
 
-  /** Chỉ màn đọc số TOS mới có `lastSyncAt` (contract v1.4): Sản lượng. */
+  /** Contract v1.6: mọi màn có `lastSyncAt`. */
   protected readonly syncLine = computed(() => {
     const d = this.dash.data();
-    return d && d.tab === 'throughput' ? lastSyncText(d.lastSyncAt) : null;
+    return d ? lastSyncText(d.lastSyncAt) : null;
   });
-
-  protected kpiMock(k: KpiValue): MockLabel | null {
-    return !SHOW_MOCK_LABELS ? null : kpiMockLabel(k, this.mode() ?? 'none');
-  }
-
-  protected reportMock(r: Report): MockLabel | null {
-    const d = this.dash.data();
-    const target = d?.kpis.find(k => k.code === r.kpiCode)?.targetSource;
-    return !SHOW_MOCK_LABELS ? null : reportMockLabel(r, this.mode() ?? 'none', d?.compare ?? 'plan', target);
-  }
 
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;

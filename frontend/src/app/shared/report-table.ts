@@ -1,6 +1,5 @@
 import { formatDate, formatNumber, formatSignedPercent, formatValue } from '../core/format';
 import { CompareMode, Report, Series, ValueFormat } from '../core/models';
-import { BRIDGE_ID, bridgeEffect } from './chart-options';
 
 export interface TableColumn {
   label: string;
@@ -116,35 +115,6 @@ export function buildTable(report: Report, compare: CompareMode): TableModel {
         columns: [{ label: 'Ngày', numeric: false }, { label: 'Sản lượng', numeric: true }],
         rows: (report.calendar ?? []).map(p => [text(formatDate(p.date)), num(p.value, report.format, report.decimals, report.unit)]),
       };
-
-    case 'waterfall': {
-      const values = report.series[0].data;
-      if (report.id === BRIDGE_ID) {
-        // Cầu lợi nhuận: cột Tác động ghi bằng chữ, để tốt/xấu không chỉ nằm ở màu.
-        const last = values.length - 1;
-        return {
-          columns: [{ label: 'Khoản mục', numeric: false }, { label: 'Giá trị', numeric: true }, { label: 'Tác động', numeric: false }],
-          rows: report.categories.map((c, i) => {
-            const v = values[i] ?? 0;
-            const effect = i !== 0 && i !== last ? bridgeEffect(v) : null;
-            const cell = num(v, report.format, report.decimals, report.unit);
-            return [
-              text(c),
-              effect === 'up' ? { ...cell, text: '+' + cell.text } : cell,
-              text(effect === 'up' ? 'Tăng lợi nhuận' : effect === 'down' ? 'Giảm lợi nhuận' : effect === 'none' ? 'Không đổi' : '—'),
-            ];
-          }),
-        };
-      }
-      const revenue = values[0] ?? 0;
-      return {
-        columns: [{ label: 'Khoản mục', numeric: false }, { label: 'Giá trị', numeric: true }, { label: '% doanh thu', numeric: true }],
-        rows: report.categories.map((c, i) => [
-          text(c), num(values[i], report.format, report.decimals, report.unit),
-          num(revenue ? (Math.abs(values[i] ?? 0) / revenue) * 100 : null, 'percent', 1, '%'),
-        ]),
-      };
-    }
 
     case 'bar-vs-line': {
       const [actual, comparison] = report.series;

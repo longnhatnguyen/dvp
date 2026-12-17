@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
-import { MockLabel, MockMode, SHOW_MOCK_LABELS, alertMockLabel, kpiMockLabel, lastSyncText, mockMode, periodIsEmpty, reportMockLabel } from '../core/data-source';
-import { Alert, KpiValue, Report } from '../core/models';
+import { lastSyncText, periodIsEmpty } from '../core/data-source';
+import { Dashboard, Report } from '../core/models';
 import { alertDetail, periodSummary } from '../core/period-summary';
 import { tabPath } from '../core/tabs';
 import { Icon } from '../shared/icon';
@@ -14,7 +14,13 @@ import { ReportCard } from '../shared/report-card';
 /** Số mục "Cần chú ý" hiện sẵn: vừa một hàng ở máy tính. Phần còn lại mở bằng nút "+N mục". */
 const ALERTS_SHOWN = 4;
 
-/** Tổng quan cho Ban giám đốc: kết luận kỳ, việc cần chú ý, 8 chỉ số chính, rồi 2 xu hướng. */
+/**
+ * KPI chưa thuộc module có dữ liệu (Function List, CR7 17/12): Tổng quan chỉ hiện Container (và RoRo khi có).
+ * API v1.6 vẫn trả doanh thu và năng suất lao động; lọc theo mã để không vỡ khi API v1.7 bỏ hẳn.
+ */
+const HIDDEN_KPIS = new Set(['revenue', 'teu_per_worker']);
+
+/** Tổng quan cho Ban giám đốc: kết luận kỳ, việc cần chú ý, các chỉ số chính, rồi xu hướng sản lượng. */
 @Component({
   selector: 'app-overview-page',
   imports: [KpiTile, ReportCard, PageState, Icon, RouterLink, PeriodEmpty],
@@ -24,7 +30,17 @@ const ALERTS_SHOWN = 4;
 })
 export class OverviewPage {
   private readonly state = inject(DashboardState);
-  protected readonly dash = this.state.dashboard(signal('overview' as const));
+  private readonly raw = this.state.dashboard(signal('overview' as const));
+  /** Số của màn sau khi bỏ KPI của module chưa có dữ liệu; mọi phần dưới đọc từ đây. */
+  protected readonly dash = {
+    resource: this.raw.resource,
+    data: computed<Dashboard | undefined>(() => {
+      const d = this.raw.data();
+      return d && { ...d, kpis: d.kpis.filter(k => !HIDDEN_KPIS.has(k.code)) };
+    }),
+  };
+  /** Đang tải số của kỳ mới: từng khối hiện khung xương. */
+  protected readonly loading = computed(() => this.dash.resource.isLoading() && !this.dash.resource.error());
   protected readonly tabPath = tabPath;
   protected readonly alertDetail = alertDetail;
 
@@ -61,15 +77,10 @@ export class OverviewPage {
     };
   });
 
-  protected readonly mode = computed<MockMode | null>(() => {
-    const d = this.dash.data();
-    return d ? mockMode(d) : null;
-  });
-
-  /** "Cập nhật lúc …" lấy từ `lastSyncAt` (contract v1.4). Không có quyền Sản lượng thì không có số TOS nào để nói. */
+  /** "Cập nhật lúc …" lấy từ `lastSyncAt` (contract v1.6: mọi màn đều là số TOS). */
   protected readonly syncLine = computed(() => {
     const d = this.dash.data();
-    return d && d.kpis.some(k => k.code === 'teu' || k.code === 'vessel_calls') ? lastSyncText(d.lastSyncAt) : null;
+    return d ? lastSyncText(d.lastSyncAt) : null;
   });
 
   protected readonly empty = computed(() => {
@@ -81,20 +92,6 @@ export class OverviewPage {
     const k = this.dash.data()?.kpis ?? [];
     return k.length > 0 && k.every(x => x.value == null);
   });
-
-  protected alertMock(a: Alert): MockLabel | null {
-    return !SHOW_MOCK_LABELS ? null : alertMockLabel(a, this.mode() ?? 'none');
-  }
-
-  protected kpiMock(k: KpiValue): MockLabel | null {
-    return !SHOW_MOCK_LABELS ? null : kpiMockLabel(k, this.mode() ?? 'none');
-  }
-
-  protected reportMock(r: Report): MockLabel | null {
-    const d = this.dash.data();
-    const target = d?.kpis.find(k => k.code === r.kpiCode)?.targetSource;
-    return !SHOW_MOCK_LABELS ? null : reportMockLabel(r, this.mode() ?? 'none', d?.compare ?? 'plan', target);
-  }
 
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;
