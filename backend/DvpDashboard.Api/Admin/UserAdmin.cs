@@ -206,16 +206,25 @@ internal static partial class UserAdmin
             return ApiProblem.Conflict("self_action", "Không thể tự khoá tài khoản của mình.");
         var user = await users.FindByIdAsync(id);
         if (user is null) return UserNotFound();
-        if (user.IsDisabled) return Results.NoContent();
-
-        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        // Khoá không mang concurrencyStamp: ghi chồng với việc người đó tự đổi mật khẩu hay đăng nhập thì đọc lại và thử lại,
+        // không bắt admin bấm lại.
+        for (var attempt = 1; ; attempt++)
         {
+            if (user.IsDisabled) return Results.NoContent();
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             if (await AdminProblems.HoldsSystemRoleAsync(db, user.Id) && !await AdminProblems.OtherActiveSystemAdminExistsAsync(db, user.Id))
                 return AdminProblems.LastAdmin();
             user.IsDisabled = true;
             var result = await users.UpdateSecurityStampAsync(user);
-            if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject);
-            await tx.CommitAsync();
+            if (result.Succeeded)
+            {
+                await tx.CommitAsync();
+                break;
+            }
+            if (attempt == 3 || !result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)))
+                return AdminProblems.FromIdentity(result, Subject);
+            await tx.RollbackAsync();
+            await db.Entry(user).ReloadAsync(http.RequestAborted);
         }
 
         await audit.WriteAsync(http, "user.disable", AuditLog.Actor(http), $"Khoá tài khoản {user.UserName}.");
