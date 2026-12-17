@@ -1,10 +1,10 @@
 @if (link(); as href) {
-  <a class="tile tile--link" draggable="false" [class]="'tile tile--link tile--' + (status() ?? 'none')" [routerLink]="href" [state]="{ dvpFocus: { kpiCode: kpi().code } }"
+  <a class="tile tile--link" draggable="false" [class]="'tile tile--link ' + toneClass()" [routerLink]="href" [state]="{ dvpFocus: { kpiCode: kpi().code } }"
     queryParamsHandling="preserve" [attr.aria-label]="ariaLabel() + '. Xem chi tiết'" [attr.aria-busy]="loading() || null">
     <ng-container *ngTemplateOutlet="body" />
   </a>
 } @else {
-  <article class="tile" [class]="'tile tile--' + (status() ?? 'none')" [attr.aria-label]="ariaLabel()" [attr.aria-busy]="loading() || null">
+  <article class="tile" [class]="'tile ' + toneClass()" [attr.aria-label]="ariaLabel()" [attr.aria-busy]="loading() || null">
     <ng-container *ngTemplateOutlet="body" />
   </article>
 }

@@ -1,8 +1,7 @@
 :host { display: block; min-width: 0; container-type: inline-size; }
 
-// Viền trái theo `status` của API (mẫu kpi-tiles.png). "none" giữ viền thường: không có ngưỡng thì không đánh giá.
+// Viền trái theo `status` của API hoặc theo so cùng kỳ (mẫu kpi-tiles.png); không có --tile-accent thì viền thường.
 .tile {
-  --tile-accent: transparent;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -16,10 +15,14 @@
   text-decoration: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
-.tile--none { border-left-color: var(--border); }
 .tile--good { --tile-accent: var(--good-text); }
 .tile--warning { --tile-accent: var(--warning-text); }
 .tile--critical { --tile-accent: var(--critical-text); }
+// KPI không có ngưỡng: viền, chấm sparkline và số chênh cùng kỳ theo so cùng kỳ (xem kpi-trend.ts).
+.tile--trend-good { --tile-accent: var(--good-text); }
+.tile--trend-bad { --tile-accent: var(--critical-text); }
+.tile--trend-rise { --tile-accent: var(--series-1); }
+.tile--trend-fall { --tile-accent: var(--warning-text); }
 
 .tile--link {
   cursor: pointer;
@@ -33,21 +36,16 @@
 .tile__aside { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .tile__chevron { color: var(--text-3); transition: color 0.15s; }
 .badge { white-space: nowrap; font-variant-numeric: tabular-nums; }
-// Huy hiệu so cùng kỳ: màu theo chiều tốt/xấu (--tone), nền đậm dần theo độ lớn chênh lệch (--mix, bậc 1–4).
+// Huy hiệu so cùng kỳ: màu của ô (--tile-accent), nền đậm dần theo mức chênh (--mix, bậc 1–4).
 .badge--trend {
-  --mix: 10%;
+  --tone: var(--tile-accent);
   padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
-  background: color-mix(in srgb, var(--tone) var(--mix), transparent); color: var(--tone);
+  background: color-mix(in srgb, var(--tone) var(--mix, 5%), transparent); color: var(--tone);
   span[aria-hidden] { font-size: 9px; }
 }
-.badge--trend-good { --tone: var(--good-text); }
-.badge--trend-bad { --tone: var(--critical-text); }
-.badge--trend-rise { --tone: var(--series-1); }
-.badge--trend-fall { --tone: var(--warning-text); }
-.badge--l1 { --mix: 6%; }
-.badge--l2 { --mix: 13%; }
-.badge--l3 { --mix: 22%; font-weight: 650; }
-.badge--l4 { --mix: 34%; font-weight: 700; border-color: color-mix(in srgb, var(--tone) 55%, transparent); }
+.badge--l2 { --mix: 9%; }
+.badge--l3 { --mix: 13%; }
+.badge--l4 { --mix: 18%; border-color: color-mix(in srgb, var(--tone) 45%, transparent); }
 
 .tile__value { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; min-width: 0; }
 .tile__number { font-size: 26px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; color: var(--text-1); font-variant-numeric: tabular-nums; }
@@ -62,6 +60,7 @@
 .tile__cmp .tone--good { color: var(--good-text); font-weight: 600; }
 .tile__cmp .tone--warning { color: var(--warning-text); font-weight: 600; }
 .tile__cmp .tone--critical { color: var(--critical-text); font-weight: 600; }
+.tile__cmp [class*='tone--trend-'] { color: var(--tile-accent); font-weight: 600; }
 
 @container (max-width: 230px) {
   .tile { padding: 12px 12px 10px; }
@@ -80,6 +79,7 @@
 .tile--good .tile__spark-dot { stroke: var(--good-text); }
 .tile--warning .tile__spark-dot { stroke: var(--warning-text); }
 .tile--critical .tile__spark-dot { stroke: var(--critical-text); }
+[class*='tile--trend-'] .tile__spark-dot { stroke: var(--tile-accent); }
 .tile__spark-label {
   position: absolute; bottom: 0; transform: translateX(-50%);
   font-size: 10px; font-weight: 600; line-height: 1; color: var(--text-2);

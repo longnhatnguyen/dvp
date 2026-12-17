@@ -5,7 +5,7 @@ import { formatParts, formatValue, kpiComparisons } from '../core/format';
 import { KpiValue } from '../core/models';
 import { Icon, IconName } from './icon';
 import { sparkPath } from './kpi-spark';
-import { trendLevel, trendTone } from './kpi-trend';
+import { TrendTone, trendLevel, trendTone } from './kpi-trend';
 
 type StatusKey = 'good' | 'warning' | 'critical';
 
@@ -26,8 +26,8 @@ interface LineView {
   label: string;
   reference: string;
   delta: string;
-  /** Màu theo `status` của API: chỉ dòng so ngưỡng mới có màu; dòng cùng kỳ luôn trung tính. */
-  tone: StatusKey | 'neutral';
+  /** Dòng so ngưỡng: màu theo `status`. Dòng cùng kỳ: màu theo so cùng kỳ khi KPI không có ngưỡng. */
+  tone: StatusKey | `trend-${TrendTone}` | 'neutral';
 }
 
 /**
@@ -70,30 +70,41 @@ export class KpiTile {
   });
 
   /**
-   * Huy hiệu của KPI không có ngưỡng: % so cùng kỳ, mũi tên chỉ chiều. Màu theo `direction` (xem `trendTone`),
-   * càng chênh nhiều so với cùng kỳ thì càng đậm (4 bậc, `trendLevel`).
+   * Đánh giá so cùng kỳ của KPI không có ngưỡng: màu theo `direction` (`trendTone`), độ đậm theo mức chênh (`trendLevel`).
+   * Dùng cho viền trái, huy hiệu và số chênh lệch của dòng "Cùng kỳ" (mẫu kpi-tiles.png). KPI có ngưỡng thì theo `status`.
    */
-  protected readonly yoyBadge = computed(() => {
+  protected readonly trend = computed(() => {
     const k = this.kpi();
     if (this.status() || k.value == null) return null;
     const line = kpiComparisons(k).find(l => l.kind === 'yoy');
     if (!line || line.gap.sign === 0) return null;
-    const text = k.format === 'percent' ? line.gap.abs : line.gap.pct;
-    if (!text) return null;
     const up = line.gap.sign > 0;
     const level = k.previous == null ? 1 : trendLevel(k.value, k.previous, k.format === 'percent');
-    return { up, text: keepUnit(text), cls: `badge badge--trend badge--trend-${trendTone(k.direction, up)} badge--l${level}` };
+    return { up, tone: trendTone(k.direction, up), level, pct: k.format === 'percent' ? line.gap.abs : line.gap.pct };
+  });
+
+  /** Lớp màu của cả ô: theo `status` nếu có ngưỡng, không thì theo so cùng kỳ. */
+  protected readonly toneClass = computed(() => {
+    const t = this.trend();
+    return 'tile--' + (this.status() ?? (t ? 'trend-' + t.tone : 'none'));
+  });
+
+  protected readonly yoyBadge = computed(() => {
+    const t = this.trend();
+    if (!t?.pct) return null;
+    return { up: t.up, text: keepUnit(t.pct), cls: `badge badge--trend badge--l${t.level}` };
   });
 
   protected readonly lines = computed<LineView[]>(() => {
     const k = this.kpi();
     const st = this.status();
+    const trend = this.trend();
     return kpiComparisons(k).map(c => ({
       kind: c.kind,
       label: c.kind === 'yoy' ? 'Cùng kỳ' : c.label,
       reference: keepUnit(c.reference),
       delta: keepUnit(c.gap.text),
-      tone: c.kind === 'plan' && st ? st : 'neutral',
+      tone: c.kind === 'plan' && st ? st : c.kind === 'yoy' && trend ? `trend-${trend.tone}` : 'neutral',
     }));
   });
 
