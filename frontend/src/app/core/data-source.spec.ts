@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { lastSyncText, periodIsEmpty } from './data-source';
+import { exportSourceText, lastSyncText, periodIsEmpty } from './data-source';
 import type { KpiValue, Report } from './models';
 
 const kpi = (over: Partial<KpiValue>): KpiValue => ({
@@ -35,4 +35,10 @@ describe('periodIsEmpty: kỳ chưa có số (API trả 200 rỗng)', () => {
     assert.equal(periodIsEmpty({ kpis: [kpi({ value: null })], reports: [report({})] }), false);
     assert.equal(periodIsEmpty({ kpis: [kpi({})], reports: [] }), false);
   });
+});
+
+test('dòng nguồn số liệu của file Excel', () => {
+  assert.equal(exportSourceText({ dataAsOf: '2026-12-17', lastSyncAt: '2026-12-17T08:05:00Z' }),
+    'Hệ thống TOS · số liệu đến 17/12/2026 · đồng bộ lúc 17/12/2026 15:05');
+  assert.equal(exportSourceText({ dataAsOf: '2026-12-17', lastSyncAt: null }), 'Hệ thống TOS · số liệu đến 17/12/2026 · chưa đồng bộ');
 });

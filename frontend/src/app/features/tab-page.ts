@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
-import { lastSyncText, periodIsEmpty } from '../core/data-source';
+import { exportSourceText, lastSyncText, periodIsEmpty } from '../core/data-source';
 import { AuthService } from '../core/auth';
 import { Direction, Report, TabId } from '../core/models';
 import { CONTAINER_TABS, TABS } from '../core/tabs';
@@ -43,7 +43,7 @@ const RORO_REPORTS = new Set(['tp_roro_units', 'tp_roro_tonnes']);
         }
         <section class="report-grid" aria-label="Báo cáo chi tiết">
           @for (r of reports(); track r.id) {
-            <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" [wide]="isWide(r)"
+            <app-report-card [report]="r" [compare]="d.compare" [formula]="formulaOf(r)" [source]="sourceOf(d)" [wide]="isWide(r)"
               [scope]="tab() === 'workforce' ? (d.scope?.departmentName ?? null) : null" [direction]="directionOf(r)" [loading]="loading()" />
           }
         </section>
@@ -126,6 +126,8 @@ export class TabPage {
     const k = this.dash.data()?.kpis ?? [];
     return k.length > 0 && k.every(x => x.value == null);
   });
+
+  protected readonly sourceOf = exportSourceText;
 
   /** Contract v1.6: mọi màn có `lastSyncAt`. */
   protected readonly syncLine = computed(() => {

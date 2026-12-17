@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
-import { reportHasData } from '../core/data-source';
+import { AuthService } from '../core/auth';
+import { reportHasData, vnDateTime } from '../core/data-source';
 import { CompareMode, Direction, Report } from '../core/models';
 import { ThemeService } from '../core/theme';
 import { buildChartOption } from './chart-options';
@@ -38,8 +39,11 @@ export class ReportCard {
   readonly direction = input<Direction | null>(null);
   /** Đang tải số của kỳ mới: giữ khung thẻ và tiêu đề, phần thân là khung xương cùng chiều cao. */
   readonly loading = input(false);
+  /** Dòng "Nguồn số liệu" ghi vào file Excel (`exportSourceText`). */
+  readonly source = input<string | null>(null);
 
   private readonly theme = inject(ThemeService);
+  private readonly auth = inject(AuthService);
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('zoomDlg');
 
   protected readonly view = linkedSignal<string, 'chart' | 'table'>({
@@ -128,12 +132,23 @@ export class ReportCard {
   }
 
   protected download(): void {
-    const bytes = toXlsx(toSheet(this.table(), this.report().title));
+    const r = this.report();
+    const me = this.auth.me();
+    const now = new Date();
+    const info: [string, string][] = [
+      ...(r.subtitle ? [['Kỳ báo cáo', r.subtitle] as [string, string]] : []),
+      ...(this.scope() ? [['Phạm vi', this.scope()!] as [string, string]] : []),
+      ['Người xuất', me ? `${me.fullName} (${me.userName})${me.department ? ' · ' + me.department.name : ''}` : '—'],
+      ['Thời gian xuất', vnDateTime(now.toISOString())],
+      ...(this.source() ? [['Nguồn số liệu', this.source()!] as [string, string]] : []),
+      ...(r.note ? [['Ghi chú', r.note] as [string, string]] : []),
+    ];
+    const bytes = toXlsx(toSheet(this.table(), { name: r.title, title: `${r.title} · Cảng Đình Vũ`, info }));
     const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${this.report().id}.xlsx`;
+    a.download = `${r.id}_${now.toISOString().slice(0, 10)}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
   }

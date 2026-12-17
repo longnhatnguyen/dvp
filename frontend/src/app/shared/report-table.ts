@@ -164,11 +164,15 @@ export function buildTable(report: Report, compare: CompareMode): TableModel {
   }
 }
 
-/** Bảng → trang tính Excel: tiêu đề cột kèm đơn vị, số giữ nguyên giá trị gốc (không làm tròn theo hiển thị). */
-export function toSheet(model: TableModel, name: string): XlsxSheet {
+/**
+ * Bảng → trang tính Excel: phần đầu (tiêu đề, thông tin xuất) do nơi gọi truyền; tiêu đề cột kèm đơn vị, cột tỷ lệ
+ * (ô hiển thị kết thúc bằng "%") ghi thêm "(%)"; số giữ nguyên giá trị gốc (không làm tròn theo hiển thị).
+ */
+export function toSheet(model: TableModel, head: Pick<XlsxSheet, 'name' | 'title' | 'info'>): XlsxSheet {
+  const isPercent = (i: number) => model.rows.some(r => r[i]?.raw != null) && model.rows.every(r => r[i]?.raw == null || r[i].text.endsWith('%'));
   return {
-    name,
-    header: model.columns.map(c => c.csv ?? (c.unit ? `${c.label} (${c.unit})` : c.label)),
+    ...head,
+    header: model.columns.map((c, i) => c.csv ?? (c.unit ? `${c.label} (${c.unit})` : c.numeric && isPercent(i) ? `${c.label} (%)` : c.label)),
     rows: model.rows.map(r => r.map(c => c.raw)),
     footer: model.footer?.map(c => c.raw),
   };

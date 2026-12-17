@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
-import { lastSyncText, periodIsEmpty } from '../core/data-source';
+import { exportSourceText, lastSyncText, periodIsEmpty } from '../core/data-source';
 import { Dashboard, Report } from '../core/models';
 import { alertDetail, periodSummary } from '../core/period-summary';
 import { tabPath } from '../core/tabs';
@@ -76,6 +76,8 @@ export class OverviewPage {
       sm: Math.min(n, 2),
     };
   });
+
+  protected readonly sourceOf = exportSourceText;
 
   /** "Cập nhật lúc …" lấy từ `lastSyncAt` (contract v1.6: mọi màn đều là số TOS). */
   protected readonly syncLine = computed(() => {

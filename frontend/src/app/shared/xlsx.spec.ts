@@ -19,16 +19,24 @@ test('tên trang tính hợp lệ', () => {
   assert.equal(sheetName('???'), 'Sheet1');
 });
 
-test('gói xlsx: chữ ký zip, đủ 6 phần, số là ô số, chữ "=1+1" là chữ', () => {
-  const bytes = toXlsx({ name: 'Hãng', header: ['Hạng mục', 'TEU'], rows: [['SIT', 17802], ['=1+1', 1.5], ['X', null]], footer: ['Tổng', 17803.5] });
+test('gói xlsx: chữ ký zip, đủ 6 phần, phần đầu không gộp ô, bảng kẻ viền, số là ô số, chữ "=1+1" là chữ', () => {
+  const bytes = toXlsx({
+    name: 'Hãng', title: 'Sản lượng theo hãng', info: [['Người xuất', 'Quản trị (admin)'], ['Thời gian xuất', '17/12/2026 15:05']],
+    header: ['Hạng mục', 'TEU', 'Tỷ trọng (%)'], rows: [['SIT', 17802, 76.15], ['=1+1', 1.5, null]], footer: ['Tổng', 17803.5, 100],
+  });
   const dv = new DataView(bytes.buffer, bytes.byteOffset);
   assert.equal(dv.getUint32(0, true), 0x04034b50);
   assert.equal(dv.getUint32(bytes.length - 22, true), 0x06054b50);
   assert.equal(dv.getUint16(bytes.length - 12, true), 6);
   const text = new TextDecoder().decode(bytes);
-  assert.match(text, /<c r="B2" s="2"><v>17802<\/v><\/c>/);
-  assert.match(text, /<c r="B3" s="3"><v>1.5<\/v><\/c>/);
-  assert.match(text, /<c r="A3" t="inlineStr"><is><t xml:space="preserve">=1\+1<\/t>/);
-  assert.match(text, /<c r="B5" s="5"><v>17803.5<\/v><\/c>/);
-  assert.doesNotMatch(text, /r="B4"/);
+  // Dòng 1 tiêu đề, 2–3 thông tin, 4 trống, 5 tiêu đề cột, 6–7 số liệu, 8 tổng.
+  assert.match(text, /<c r="A1" t="inlineStr" s="1">/);
+  assert.match(text, /<c r="B3" t="inlineStr" s="3"><is><t xml:space="preserve">17\/12\/2026 15:05/);
+  assert.doesNotMatch(text, /mergeCell/);
+  assert.match(text, /<pane ySplit="5" topLeftCell="A6"/);
+  assert.match(text, /<c r="B6" s="6"><v>17802<\/v><\/c>/);
+  assert.match(text, /<c r="C6" s="7"><v>76.15<\/v><\/c>/);
+  assert.match(text, /<c r="A7" t="inlineStr" s="5"><is><t xml:space="preserve">=1\+1<\/t>/);
+  assert.match(text, /<c r="C7" s="5"\/>/);
+  assert.match(text, /<c r="B8" s="10"><v>17803.5<\/v><\/c>/);
 });
