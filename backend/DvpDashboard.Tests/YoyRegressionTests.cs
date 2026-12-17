@@ -1,6 +1,5 @@
-using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Data.Mock;
 using DvpDashboard.Tests.Infrastructure;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace DvpDashboard.Tests;
 
@@ -21,7 +20,7 @@ public sealed class YoyRegressionTests(DvpApiFactory factory) : IClassFixture<Dv
         Assert.NotNull(previous);
         Assert.Equal(actual2024, previous);
 
-        var data = factory.Services.GetRequiredService<IPortDataSource>();
+        var data = new MockPortDataSource();
         var expected = data.VesselCalls.Where(c => c.Date.Year == 2024 && c.Date.Month == 2).Sum(c => c.Teu);
         Assert.Contains(data.VesselCalls, c => c.Date == new DateOnly(2024, 2, 29));
         Assert.Equal(expected, previous!.Value, 3);
