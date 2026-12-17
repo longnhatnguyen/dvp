@@ -6,6 +6,7 @@ import { vnDateTime } from '../../core/data-source';
 import { DateInput } from '../../shared/date-input';
 import { Icon } from '../../shared/icon';
 import { vnDay } from '../admin/audit-time';
+import { ComingSoon } from '../../shared/coming-soon';
 import { SyncService } from './sync-api';
 import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, validateSyncRange } from './sync-rules';
 
@@ -16,7 +17,7 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
  */
 @Component({
   selector: 'app-sync-button',
-  imports: [Icon, RouterLink, DateInput],
+  imports: [Icon, RouterLink, DateInput, ComingSoon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(keydown.escape)': 'close(true)',
@@ -34,6 +35,7 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
       <section class="panel" id="sync-panel" aria-labelledby="sync-title">
         <h2 id="sync-title">Đồng bộ số liệu từ TOS</h2>
         <p class="muted">{{ lastSuccess() }}</p>
+        <app-coming-soon class="auto" variant="inline" heading="Đồng bộ tự động" text="Hiện chỉ đồng bộ khi bấm tay." />
 
         <form class="form" novalidate (submit)="$event.preventDefault(); submit()">
           <div class="dates">
@@ -93,7 +95,8 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
       box-shadow: var(--shadow-hover);
     }
     h2 { margin: 0; font-size: 15px; font-weight: 650; }
-    .muted { margin: 2px 0 12px; font-size: 13px; color: var(--text-2); }
+    .muted { margin: 2px 0 8px; font-size: 13px; color: var(--text-2); }
+    .auto { margin-bottom: 12px; }
     .form { display: grid; gap: 10px; }
     .dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .field { display: grid; gap: 4px; margin: 0; min-width: 0; align-content: start; }
@@ -138,7 +141,7 @@ export class SyncButton {
   private readonly serverErrors = signal<RangeErrors>({});
 
   /** Lịch sử chỉ tải khi mở form, để gợi ý ngày server sẽ tự chọn. */
-  private readonly runs = httpResource<SyncStatusDto>(() => (this.open() ? { url: '/api/sync/runs', params: { limit: 100 } } : undefined));
+  private readonly runs = httpResource<SyncStatusDto>(() => (this.open() ? { url: '/api/sync/runs', params: { page: 1, pageSize: 100 } } : undefined));
 
   protected readonly errors = computed<RangeErrors>(() => {
     const local = validateSyncRange(this.from(), this.to(), this.today);
@@ -155,7 +158,7 @@ export class SyncButton {
   protected readonly hint = computed(() => {
     const toText = this.to() ? displayDay(this.to()) : 'hôm nay';
     if (this.from()) return `Đồng bộ từ ${displayDay(this.from())} đến ${toText}. Số trong khoảng này được thay bằng số mới từ TOS.`;
-    if (!this.runs.hasValue()) return `Để trống "Từ ngày" thì máy chủ tự chọn (lần đầu: từ 01/01/2025). Đến ngày để trống là hôm nay.`;
+    if (!this.runs.hasValue()) return `Để trống "Từ ngày" thì máy chủ tự chọn (lần đầu: từ 01/12/2024). Đến ngày để trống là hôm nay.`;
     return `Để trống "Từ ngày" thì máy chủ tự chọn: từ ${displayDay(defaultSyncFrom(this.runs.value().items, this.to() || this.today))} đến ${toText}.`;
   });
 

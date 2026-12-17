@@ -15,12 +15,47 @@ export interface SyncRun {
   containerRows: number;
   roroRows: number;
   vesselRows: number;
+  /** v1.6: số ngày có số cổng, lưu bãi, doanh thu; số tháng có số chấm công. Thiếu (bản ghi cũ) coi như null. */
+  gateRows?: number | null;
+  dwellRows?: number | null;
+  revenueRows?: number | null;
+  staffRows?: number | null;
   error: string | null;
 }
 
+/** Contract v1.6 mục 12.1 và 14: lịch sử đồng bộ phân trang. */
 export interface SyncStatusDto {
   lastSuccessAt: string | null;
   items: SyncRun[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Contract v1.6 mục 12.1 và 14: danh sách chuyến phân trang. */
+export interface VesselPage {
+  items: VesselVisit[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export type VesselSort = 'atd' | 'shipKey' | 'operator' | 'period';
+export const VESSEL_SORTS: readonly VesselSort[] = ['atd', 'shipKey', 'operator', 'period'];
+export type SortDir = 'asc' | 'desc';
+export interface VesselOrder { sort: VesselSort; dir: SortDir }
+/** Contract mục 12.1: mặc định `atd` tăng dần. */
+export const DEFAULT_VESSEL_ORDER: VesselOrder = { sort: 'atd', dir: 'asc' };
+
+/** Đọc `sort`/`dir` trên URL; giá trị lạ thì về mặc định để không gửi tham số server trả 400. */
+export function parseVesselOrder(sort: string | null, dir: string | null): VesselOrder {
+  const s = (VESSEL_SORTS as readonly string[]).includes(sort ?? '') ? (sort as VesselSort) : DEFAULT_VESSEL_ORDER.sort;
+  return { sort: s, dir: dir === 'desc' ? 'desc' : 'asc' };
+}
+
+/** Bấm tiêu đề cột: cột đang sắp thì đảo chiều, cột khác thì sắp tăng dần. */
+export function toggleVesselOrder(current: VesselOrder, col: VesselSort): VesselOrder {
+  return current.sort === col ? { sort: col, dir: current.dir === 'asc' ? 'desc' : 'asc' } : { sort: col, dir: 'asc' };
 }
 
 /** VesselVisitDto, contract mục 12.3. Giờ là UTC, kỳ dạng yyyy-MM. */
@@ -48,7 +83,8 @@ export interface VesselVisit {
 }
 
 // ----- Khoảng ngày đồng bộ (12.1) -----
-export const FIRST_SYNC_FROM = '2025-01-01';
+/** Contract v1.6: lần đồng bộ đầu lấy từ 01/12/2024 (tháng 1/2025 cần cả tháng liền trước). */
+export const FIRST_SYNC_FROM = '2024-12-01';
 export const EARLIEST_SYNC_DAY = '2015-01-01';
 export const MAX_SYNC_DAYS = 1096;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -89,7 +125,7 @@ export function validateSyncRange(from: string, to: string, today: string): Rang
 }
 
 /**
- * Ngày bắt đầu server sẽ tự chọn khi để trống ô "Từ ngày" (contract 12.1): chưa có lần thành công thì 01/01/2025,
+ * Ngày bắt đầu server sẽ tự chọn khi để trống ô "Từ ngày" (contract 12.1): chưa có lần thành công thì 01/12/2024,
  * có rồi thì ngày đầu của tháng trước tháng chứa `to` lớn nhất đã thành công. v1.5: kết quả lớn hơn `to`
  * thì lấy ngày đầu tháng của `to`. Chỉ để gợi ý trên form.
  */
