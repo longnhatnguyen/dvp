@@ -40,7 +40,7 @@
 
   <div class="card__body">
     @if (loading()) {
-      <div class="skel-block" [style.height.px]="chartHeight()" aria-hidden="true"></div>
+      <div class="skel-block" [style.height]="chartCss()" aria-hidden="true"></div>
       <span class="sr-only">Đang tải số liệu</span>
     } @else if (isEmpty()) {
       <div class="empty" [style.height.px]="chartHeight()">Chưa có dữ liệu cho kỳ này</div>
@@ -98,7 +98,7 @@
   } @else if (ranked()) {
     <app-report-rank [report]="report()" [all]="big" />
   } @else if (option(); as opt) {
-    <div class="chart" [appEchart]="opt" [style.height]="big ? 'min(60vh, 560px)' : chartHeight() + 'px'" role="img"
+    <div class="chart" [appEchart]="opt" [style.height]="big ? 'min(60vh, 560px)' : chartCss()" role="img"
       [attr.aria-label]="report().title + '. Xem bảng số liệu để đọc số chi tiết.'"></div>
   }
   @if (missing(); as m) {

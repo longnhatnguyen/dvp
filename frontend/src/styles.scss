@@ -80,6 +80,8 @@ body {
   background: var(--bg);
   color: var(--text-1);
   -webkit-font-smoothing: antialiased;
+  // Một kiểu chữ số cho cả trang: ô KPI, bảng, biểu đồ (SVG thừa hưởng) đều dùng chữ số đều cột của Inter.
+  font-variant-numeric: tabular-nums;
 }
 
 button, select { font: inherit; color: inherit; }

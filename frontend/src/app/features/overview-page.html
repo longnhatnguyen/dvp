@@ -15,12 +15,14 @@
     } @else {
     <!-- Thứ tự đọc: kết luận → cần chú ý → các ô → biểu đồ. Điện thoại giữ nguyên thứ tự này. -->
     <section class="card brief" aria-labelledby="brief-title">
-      <h2 id="brief-title" class="brief__label">Kết luận · so với {{ compareText() }}</h2>
-      @if (loading()) {
-        <div class="brief__skel" aria-hidden="true"><span class="skel-line"></span><span class="skel-line skel-line--short"></span></div>
-      } @else {
-        <p class="brief__text">{{ summary() }}</p>
-      }
+      <div class="brief__main">
+        <h2 id="brief-title" class="brief__label">Kết luận · so với {{ compareText() }}</h2>
+        @if (loading()) {
+          <div class="brief__skel" aria-hidden="true"><span class="skel-line"></span><span class="skel-line skel-line--short"></span></div>
+        } @else {
+          <p class="brief__text">{{ summary() }}</p>
+        }
+      </div>
 
       <div class="att" role="region" aria-labelledby="att-title">
         <div class="att__head">
@@ -64,7 +66,7 @@
 
     <!-- Số ô đổi theo quyền (2, 3, 5 hay 8): lưới co theo, không để trống quá một cột. -->
     <section class="kpi-grid ov-kpis" aria-label="Chỉ số chính"
-      [style.--cols-lg]="cols().lg" [style.--cols-md]="cols().md" [style.--cols-sm]="cols().sm">
+      [style.--cols-xl]="cols().xl" [style.--cols-lg]="cols().lg" [style.--cols-md]="cols().md" [style.--cols-sm]="cols().sm">
       @for (k of d.kpis; track k.code) {
         <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" [compareLabel]="d.compareLabel" [scope]="d.scope?.departmentName ?? null" [loading]="loading()" />
       }
@@ -73,9 +75,9 @@
     }
 
     @if (d.reports.length && (!empty() || loading())) {
-      <section class="overview-reports" aria-label="Xu hướng theo tháng">
+      <section #reports class="overview-reports" aria-label="Xu hướng theo tháng">
         @for (r of d.reports; track r.id) {
-          <app-report-card [report]="r" [compareLabel]="d.compareLabel" [formula]="formulaOf(r)" [source]="sourceOf(d)" [loading]="loading()" />
+          <app-report-card [report]="r" [compareLabel]="d.compareLabel" [formula]="formulaOf(r)" [source]="sourceOf(d)" [loading]="loading()" [fitHeight]="true" />
         }
       </section>
     }

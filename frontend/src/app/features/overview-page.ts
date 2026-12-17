@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
 import { exportSourceText, lastSyncText, periodIsEmpty } from '../core/data-source';
@@ -56,10 +56,11 @@ export class OverviewPage {
     return { label: `+${rest.length} mục${critical ? ` (${critical} nghiêm trọng)` : ''}` };
   });
 
-  /** Số cột theo số ô: 8 → 4×2, 6 → 3×2, 5 → 5 (máy tính) hoặc 3+2, 3 → 3, 2 → 2. */
+  /** Số cột theo số ô: 8 → 4×2, 6 → 3×2 (màn rộng ≥1500px: 6 một hàng), 5 → 5 (máy tính) hoặc 3+2, 3 → 3, 2 → 2. */
   protected readonly cols = computed(() => {
     const n = this.dash.data()?.kpis.length ?? 8;
     return {
+      xl: n <= 6 ? n : 4,
       lg: n <= 5 ? n : n === 6 ? 3 : 4,
       md: n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : 4,
       sm: Math.min(n, 2),
@@ -67,6 +68,16 @@ export class OverviewPage {
   });
 
   protected readonly sourceOf = exportSourceText;
+
+  private readonly reportsEl = viewChild<ElementRef<HTMLElement>>('reports');
+
+  constructor() {
+    // Màn máy tính: biểu đồ cao vừa phần còn lại của khung nhìn, đọc hết Tổng quan không cần cuộn.
+    const fit = () => fitChartHeight(this.reportsEl()?.nativeElement);
+    afterRenderEffect(() => { this.reportsEl(); this.dash.data(); this.loading(); fit(); });
+    addEventListener('resize', fit);
+    inject(DestroyRef).onDestroy(() => removeEventListener('resize', fit));
+  }
 
   /** "Cập nhật lúc …" lấy từ `lastSyncAt` (contract v1.6: mọi màn đều là số TOS). */
   protected readonly syncLine = computed(() => {
@@ -106,4 +117,24 @@ export class OverviewPage {
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;
   }
+}
+
+/** Khung nhìn thấp hơn mức này thì giữ chiều cao biểu đồ mặc định và cho cuộn: biểu đồ thấp hơn khó đọc. */
+const FIT_MIN = 200;
+const FIT_MAX = 440;
+
+/**
+ * Đặt `--fit-chart-h` cho hàng biểu đồ: chiều cao khung nhìn trừ phần phía trên hàng, phần khung thẻ quanh biểu đồ và lề dưới.
+ * Chỉ áp ở máy tính (>1100px); điện thoại và máy tính bảng dọc vẫn cuộn như cũ.
+ */
+function fitChartHeight(el: HTMLElement | undefined): void {
+  if (!el) return;
+  const chart = el.querySelector<HTMLElement>('.chart, .skel-block');
+  const card = chart?.closest<HTMLElement>('.card');
+  if (innerWidth <= 1100 || !chart || !card) { el.style.removeProperty('--fit-chart-h'); return; }
+  const top = el.getBoundingClientRect().top + scrollY;
+  const chrome = card.offsetHeight - chart.offsetHeight;
+  const room = innerHeight - top - chrome - 32; // 32: lề dưới của .content
+  if (room < FIT_MIN) el.style.removeProperty('--fit-chart-h');
+  else el.style.setProperty('--fit-chart-h', `${Math.min(room, FIT_MAX)}px`);
 }
