@@ -97,7 +97,7 @@
   .brand { display: none; }
   .nav { grid-template-columns: repeat(var(--nav-count, 5), minmax(0, 1fr)); }
   .nav__group { display: contents; }
-  .nav__group--desktop, .nav__heading { display: none; }
+  .nav__group--desktop, .nav__heading, .nav__item--more { display: none; }
   .nav__item {
     flex-direction: column;
     justify-content: center;
@@ -123,4 +123,15 @@
   .scope__name { display: none; }
   .scope__code { display: inline; }
 }
-@media (max-width: 420px) { .topbar__brand span { display: none; } }
+// Điện thoại: một hàng duy nhất (logo · nút tóm tắt kỳ · tài khoản) để số liệu lên sớm.
+@media (max-width: 600px) {
+  .topbar { flex-wrap: nowrap; gap: 8px; padding-top: 6px; padding-bottom: 6px; }
+  .topbar__filters { order: 0; flex: 1 1 0; }
+  .topbar__right { flex: none; }
+  .topbar__filters ~ .topbar__right { margin-left: 0; }
+  .topbar__brand:has(~ .topbar__filters) span { display: none; }
+}
+@media (max-width: 420px) {
+  .topbar__brand span { display: none; }
+  .nav__item { font-size: 11px; }
+}

@@ -87,6 +87,7 @@ export interface MenuLink {
     .error { margin: 6px 10px; font-size: 13px; color: var(--critical-text); }
     @media (pointer: coarse) { .trigger { min-height: 44px; } .avatar { width: 40px; height: 40px; } }
     @media (max-width: 900px) { .item--mobile { display: flex; } }
+    @media (max-width: 600px) { .trigger { padding-right: 2px; } .trigger__chev { display: none; } }
   `,
 })
 export class ShellMenu {

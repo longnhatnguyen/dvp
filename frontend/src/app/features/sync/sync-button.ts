@@ -122,6 +122,9 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
       .trigger__label { display: none; }
       .trigger__sr { display: inline; }
       .dates { grid-template-columns: 1fr; }
+      /* Bảng neo theo thanh trên cùng (phần tử định vị gần nhất), không tràn ra mép trái màn hình. */
+      :host { position: static; }
+      .panel { left: var(--page-pad); right: var(--page-pad); width: auto; top: calc(100% + 4px); }
     }
     @media (pointer: coarse) { .trigger, .input, .actions .btn { min-height: 44px; } }
   `,

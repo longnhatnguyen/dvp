@@ -37,6 +37,8 @@ export interface ModuleInfo {
   shortLabel: string;
   icon: IconName;
   tabs: readonly TabId[];
+  /** Module chưa có số (trang "Đang phát triển"): trên điện thoại không chiếm chỗ ở thanh đáy. */
+  soon?: true;
 }
 
 /** Thứ tự menu: Tổng quan · Container · RoRo · Hàng rời · Tài chính · Nhân sự. */
@@ -46,9 +48,9 @@ export const MODULES: readonly ModuleInfo[] = [
   // Contract v1.7: tab `roro` có khi có `tab:throughput` (tạm tới phase 3).
   { key: 'roro', path: 'roro', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['roro'] },
   // Hàng rời là hàng hoá như container: tạm theo quyền xem sản lượng/khai thác tới khi có phân quyền theo module (phase 3).
-  { key: 'bulk', path: 'hang-roi', label: 'Hàng rời', shortLabel: 'Hàng rời', icon: 'package', tabs: ['throughput', 'operations'] },
-  { key: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet', tabs: ['finance'] },
-  { key: 'workforce', path: 'nhan-su', label: 'Nhân sự', shortLabel: 'Nhân sự', icon: 'users', tabs: ['workforce'] },
+  { key: 'bulk', path: 'hang-roi', label: 'Hàng rời', shortLabel: 'Hàng rời', icon: 'package', tabs: ['throughput', 'operations'], soon: true },
+  { key: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet', tabs: ['finance'], soon: true },
+  { key: 'workforce', path: 'nhan-su', label: 'Nhân sự', shortLabel: 'Nhân sự', icon: 'users', tabs: ['workforce'], soon: true },
 ];
 
 /** Hai tab con của module Container. */

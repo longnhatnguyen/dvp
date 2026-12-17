@@ -200,7 +200,7 @@ const PAGE_SIZE = DEFAULT_PAGE_SIZE;
     .act .btn { white-space: nowrap; }
     .empty { display: grid; gap: 8px; padding: 32px 16px; text-align: center; color: var(--text-2); p { margin: 0; } }
     .skel { height: 44px; margin-top: 8px; border-radius: 8px; background: var(--surface-2); }
-    @media (max-width: 600px) { .month { width: 150px; } .bar label.field { flex: 1 1 140px; } .done { margin-left: 0; flex-basis: 100%; } }
+    @media (max-width: 600px) { .month { width: 176px; } .bar label.field { flex: 1 1 140px; } .done { margin-left: 0; flex-basis: 100%; } }
   `,
 })
 export class VesselsPage {
