@@ -1,11 +1,12 @@
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Data.Tos;
 using DvpDashboard.Api.Kpi;
 
 namespace DvpDashboard.Api.Features;
 
-public sealed class DashboardService(IPortDataSource data)
+public sealed class DashboardService(IPortDataSource data, ThroughputSource throughput)
 {
     /// <summary>Ngưỡng quá tải của khu bãi (% sức chứa), cùng giá trị với đường ngưỡng trên biểu đồ op_yard.</summary>
     private const double YardCriticalPct = 85;
@@ -38,11 +39,13 @@ public sealed class DashboardService(IPortDataSource data)
 
     public bool HasYear(int year) => year >= data.DataStart.Year && year <= data.DataEnd.Year;
 
-    public MetaDto GetMeta()
+    public async Task<MetaDto> GetMetaAsync(CancellationToken ct)
     {
         var end = data.DataEnd;
         var period = Period.Resolve(PeriodType.Month, end.Year, end.Month, data.DataStart, end)!;
-        return new MetaDto(Iso(data.DataStart), Iso(end), ToDto(period), Simulated: true);
+        // Simulated: các màn Khai thác, Tài chính, Nhân sự và kế hoạch còn là mock.
+        return new MetaDto(Iso(data.DataStart), Iso(end), ToDto(period), Simulated: true,
+            IsoTime.Utc(await throughput.LastSyncAtAsync(ct)));
     }
 
     public Period? ResolvePeriod(string? type, int? year, int? index)
@@ -89,21 +92,23 @@ public sealed class DashboardService(IPortDataSource data)
         PortFactKinds needs, Func<ReportContext, IReadOnlyList<ReportDto>> reports, CancellationToken ct)
     {
         var kpiCodes = Tabs[tab];
-        var snapshot = await PortSnapshot.LoadAsync(data, PortSnapshot.WindowFor(period), needs, scope, ct);
+        var snapshot = await PortSnapshot.LoadAsync(data, throughput, PortSnapshot.WindowFor(period), needs, scope, ct);
         var metrics = new PortMetrics(snapshot, scope);
         var ctx = new ReportContext(metrics, period, yoy, scope);
         var kpis = kpiCodes.Where(c => IsKpiVisible(c, scope)).Select(c => Kpi(metrics, c, period)).ToList();
+        var built = reports(ctx).Select(r => r with { Source = TabReports.SourceOf(r, metrics) }).ToList();
         return new DashboardDto(
             tab,
             ToDto(period),
             yoy ? "yoy" : "plan",
             yoy ? $"Cùng kỳ {period.Year - 1}" : "Kế hoạch",
             Iso(data.DataEnd),
-            Simulated: true,
+            Simulated: kpis.Any(k => k.Source == PortMetrics.SourceMock) || built.Any(r => r.Source == PortMetrics.SourceMock),
             kpis,
-            reports(ctx),
+            built,
             tab == "overview" ? Alerts(metrics, period, scope) : [],
-            ScopeOf(tab, kpis, scope));
+            ScopeOf(tab, kpis, scope),
+            snapshot.HasThroughput ? IsoTime.Utc(snapshot.Throughput.LastSyncAtUtc) : null);
     }
 
     /// <summary>KPI hiện được khi người xem có quyền xem màn gốc của nó, và không bị bỏ do chỉ xem phòng mình.</summary>
@@ -144,7 +149,9 @@ public sealed class DashboardService(IPortDataSource data)
             sparkline.Select(Round).ToList(),
             months.Select(m => $"T{m.Month}/{m:yy}").ToList(),
             def.Formula,
-            HomeTab.GetValueOrDefault(code, "overview"));
+            HomeTab.GetValueOrDefault(code, "overview"),
+            metrics.SourceOf(code),
+            target is null ? null : def.TargetKind == TargetKind.Fixed ? "fixed" : "mock");
     }
 
     /// <summary>

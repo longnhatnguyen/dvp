@@ -2,6 +2,10 @@ namespace DvpDashboard.Api.Contracts;
 
 public sealed record PeriodDto(string Type, int Year, int Index, string Label, string Start, string End, bool Partial);
 
+/// <summary>
+/// <c>Source</c>: "tos" | "mock", nguồn của value/previous/sparkline. <c>TargetSource</c>: "mock" (kế hoạch) | "fixed" (chỉ tiêu cố định) | null
+/// (contract mục 8, nguồn số).
+/// </summary>
 public sealed record KpiValueDto(
     string Code,
     string Name,
@@ -17,7 +21,9 @@ public sealed record KpiValueDto(
     IReadOnlyList<double?> Sparkline,
     IReadOnlyList<string> SparklineLabels,
     string Formula,
-    string Tab);
+    string Tab,
+    string Source,
+    string? TargetSource);
 
 /// <summary>
 /// Kind: bar-vs-line | line | stacked-bar | hbar | segments | calendar | waterfall.
@@ -38,7 +44,8 @@ public sealed record ReportDto(
     IReadOnlyList<SegmentGroupDto>? Groups = null,
     IReadOnlyList<CalendarPointDto>? Calendar = null,
     string? KpiCode = null,
-    string? Note = null);
+    string? Note = null,
+    string? Source = null);
 
 public sealed record SeriesDto(
     string Name,
@@ -88,6 +95,8 @@ public sealed record DashboardDto(
     IReadOnlyList<KpiValueDto> Kpis,
     IReadOnlyList<ReportDto> Reports,
     IReadOnlyList<AlertDto> Alerts,
-    ScopeDto? Scope);
+    ScopeDto? Scope,
+    string? LastSyncAt);
 
-public sealed record MetaDto(string DataStart, string DataEnd, PeriodDto DefaultPeriod, bool Simulated);
+/// <summary><c>LastSyncAt</c>: giờ UTC lần đồng bộ TOS thành công gần nhất (contract v1.4), null nếu chưa có.</summary>
+public sealed record MetaDto(string DataStart, string DataEnd, PeriodDto DefaultPeriod, bool Simulated, string? LastSyncAt);

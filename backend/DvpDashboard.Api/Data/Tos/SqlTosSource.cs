@@ -1,0 +1,127 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
+
+namespace DvpDashboard.Api.Data.Tos;
+
+/// <summary>
+/// Đọc TOS bằng ADO.NET. TOS là hệ thống đang chạy và login hiện có quyền ghi, nên ở đây tự giới hạn:
+/// chỉ câu SELECT viết sẵn, tham số hoá; <c>READ UNCOMMITTED</c> để không giữ khoá trên bảng của TOS;
+/// không bảng tạm, không view, không proc, không linked server. Gom nhóm ngay trên TOS, chỉ kéo về số đã tổng hợp.
+/// Chuỗi kết nối ở <c>ConnectionStrings:Tos</c> (User Secrets khi phát triển), không nằm trong repo.
+/// </summary>
+public sealed class SqlTosSource(IConfiguration config) : ITosSource
+{
+    public const string ConnectionName = "Tos";
+
+    /// <summary>QUAYJOB không có chỉ mục theo Fdate nên mỗi lần quét cả bảng (~1,9 triệu dòng, đo được vài giây).</summary>
+    private const int CommandTimeoutSeconds = 300;
+
+    private const string ReadUncommitted = "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;\n";
+
+    // Gom theo chính các biểu thức ISNULL/LEFT: NULL và chuỗi trống phải rơi vào cùng 1 nhóm, không thì sinh 2 dòng trùng khoá.
+    private const string ContainerSql = ReadUncommitted + """
+        SELECT CAST(q.Fdate AS date) AS WorkDate,
+               ISNULL(q.ShipKey, N'') AS ShipKey,
+               ISNULL(q.OprID, N'') AS OprID,
+               ISNULL(q.Job_Type_RF, N'') AS JobType,
+               ISNULL(q.CntrClass, N'') AS CntrClass,
+               ISNULL(q.Status, N'') AS FullEmpty,
+               ISNULL(LEFT(q.ISO_SZTP, 1), N'') AS Size,
+               COUNT(*) AS Boxes
+        FROM dbo.QUAYJOB AS q
+        WHERE q.Job_Status = N'C' AND q.Fdate >= @from AND q.Fdate < @toExclusive
+        GROUP BY CAST(q.Fdate AS date), ISNULL(q.ShipKey, N''), ISNULL(q.OprID, N''), ISNULL(q.Job_Type_RF, N''),
+                 ISNULL(q.CntrClass, N''), ISNULL(q.Status, N''), ISNULL(LEFT(q.ISO_SZTP, 1), N'');
+        """;
+
+    // LEFT JOIN: dòng tác nghiệp không nối được chi tiết hàng vẫn là 1 xe đã làm, chỉ thiếu chuyến/loại/khối lượng.
+    private const string RoroSql = ReadUncommitted + """
+        SELECT CAST(rq.Fdate AS date) AS WorkDate,
+               ISNULL(cd.ShipKey, N'') AS ShipKey,
+               ISNULL(cd.OprID, N'') AS OprID,
+               ISNULL(rq.Job_Type_RF, N'') AS JobType,
+               ISNULL(cd.CargoClass, N'') AS CargoClass,
+               COUNT(*) AS Units,
+               ISNULL(SUM(CASE WHEN cd.Weight > 0 AND cd.Weight <= @kgThreshold THEN cd.Weight END), 0) AS TonnesPart,
+               ISNULL(SUM(CASE WHEN cd.Weight > @kgThreshold THEN cd.Weight END), 0) AS KgPart
+        FROM dbo.RORO_QUAYJOB AS rq
+        LEFT JOIN dbo.RORO_CARGO_DETAILS AS cd ON cd.rowguid = TRY_CAST(rq.MASTER_ROWGUID AS uniqueidentifier)
+        WHERE rq.Job_Status = N'C' AND rq.Fdate >= @from AND rq.Fdate < @toExclusive
+        GROUP BY CAST(rq.Fdate AS date), ISNULL(cd.ShipKey, N''), ISNULL(cd.OprID, N''), ISNULL(rq.Job_Type_RF, N''),
+                 ISNULL(cd.CargoClass, N'');
+        """;
+
+    // CTE chỉ là truy vấn con, không tạo đối tượng nào trên TOS. Lần tác nghiệp cuối tính trên mọi ngày, không chỉ trong khoảng.
+    private const string VesselSql = ReadUncommitted + """
+        WITH ships AS (
+            SELECT q.ShipKey FROM dbo.QUAYJOB AS q
+            WHERE q.Job_Status = N'C' AND q.Fdate >= @from AND q.Fdate < @toExclusive AND q.ShipKey IS NOT NULL AND q.ShipKey <> N''
+            UNION
+            SELECT cd.ShipKey FROM dbo.RORO_QUAYJOB AS rq
+            JOIN dbo.RORO_CARGO_DETAILS AS cd ON cd.rowguid = TRY_CAST(rq.MASTER_ROWGUID AS uniqueidentifier)
+            WHERE rq.Job_Status = N'C' AND rq.Fdate >= @from AND rq.Fdate < @toExclusive AND cd.ShipKey IS NOT NULL AND cd.ShipKey <> N''
+        )
+        SELECT s.ShipKey, vs.ShipID, vs.ShipYear, vs.ShipVoy, vs.Opr_CD, vs.BERTH_NO, vs.ATA, vs.BerthDate, vs.ATD,
+               (SELECT MAX(q2.Fdate) FROM dbo.QUAYJOB AS q2 WHERE q2.ShipKey = s.ShipKey AND q2.Job_Status = N'C') AS LastContainer,
+               (SELECT MAX(rq2.Fdate) FROM dbo.RORO_QUAYJOB AS rq2
+                JOIN dbo.RORO_CARGO_DETAILS AS cd2 ON cd2.rowguid = TRY_CAST(rq2.MASTER_ROWGUID AS uniqueidentifier)
+                WHERE cd2.ShipKey = s.ShipKey AND rq2.Job_Status = N'C') AS LastRoro
+        FROM ships AS s
+        LEFT JOIN dbo.VESSEL_SCHEDULE AS vs ON vs.ShipKey = s.ShipKey;
+        """;
+
+    public Task<IReadOnlyList<TosContainerGroup>> GetContainerMovesAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        QueryAsync(ContainerSql, from, to, null, r => new TosContainerGroup(
+            DateOnly.FromDateTime(r.GetDateTime(0)), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5),
+            r.GetString(6), r.GetInt32(7)), ct);
+
+    public Task<IReadOnlyList<TosRoroGroup>> GetRoroMovesAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        QueryAsync(RoroSql, from, to, cmd => cmd.Parameters.Add(new SqlParameter("@kgThreshold", SqlDbType.Decimal)
+        {
+            Precision = 18, Scale = 3, Value = TosRules.RoroKgThreshold,
+        }), r => new TosRoroGroup(
+            DateOnly.FromDateTime(r.GetDateTime(0)), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
+            r.GetInt32(5), r.GetDecimal(6), r.GetDecimal(7)), ct);
+
+    public Task<IReadOnlyList<TosVessel>> GetVesselsAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
+        QueryAsync(VesselSql, from, to, null, r =>
+        {
+            DateTime? lastContainer = NullableDate(r, 9), lastRoro = NullableDate(r, 10);
+            var lastWork = lastContainer is null ? lastRoro : lastRoro is null || lastContainer > lastRoro ? lastContainer : lastRoro;
+            return new TosVessel(r.GetString(0), NullableString(r, 1), NullableString(r, 2), NullableString(r, 3), NullableString(r, 4),
+                NullableString(r, 5), NullableDate(r, 6), NullableDate(r, 7), NullableDate(r, 8), lastWork);
+        }, ct);
+
+    private async Task<IReadOnlyList<T>> QueryAsync<T>(
+        string sql, DateOnly from, DateOnly to, Action<SqlCommand>? addParameters, Func<SqlDataReader, T> map, CancellationToken ct)
+    {
+        await using var connection = new SqlConnection(ConnectionString());
+        await connection.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.CommandTimeout = CommandTimeoutSeconds;
+        // Fdate là datetime giờ Việt Nam: [from 00:00, to+1 00:00) lấy trọn các ngày, không phụ thuộc phần giờ.
+        command.Parameters.Add(new SqlParameter("@from", SqlDbType.DateTime) { Value = from.ToDateTime(TimeOnly.MinValue) });
+        command.Parameters.Add(new SqlParameter("@toExclusive", SqlDbType.DateTime) { Value = to.AddDays(1).ToDateTime(TimeOnly.MinValue) });
+        addParameters?.Invoke(command);
+
+        var rows = new List<T>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct)) rows.Add(map(reader));
+        return rows;
+    }
+
+    private string ConnectionString()
+    {
+        var raw = config.GetConnectionString(ConnectionName);
+        if (string.IsNullOrWhiteSpace(raw))
+            throw new InvalidOperationException(
+                $"Chưa cấu hình kết nối TOS (ConnectionStrings:{ConnectionName}). Khi phát triển đặt bằng dotnet user-secrets.");
+        // Báo cho SQL Server biết đây là phiên chỉ đọc (có tác dụng khi TOS chạy Availability Group; không hại khi không có).
+        return new SqlConnectionStringBuilder(raw) { ApplicationIntent = ApplicationIntent.ReadOnly }.ConnectionString;
+    }
+
+    private static string? NullableString(SqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i).Trim();
+
+    private static DateTime? NullableDate(SqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetDateTime(i);
+}

@@ -2,6 +2,8 @@ using DvpDashboard.Api.Admin;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Data.Tos;
+using DvpDashboard.Api.Features.Sync;
 using DvpDashboard.Api.Features;
 using Mediator;
 using Microsoft.AspNetCore.HttpLogging;
@@ -12,6 +14,10 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPortDatabase();
 // PortMetrics không là singleton: mỗi request tạo 1 bản trên số liệu đã nạp theo kỳ và quyền của người xem (DashboardService).
 builder.Services.AddSingleton<DashboardService>();
+// Đồng bộ TOS: nguồn đọc TOS chỉ đọc (test thay bằng bản giả), bộ đồng bộ, và nguồn đọc số đã đồng bộ cho dashboard.
+builder.Services.AddSingleton<ITosSource, SqlTosSource>();
+builder.Services.AddSingleton<TosSynchronizer>();
+builder.Services.AddSingleton<ThroughputSource>();
 // Mediator (source generator): mỗi màn số liệu và mỗi thao tác quản trị 1 query/command + handler. Log ngoài cùng, rồi kiểm tham số kỳ.
 // Scoped: handler quản trị cần UserManager/AuthDbContext của chính request (cùng unit of work với filter GuardPrivilegedTarget);
 // Singleton sẽ giữ chúng từ root (captive dependency). Lifetime được sinh lúc biên dịch: đổi ở đây là đổi code sinh ra.
@@ -63,7 +69,10 @@ var api = app.MapGroup("/api");
 api.MapAuthEndpoints();
 api.MapAdminEndpoints();
 
-api.MapGet("/meta", (DashboardService service) => service.GetMeta()).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
+api.MapGet("/meta", (DashboardService service, HttpContext http) => service.GetMetaAsync(http.RequestAborted))
+    .RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
+// Đồng bộ TOS (contract mục 12), cần quyền data:sync.
+api.MapSyncEndpoints();
 
 // Thứ tự kiểm tra theo contract mục 8: 401 → 403 must_change_password → 404 → 403 forbidden_tab → 400.
 // Endpoint chỉ kiểm màn và quyền xem màn, rồi gửi query; tham số kỳ (400) kiểm ở PeriodValidationBehavior.

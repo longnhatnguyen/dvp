@@ -21,6 +21,8 @@ public static class Permissions
     public const string AdminUsers = "admin:users";
     public const string AdminRoles = "admin:roles";
     public const string AdminAudit = "admin:audit";
+    /// <summary>Đồng bộ TOS và sửa kỳ ghi nhận chuyến tàu (contract v1.4). Không phải quyền admin:*, không mở tab nào.</summary>
+    public const string DataSync = "data:sync";
 
     public sealed record Definition(string Code, string Group, string Name);
 
@@ -34,6 +36,7 @@ public static class Permissions
         new(AdminUsers, "Quản trị", "Quản lý tài khoản"),
         new(AdminRoles, "Quản trị", "Quản lý vai trò"),
         new(AdminAudit, "Quản trị", "Xem nhật ký"),
+        new(DataSync, "Dữ liệu", "Đồng bộ TOS, sửa kỳ ghi nhận"),
     ];
 
     public static bool Exists(string code) => All.Any(p => p.Code == code);

@@ -20,7 +20,8 @@ public static class AuthSeeder
     /// <summary>Vai trò mẫu (contract mục 4). Admin sửa được quyền của chúng trên giao diện.</summary>
     private static readonly SampleRole[] SampleRoles =
     [
-        new(SystemRoleName, "Quản lý tài khoản, vai trò và xem nhật ký. Không xem số liệu.", [AdminUsers, AdminRoles, AdminAudit], IsSystem: true),
+        new(SystemRoleName, "Quản lý tài khoản, vai trò, xem nhật ký, đồng bộ TOS. Không xem số liệu.",
+            [AdminUsers, AdminRoles, AdminAudit, DataSync], IsSystem: true),
         new("Ban Giám đốc", "Xem mọi màn số liệu, lương của mọi phòng.", [Throughput, Operations, Finance, WorkforceAll]),
         new("Khai thác", "Sản lượng và hiệu suất khai thác.", [Throughput, Operations]),
         new("Kỹ thuật – Cơ giới", "Hiệu suất khai thác.", [Operations]),

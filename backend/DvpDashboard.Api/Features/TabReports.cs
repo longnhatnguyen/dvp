@@ -1,5 +1,6 @@
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
+using DvpDashboard.Api.Data.Tos;
 using DvpDashboard.Api.Kpi;
 using static DvpDashboard.Api.Features.ReportFactory;
 
@@ -24,46 +25,79 @@ public static class TabReports
 
     public static IReadOnlyList<ReportDto> Throughput(ReportContext ctx)
     {
-        var calls = ctx.Metrics.Calls(ctx.Range).ToList();
-        var lines = calls.GroupBy(c => Label(c.Line)).ToList();
-        var byLine = lines.Select(g => (g.Key, g.Sum(c => c.Teu))).ToList();
-        var lineCalls = lines.ToDictionary(g => g.Key, g => (double?)g.Count());
+        var metrics = ctx.Metrics;
+        var uncovered = metrics.SyncCovers(ctx.Range) ? null : NotSyncedNote;
+        var moves = metrics.Containers(ctx.Range).ToList();
+        var lines = moves.GroupBy(c => Label(c.Operator)).ToList();
+        var byLine = lines.Select(g => (g.Key, (double)g.Sum(c => c.Teu))).ToList();
+        var lineCalls = lines.ToDictionary(g => g.Key, g => (double?)g.Select(c => c.ShipKey).Where(k => k.Length > 0).Distinct().Count());
+        double Teu(Func<ContainerFact, bool> where) => moves.Where(where).Sum(c => c.Teu);
 
         var mix = new ReportDto(
             "tp_mix", "Cơ cấu sản lượng", ctx.Period.Label, "segments", "TEU", KpiRegistry.Number, 0, [], [],
             Groups:
             [
-                new SegmentGroupDto("Luồng hàng", "TEU",
+                new SegmentGroupDto("Tác nghiệp", "TEU",
                 [
-                    new("Xuất khẩu", calls.Sum(c => c.ExportTeu)), new("Nhập khẩu", calls.Sum(c => c.ImportTeu)),
-                    new("Nội địa", calls.Sum(c => c.DomesticTeu)),
+                    new("Dỡ", Teu(c => c.JobType == TosRules.Discharge)), new("Xếp", Teu(c => c.JobType == TosRules.Load)),
                 ]),
-                new SegmentGroupDto("Tình trạng", "TEU",
-                [
-                    new("Có hàng", calls.Sum(c => c.Teu - c.EmptyTeu)), new("Rỗng", calls.Sum(c => c.EmptyTeu)),
-                ]),
+                new SegmentGroupDto("Tình trạng", "TEU", [new("Có hàng", Teu(c => !c.IsEmpty)), new("Rỗng", Teu(c => c.IsEmpty))]),
                 new SegmentGroupDto("Kích cỡ", "cont",
-                [
-                    new("Cont 40'", calls.Sum(c => c.Boxes40)), new("Cont 20'", calls.Sum(c => c.Boxes20)),
-                ]),
-            ]);
+                    ContainerSizes.Union(moves.Select(c => c.Size))
+                        .Select(size => new SegmentPartDto(TosRules.SizeLabel(size), moves.Where(c => c.Size == size).Sum(c => c.Boxes)))
+                        .Where(p => p.Value > 0 || p.Name is "20'" or "40'")
+                        .ToList()),
+            ],
+            Note: uncovered);
 
         var calendar = new ReportDto(
             "tp_calendar", "Sản lượng theo ngày", $"{ctx.Period.Label} · TEU/ngày", "calendar", "TEU", KpiRegistry.Number, 0, [], [],
-            Calendar: calls.GroupBy(c => c.Date).OrderBy(g => g.Key)
-                .Select(g => new CalendarPointDto(g.Key.ToString("yyyy-MM-dd"), Math.Round(g.Sum(c => c.Teu)))).ToList(),
-            Note: "Màu ô theo thang Thấp → Cao bên dưới biểu đồ. Chủ nhật thường thấp hơn các ngày trong tuần.");
+            Calendar: metrics.ContainersByWorkDate(ctx.Range).GroupBy(c => c.WorkDate).OrderBy(g => g.Key)
+                .Select(g => new CalendarPointDto(g.Key.ToString("yyyy-MM-dd"), g.Sum(c => c.Teu))).ToList(),
+            Note: uncovered ?? "Theo ngày tác nghiệp ở cầu tàu. Số theo tháng ở các thẻ khác gom theo kỳ ghi nhận của chuyến, "
+                + "nên chuyến giáp tháng có thể làm tổng lịch lệch tổng tháng.");
 
         return
         [
             MonthlyCompare(ctx, "tp_monthly", "Sản lượng thông qua theo tháng", "teu"),
             mix,
-            Ranked("tp_lines", "Sản lượng theo hãng tàu", $"{ctx.Period.Label} · TEU", "TEU", KpiRegistry.Number, 0, byLine,
-                tableColumns: [("Lượt tàu", "lượt", KpiRegistry.Number, 0, n => lineCalls.GetValueOrDefault(n))], withShare: true),
+            Ranked("tp_lines", "Sản lượng theo hãng khai thác", $"{ctx.Period.Label} · TEU", "TEU", KpiRegistry.Number, 0, byLine,
+                tableColumns: [("Lượt tàu", "lượt", KpiRegistry.Number, 0, n => lineCalls.GetValueOrDefault(n))], withShare: true)
+                with { Note = uncovered },
             calendar,
             MonthlyCompare(ctx, "tp_calls", "Lượt tàu theo tháng", "vessel_calls"),
+            RoroMonthly(ctx, "tp_roro_units", "Xe RoRo theo tháng", "xe", 0, x => x.Units),
+            RoroMonthly(ctx, "tp_roro_tonnes", "Khối lượng RoRo theo tháng", "tấn", 1, x => x.Tonnes),
         ];
     }
+
+    /// <summary>Cỡ container luôn có trên báo cáo cơ cấu, kể cả khi bằng 0.</summary>
+    private static readonly string[] ContainerSizes = ["2", "4", "L"];
+
+    /// <summary>Mã CargoClass RoRo luôn có trên báo cáo, kể cả khi bằng 0 (contract mục 12.2).</summary>
+    private static readonly string[] RoroClasses = ["1", "3"];
+
+    private const string NotSyncedNote = "Chưa đồng bộ số TOS cho kỳ này.";
+
+    /// <summary>RoRo theo tháng (kỳ ghi nhận), chồng theo CargoClass. Tháng chưa đồng bộ là trống, không phải 0.</summary>
+    private static ReportDto RoroMonthly(ReportContext ctx, string id, string title, string unit, int decimals, Func<RoroFact, double> value)
+    {
+        var year = new DateRange(ctx.YearMonths[0].Start, ctx.YearMonths[^1].End);
+        var classes = RoroClasses.Union(ctx.Metrics.Roro(year).Select(x => x.CargoClass)).ToList();
+        return MonthlyStacked(ctx, id, title, unit, KpiRegistry.Number, decimals,
+            classes.Select(cls => (TosRules.RoroClassLabel(cls),
+                (Func<DateRange, double?>)(m => ctx.Metrics.SyncCovers(m)
+                    ? ctx.Metrics.Roro(m).Where(x => x.CargoClass == cls).Sum(value)
+                    : null)))
+                .ToList());
+    }
+
+    /// <summary>Báo cáo có chuỗi thực hiện lấy từ số TOS khi màn đã nạp số TOS (contract mục 8, nguồn số).</summary>
+    private static readonly HashSet<string> SyncedReports =
+        ["ov_teu", "tp_monthly", "tp_mix", "tp_lines", "tp_calendar", "tp_calls", "tp_roro_units", "tp_roro_tonnes"];
+
+    public static string SourceOf(ReportDto report, PortMetrics metrics) =>
+        metrics.HasSyncedThroughput && SyncedReports.Contains(report.Id) ? PortMetrics.SourceTos : PortMetrics.SourceMock;
 
     public static IReadOnlyList<ReportDto> Operations(ReportContext ctx)
     {

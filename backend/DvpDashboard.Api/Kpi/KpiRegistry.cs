@@ -35,15 +35,15 @@ public static class KpiRegistry
     [
         // Sản lượng
         new("teu", "Sản lượng thông qua", "TEU", Number, 0, Direction.HigherBetter, TargetKind.Plan,
-            "Tổng TEU xếp dỡ của các lượt tàu cập cầu trong kỳ (cont 20' = 1 TEU, cont 40' = 2 TEU)."),
+            "Tổng TEU dỡ và xếp ở cầu tàu (không tính đảo chuyển) của các chuyến có kỳ ghi nhận trong kỳ; cont 20' = 1 TEU, 40' và 45' = 2 TEU. Nguồn TOS."),
         new("vessel_calls", "Lượt tàu", "lượt", Number, 0, Direction.HigherBetter, TargetKind.Plan,
-            "Số lượt tàu cập cầu làm hàng trong kỳ."),
+            "Số chuyến tàu có dỡ hoặc xếp container, theo kỳ ghi nhận của chuyến. Nguồn TOS."),
         new("boxes", "Số container", "cont", Number, 0, Direction.Neutral, TargetKind.None,
-            "Tổng số container (20' + 40') xếp dỡ trong kỳ."),
+            "Tổng số container dỡ và xếp trong kỳ (theo kỳ ghi nhận). Nguồn TOS."),
         new("teu_per_call", "TEU bình quân/lượt tàu", "TEU/lượt", Number, 0, Direction.HigherBetter, TargetKind.None,
             "Sản lượng TEU ÷ số lượt tàu."),
         new("empty_ratio", "Tỷ lệ container rỗng", "%", Percent, 1, Direction.LowerBetter, TargetKind.Fixed,
-            "TEU container rỗng ÷ tổng TEU × 100.", FixedTarget: 25, Tolerance: 0.08),
+            "TEU container rỗng ÷ tổng TEU dỡ và xếp × 100. Nguồn TOS.", FixedTarget: 25, Tolerance: 0.08),
 
         // Hiệu suất khai thác
         new("gcr", "Năng suất cẩu bờ", "moves/giờ", Number, 1, Direction.HigherBetter, TargetKind.Fixed,

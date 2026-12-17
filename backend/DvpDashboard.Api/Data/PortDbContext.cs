@@ -1,3 +1,4 @@
+using DvpDashboard.Api.Data.Tos;
 using Microsoft.EntityFrameworkCore;
 
 namespace DvpDashboard.Api.Data;
@@ -39,6 +40,12 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
     public DbSet<WorkforceMonth> Workforce => Set<WorkforceMonth>();
     public DbSet<FinanceLine> FinanceLines => Set<FinanceLine>();
     public DbSet<PlanMonth> Plans => Set<PlanMonth>();
+
+    // Số đồng bộ từ TOS (contract mục 12). Khoá IDENTITY bình thường: không cần thứ tự ghi như bảng mock.
+    public DbSet<ContainerDaily> ContainerDaily => Set<ContainerDaily>();
+    public DbSet<RoroDaily> RoroDaily => Set<RoroDaily>();
+    public DbSet<VesselVisit> VesselVisits => Set<VesselVisit>();
+    public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -102,6 +109,56 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
         {
             WithShadowId(e);
             e.HasIndex(p => p.Month).IsUnique();
+        });
+        ConfigureTos(b);
+    }
+
+    private static void ConfigureTos(ModelBuilder b)
+    {
+        // Độ dài theo cột gốc của TOS (ShipKey nvarchar(20), OprID nvarchar(20)...). Khoá duy nhất = đúng chiều gom nhóm của câu
+        // đọc TOS: đồng bộ chèn trùng là lỗi lập trình, phải vỡ ngay thay vì âm thầm nhân đôi số.
+        b.Entity<ContainerDaily>(e =>
+        {
+            e.Property(x => x.ShipKey).HasMaxLength(20);
+            e.Property(x => x.Operator).HasMaxLength(20);
+            e.Property(x => x.JobType).HasMaxLength(2);
+            e.Property(x => x.CargoClass).HasMaxLength(1);
+            e.Property(x => x.FullEmpty).HasMaxLength(1);
+            e.Property(x => x.Size).HasMaxLength(1);
+            e.HasIndex(x => new { x.WorkDate, x.ShipKey, x.Operator, x.JobType, x.CargoClass, x.FullEmpty, x.Size }).IsUnique();
+            e.HasIndex(x => x.ShipKey);
+        });
+        b.Entity<RoroDaily>(e =>
+        {
+            e.Property(x => x.ShipKey).HasMaxLength(20);
+            e.Property(x => x.Operator).HasMaxLength(20);
+            e.Property(x => x.JobType).HasMaxLength(2);
+            e.Property(x => x.CargoClass).HasMaxLength(1);
+            e.Property(x => x.Tonnes).HasPrecision(18, 3);
+            e.HasIndex(x => new { x.WorkDate, x.ShipKey, x.Operator, x.JobType, x.CargoClass }).IsUnique();
+            e.HasIndex(x => x.ShipKey);
+        });
+        b.Entity<VesselVisit>(e =>
+        {
+            e.HasKey(x => x.ShipKey);
+            e.Property(x => x.ShipKey).HasMaxLength(20);
+            e.Property(x => x.ShipId).HasMaxLength(20);
+            e.Property(x => x.ShipYear).HasMaxLength(4);
+            e.Property(x => x.ShipVoy).HasMaxLength(4);
+            e.Property(x => x.Operator).HasMaxLength(20);
+            e.Property(x => x.Berth).HasMaxLength(10);
+            e.Property(x => x.ManualReason).HasMaxLength(500);
+            e.Property(x => x.ManualBy).HasMaxLength(64);
+            e.Ignore(x => x.Period);
+            e.HasIndex(x => x.DefaultPeriod);
+            e.HasIndex(x => x.ManualPeriod);
+        });
+        b.Entity<SyncRun>(e =>
+        {
+            e.Property(x => x.Status).HasMaxLength(16);
+            e.Property(x => x.RequestedBy).HasMaxLength(64);
+            e.Property(x => x.Error).HasMaxLength(SyncRun.ErrorMaxLength);
+            e.HasIndex(x => x.Status);
         });
     }
 

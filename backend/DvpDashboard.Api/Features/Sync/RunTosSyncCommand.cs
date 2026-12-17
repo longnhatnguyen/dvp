@@ -1,0 +1,70 @@
+using DvpDashboard.Api.Admin;
+using DvpDashboard.Api.Auth;
+using DvpDashboard.Api.Contracts;
+using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Data.Tos;
+using Mediator;
+using Microsoft.EntityFrameworkCore;
+
+namespace DvpDashboard.Api.Features.Sync;
+
+/// <summary>Chạy đồng bộ TOS cho 1 khoảng ngày (contract mục 12.1).</summary>
+public sealed record RunTosSyncCommand(SyncRequest? Body, AdminActor Actor) : ICommand<Result<SyncRunDto>>;
+
+public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFactory<PortDbContext> factory, AuditLog audit, TimeProvider time)
+    : ICommandHandler<RunTosSyncCommand, Result<SyncRunDto>>
+{
+    /// <summary>Lần đầu (chưa có lần thành công) lấy từ ngày này.</summary>
+    public static readonly DateOnly FirstSyncFrom = new(2025, 1, 1);
+
+    private static readonly DateOnly Earliest = new(2015, 1, 1);
+    private const int MaxDays = 1096;
+
+    /// <summary>
+    /// Giới hạn thời gian cả lần chạy. Không theo RequestAborted: người bấm đóng trình duyệt không được làm hỏng một lần
+    /// đồng bộ đang ghi dở (transaction vẫn bảo vệ số, nhưng lịch sử sẽ ghi lỗi vô cớ).
+    /// </summary>
+    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
+
+    public async ValueTask<Result<SyncRunDto>> Handle(RunTosSyncCommand command, CancellationToken cancellationToken)
+    {
+        var today = TosRules.TodayInVietnam(time);
+        if (!SyncDates.TryParseDay(command.Body?.From, out var fromInput))
+            return ApiError.Validation("from", "Ngày bắt đầu phải có dạng yyyy-MM-dd.");
+        if (!SyncDates.TryParseDay(command.Body?.To, out var toInput))
+            return ApiError.Validation("to", "Ngày kết thúc phải có dạng yyyy-MM-dd.");
+
+        var to = toInput ?? today;
+        var from = fromInput ?? await DefaultFromAsync(cancellationToken);
+        if (to > today) return ApiError.Validation("to", "Ngày kết thúc không được sau hôm nay.");
+        if (from < Earliest) return ApiError.Validation("from", $"Ngày bắt đầu không được trước {Earliest:dd/MM/yyyy}.");
+        if (from > to) return ApiError.Validation("from", "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+        if (to.DayNumber - from.DayNumber + 1 > MaxDays) return ApiError.Validation("to", $"Mỗi lần chỉ đồng bộ tối đa {MaxDays} ngày.");
+
+        using var timeout = new CancellationTokenSource(Timeout);
+        var outcome = await synchronizer.RunAsync(from, to, command.Actor.UserName, timeout.Token);
+        if (outcome.IsBusy)
+            return ApiError.Conflict("sync_running", "Đang có một lần đồng bộ TOS chạy. Vui lòng chờ xong rồi thử lại.");
+
+        var run = outcome.Run!;
+        var ok = run.Status == SyncRun.Succeeded;
+        await audit.WriteAsync(command.Actor.Ip, "sync.tos", command.Actor.UserName, ok
+            ? $"Đồng bộ TOS {from:dd/MM/yyyy}–{to:dd/MM/yyyy}: thành công, {run.ContainerRows} dòng container, {run.RoroRows} dòng RoRo, {run.VesselRows} chuyến."
+            : $"Đồng bộ TOS {from:dd/MM/yyyy}–{to:dd/MM/yyyy}: lỗi. {run.Error}");
+        if (!ok)
+            return new ApiError(StatusCodes.Status502BadGateway, "sync_failed",
+                "Đồng bộ TOS không thành công. Số liệu cũ vẫn giữ nguyên. Xem chi tiết lỗi trong lịch sử đồng bộ.");
+        return SyncDtos.Of(run);
+    }
+
+    /// <summary>
+    /// Chưa đồng bộ lần nào: <see cref="FirstSyncFrom"/>. Đã có: đầu tháng trước tháng chứa ngày cuối lớn nhất đã đồng bộ thành công,
+    /// để lấy lại số TOS bị sửa muộn và kỳ ghi nhận của chuyến giáp tháng.
+    /// </summary>
+    private async Task<DateOnly> DefaultFromAsync(CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var lastTo = await db.SyncRuns.Where(r => r.Status == SyncRun.Succeeded).MaxAsync(r => (DateOnly?)r.To, ct);
+        return lastTo is { } last ? TosRules.MonthOf(last).AddMonths(-1) : FirstSyncFrom;
+    }
+}

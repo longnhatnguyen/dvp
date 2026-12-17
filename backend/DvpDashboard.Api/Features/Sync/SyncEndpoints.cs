@@ -1,0 +1,76 @@
+using System.Globalization;
+using DvpDashboard.Api.Admin;
+using DvpDashboard.Api.Auth;
+using DvpDashboard.Api.Contracts;
+using DvpDashboard.Api.Data.Tos;
+using Mediator;
+
+namespace DvpDashboard.Api.Features.Sync;
+
+/// <summary>
+/// API đồng bộ TOS và kỳ ghi nhận chuyến tàu (contract mục 12). Mọi endpoint cần <see cref="Permissions.DataSync"/>.
+/// Endpoint chỉ bind input, gửi command/query, đổi kết quả ra HTTP.
+/// </summary>
+public static class SyncEndpoints
+{
+    public static RouteGroupBuilder MapSyncEndpoints(this RouteGroupBuilder api)
+    {
+        var sync = api.MapGroup("/sync").RequirePermission(Permissions.DataSync);
+        sync.MapPost("/tos", async (SyncRequest? body, AdminActor actor, ISender sender) =>
+            (await sender.Send(new RunTosSyncCommand(body, actor))).ToResult(run => Results.Ok(run)));
+        sync.MapGet("/runs", async (string? limit, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ListSyncRunsQuery(limit), ct)).ToResult(status => Results.Ok(status)));
+        sync.MapGet("/vessels", async (string? month, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ListVesselsQuery(month), ct)).ToResult(list => Results.Ok(list)));
+        sync.MapPut("/vessels/{shipKey}/period", async (string shipKey, VesselPeriodRequest? body, AdminActor actor, ISender sender) =>
+            (await sender.Send(new UpdateVesselPeriodCommand(shipKey, body, actor))).ToResult(visit => Results.Ok(visit)));
+        return sync;
+    }
+}
+
+/// <summary>Đọc ngày/tháng từ chuỗi theo đúng định dạng contract.</summary>
+internal static class SyncDates
+{
+    /// <summary>Trống là null (dùng mặc định); sai định dạng là false.</summary>
+    public static bool TryParseDay(string? raw, out DateOnly? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(raw)) return true;
+        if (!DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) return false;
+        value = day;
+        return true;
+    }
+
+    /// <summary>"yyyy-MM" → ngày đầu tháng.</summary>
+    public static bool TryParseMonth(string? raw, out DateOnly month)
+    {
+        month = default;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        if (!DateOnly.TryParseExact(raw.Trim() + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) return false;
+        month = day;
+        return true;
+    }
+
+    public static string Month(DateOnly month) => month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+    public static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
+
+internal static class SyncDtos
+{
+    public static SyncRunDto Of(SyncRun r) => new(
+        r.Id, IsoTime.Utc(r.StartedAtUtc), IsoTime.Utc(r.FinishedAtUtc), SyncDates.Day(r.From), SyncDates.Day(r.To), r.Status,
+        r.RequestedBy, r.ContainerRows, r.RoroRows, r.VesselRows, r.Error);
+
+    public static VesselVisitDto Of(VesselVisit v, int teu, int boxes, int roroUnits) => new(
+        v.ShipKey, v.ShipId,
+        v.ShipYear is null && v.ShipVoy is null ? null : $"{v.ShipYear}/{v.ShipVoy}",
+        v.Operator, v.Berth,
+        Tos(v.Ata), Tos(v.BerthDate), Tos(v.Atd), Tos(v.LastWork),
+        SyncDates.Month(v.DefaultPeriod), SyncDates.Month(v.Period), v.ManualPeriod is not null,
+        v.ManualReason, v.ManualBy, IsoTime.Utc(v.ManualAtUtc),
+        teu, boxes, roroUnits);
+
+    /// <summary>Giờ TOS (Việt Nam) ra chuỗi UTC.</summary>
+    private static string? Tos(DateTime? local) => local is { } t ? IsoTime.Utc(TosRules.ToUtc(t)) : null;
+}

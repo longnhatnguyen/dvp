@@ -37,7 +37,8 @@ public static class AuthEndpoints
             user.FindFirst(AppClaims.MustChangePassword)?.Value == "true",
             scope.Tabs,
             scope.WorkforceScopeName,
-            scope.Admin);
+            scope.Admin,
+            scope.Has(Permissions.DataSync));
     }
 
     public static DepartmentDto? DepartmentOf(string? code, IPortDataSource data) =>

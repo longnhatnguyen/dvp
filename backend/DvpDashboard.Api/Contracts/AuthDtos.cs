@@ -13,7 +13,8 @@ public sealed record MeDto(
     bool MustChangePassword,
     IReadOnlyList<string> Tabs,
     string? WorkforceScope,
-    IReadOnlyList<string> Admin);
+    IReadOnlyList<string> Admin,
+    bool CanSyncData);
 
 public sealed record LoginRequest(string? UserName, string? Password);
 

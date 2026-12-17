@@ -1,5 +1,6 @@
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Data.Tos;
 
 namespace DvpDashboard.Api.Kpi;
 
@@ -12,6 +13,17 @@ public sealed class PortMetrics(PortSnapshot data, AccessScope scope)
 {
     /// <summary>KPI có kế hoạch lấy từ quỹ lương, lao động hoặc giờ tăng ca. Kế hoạch này chỉ có ở cấp cảng.</summary>
     private static readonly HashSet<string> WorkforcePlanKpis = ["headcount", "payroll", "payroll_per_teu", "teu_per_worker", "overtime_hours"];
+
+    /// <summary>
+    /// KPI đọc số TOS đã đồng bộ khi màn có nạp nhóm <see cref="PortFactKinds.Throughput"/> (contract mục 8, nguồn số).
+    /// KPI chia theo TEU ở màn khác (payroll_per_teu, revenue_per_teu...) cố ý KHÔNG nằm đây: tử số của chúng còn là mock,
+    /// lấy TEU thật làm mẫu số sẽ ra một con số không thuộc nguồn nào.
+    /// </summary>
+    public static readonly IReadOnlySet<string> SyncedKpis = new HashSet<string>(StringComparer.Ordinal)
+        { "teu", "vessel_calls", "boxes", "teu_per_call", "empty_ratio" };
+
+    public const string SourceTos = "tos";
+    public const string SourceMock = "mock";
 
     public DateOnly DataStart => data.DataStart;
     public DateOnly DataEnd => data.DataEnd;
@@ -38,11 +50,31 @@ public sealed class PortMetrics(PortSnapshot data, AccessScope scope)
     };
 
     public IEnumerable<FinanceMonth> Finance(DateRange r) => In(data.Finance, r, f => f.Month);
+
+    /// <summary>Số TOS đã nạp cho màn này không.</summary>
+    public bool HasSyncedThroughput => data.HasThroughput;
+
+    /// <summary>Có lần đồng bộ thành công nào phủ tới khoảng này không. Không thì số TOS là "chưa có" (null), không phải 0.</summary>
+    public bool SyncCovers(DateRange r) => data.Throughput.Covers(r);
+
+    /// <summary>Nguồn của giá trị KPI: số TOS hay mock.</summary>
+    public string SourceOf(string code) => data.HasThroughput && SyncedKpis.Contains(code) ? SourceTos : SourceMock;
+
+    /// <summary>Container dỡ/xếp (sản lượng thông qua) có kỳ ghi nhận trong khoảng.</summary>
+    public IEnumerable<ContainerFact> Containers(DateRange r) => In(data.Throughput.Containers, r, c => c.Month).Where(c => c.IsThroughput);
+
+    /// <summary>Container dỡ/xếp theo ngày tác nghiệp (lịch theo ngày), không theo kỳ ghi nhận.</summary>
+    public IEnumerable<ContainerFact> ContainersByWorkDate(DateRange r) =>
+        In(data.Throughput.Containers, r, c => c.WorkDate).Where(c => c.IsThroughput);
+
+    /// <summary>RoRo có kỳ ghi nhận trong khoảng.</summary>
+    public IEnumerable<RoroFact> Roro(DateRange r) => In(data.Throughput.Roro, r, x => x.Month);
     private IEnumerable<PlanMonth> Plans(DateRange r) => In(data.Plans, r, p => p.Month);
 
     public double? Value(string code, DateRange r)
     {
         if (!HasData(r)) return null;
+        if (SourceOf(code) == SourceTos) return SyncedValue(code, r);
         return code switch
         {
             "teu" => Teu(r),
@@ -103,6 +135,24 @@ public sealed class PortMetrics(PortSnapshot data, AccessScope scope)
             "revenue_per_teu" => Div(revenue, teu),
             "cost_per_teu" => Div(cost, teu),
             _ => null,
+        };
+    }
+
+    /// <summary>KPI sản lượng từ số TOS, gom theo kỳ ghi nhận của chuyến (contract mục 12.2, 12.3).</summary>
+    private double? SyncedValue(string code, DateRange r)
+    {
+        if (!SyncCovers(r)) return null;
+        var moves = Containers(r).ToList();
+        double teu = moves.Sum(c => c.Teu);
+        var calls = moves.Select(c => c.ShipKey).Where(k => k.Length > 0).Distinct().Count();
+        return code switch
+        {
+            "teu" => teu,
+            "vessel_calls" => calls,
+            "boxes" => moves.Sum(c => c.Boxes),
+            "teu_per_call" => Div(teu, calls),
+            "empty_ratio" => Pct(moves.Where(c => c.IsEmpty).Sum(c => c.Teu), teu),
+            _ => throw new ArgumentOutOfRangeException(nameof(code), code, "KPI không đọc từ TOS"),
         };
     }
 

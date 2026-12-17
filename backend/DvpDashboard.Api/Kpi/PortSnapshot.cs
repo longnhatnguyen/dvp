@@ -1,5 +1,6 @@
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Data.Tos;
 
 namespace DvpDashboard.Api.Kpi;
 
@@ -16,7 +17,9 @@ public enum PortFactKinds
     Workforce = 32,
     Finance = 64,
     Plans = 128,
-    All = Calls | Shifts | Yard | Gates | Equipment | Workforce | Finance | Plans,
+    /// <summary>Số TOS đã đồng bộ (container, RoRo). Có nhóm này thì KPI sản lượng đọc số thật thay vì <see cref="Calls"/> mock.</summary>
+    Throughput = 256,
+    All = Calls | Shifts | Yard | Gates | Equipment | Workforce | Finance | Plans | Throughput,
 }
 
 /// <summary>
@@ -34,6 +37,7 @@ public sealed class PortSnapshot
     private IReadOnlyList<WorkforceMonth>? _workforce;
     private IReadOnlyList<FinanceMonth>? _finance;
     private IReadOnlyList<PlanMonth>? _plans;
+    private ThroughputData? _throughput;
 
     private PortSnapshot(IPortDataSource source, DateRange window)
     {
@@ -56,6 +60,10 @@ public sealed class PortSnapshot
     public IReadOnlyList<WorkforceMonth> Workforce => Loaded(_workforce, PortFactKinds.Workforce);
     public IReadOnlyList<FinanceMonth> Finance => Loaded(_finance, PortFactKinds.Finance);
     public IReadOnlyList<PlanMonth> Plans => Loaded(_plans, PortFactKinds.Plans);
+    public ThroughputData Throughput => _throughput ?? throw new InvalidOperationException("Màn này chưa khai báo cần nhóm số liệu Throughput.");
+
+    /// <summary>Màn đã nạp số TOS: KPI sản lượng tính từ số thật.</summary>
+    public bool HasThroughput => _throughput is not null;
 
     /// <summary>
     /// Cửa sổ dữ liệu của 1 kỳ: trọn năm của kỳ (biểu đồ theo tháng, kế hoạch) và năm trước đó
@@ -66,7 +74,7 @@ public sealed class PortSnapshot
 
     /// <summary>Nạp tuần tự (mỗi nhóm 1 truy vấn ngắn). Lương đi qua <see cref="IPortDataSource.GetWorkforceAsync"/>, lọc theo quyền.</summary>
     public static async Task<PortSnapshot> LoadAsync(
-        IPortDataSource source, DateRange window, PortFactKinds kinds, AccessScope scope, CancellationToken ct)
+        IPortDataSource source, ThroughputSource throughput, DateRange window, PortFactKinds kinds, AccessScope scope, CancellationToken ct)
     {
         var s = new PortSnapshot(source, window);
         if (kinds.HasFlag(PortFactKinds.Calls)) s._calls = await source.GetVesselCallsAsync(window, ct);
@@ -77,6 +85,7 @@ public sealed class PortSnapshot
         if (kinds.HasFlag(PortFactKinds.Workforce)) s._workforce = await source.GetWorkforceAsync(window, scope, ct);
         if (kinds.HasFlag(PortFactKinds.Finance)) s._finance = await source.GetFinanceAsync(window, ct);
         if (kinds.HasFlag(PortFactKinds.Plans)) s._plans = await source.GetPlansAsync(window, ct);
+        if (kinds.HasFlag(PortFactKinds.Throughput)) s._throughput = await throughput.LoadAsync(window, ct);
         return s;
     }
 
