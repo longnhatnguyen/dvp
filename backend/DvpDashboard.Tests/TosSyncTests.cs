@@ -1,0 +1,269 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using DvpDashboard.Tests.Infrastructure;
+
+namespace DvpDashboard.Tests;
+
+/// <summary>Đồng bộ TOS qua HTTP với TOS giả (contract mục 12): quyền, idempotent, không chạy song song, kỳ ghi nhận, lỗi giữa chừng.</summary>
+public sealed class TosSyncTests
+{
+    private const string Nov = "periodType=month&year=2026&index=11&compare=plan";
+    private const string Oct = "periodType=month&year=2026&index=10&compare=plan";
+
+    [Fact]
+    public async Task Sync_api_needs_login_and_data_sync_permission()
+    {
+        await using var factory = new TosSyncFactory();
+
+        using (var anonymous = new ApiSession(factory))
+        {
+            using var post = await anonymous.PostAsync("/api/sync/tos", new { });
+            await Expect.Problem(post, HttpStatusCode.Unauthorized, "unauthenticated");
+            using var runs = await anonymous.GetAsync("/api/sync/runs");
+            await Expect.Problem(runs, HttpStatusCode.Unauthorized, "unauthenticated");
+        }
+
+        using (var bgd = new ApiSession(factory))
+        {
+            var me = await bgd.LoginAsync(Demo.Bgd, factory.DemoPassword);
+            Assert.False((bool)me["canSyncData"]!);
+            using var post = await bgd.PostAsync("/api/sync/tos", new { });
+            await Expect.Problem(post, HttpStatusCode.Forbidden, "forbidden");
+            using var runs = await bgd.GetAsync("/api/sync/runs");
+            await Expect.Problem(runs, HttpStatusCode.Forbidden, "forbidden");
+            using var vessels = await bgd.GetAsync("/api/sync/vessels?month=2026-11");
+            await Expect.Problem(vessels, HttpStatusCode.Forbidden, "forbidden");
+            using var put = await bgd.PutAsync("/api/sync/vessels/X/period", new { period = "2026-11", reason = "thử quyền" });
+            await Expect.Problem(put, HttpStatusCode.Forbidden, "forbidden");
+        }
+
+        using var admin = new ApiSession(factory);
+        var adminMe = await admin.LoginAsync(Demo.Admin, factory.DemoPassword);
+        Assert.True((bool)adminMe["canSyncData"]!);
+        var status = await admin.GetObjectAsync("/api/sync/runs");
+        Assert.Null((string?)status["lastSuccessAt"]);
+        Assert.Empty(Json.Objects(status["items"]));
+        Assert.Contains("data:sync", Json.Objects(await admin.GetArrayAsync("/api/admin/permissions")).Select(p => (string)p["code"]!));
+    }
+
+    [Fact]
+    public async Task Running_the_same_range_again_does_not_double_the_numbers()
+    {
+        await using var factory = new TosSyncFactory();
+        factory.Tos
+            .Move("2026-11-10", "SHIPA2026", "DS", "2", 10)
+            .Move("2026-11-11", "SHIPA2026", "LD", "4", 5, fullEmpty: "E")
+            .Move("2026-11-11", "SHIPA2026", "SD", "4", 3) // đảo chuyển: không tính sản lượng
+            .Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        using var admin = new ApiSession(factory);
+        await admin.LoginAsync(Demo.Admin, factory.DemoPassword);
+        using var bgd = new ApiSession(factory); // admin không xem được màn số liệu
+        await bgd.LoginAsync(Demo.Bgd, factory.DemoPassword);
+
+        var before = await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}");
+        Assert.Null((double?)Json.Kpi(before, "teu")["value"]); // chưa đồng bộ: không có số, không phải 0
+        Assert.Equal("tos", (string?)Json.Kpi(before, "teu")["source"]);
+
+        var first = await SyncAsync(admin, "2026-11-01", "2026-11-30");
+        var second = await SyncAsync(admin, "2026-11-01", "2026-11-30");
+        var overlapping = await SyncAsync(admin, "2026-11-05", "2026-11-20");
+        Assert.Equal((int)first["containerRows"]!, (int)second["containerRows"]!);
+
+        foreach (var _ in new[] { first, second, overlapping })
+        {
+            var nov = await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}");
+            Assert.Equal(20, (double?)Json.Kpi(nov, "teu")["value"]);
+            Assert.Equal(15, (double?)Json.Kpi(nov, "boxes")["value"]);
+            Assert.Equal(1, (double?)Json.Kpi(nov, "vessel_calls")["value"]);
+            Assert.Equal(50, (double?)Json.Kpi(nov, "empty_ratio")["value"]);
+        }
+
+        var dashboard = await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}");
+        Assert.False((bool)dashboard["simulated"]!);
+        Assert.NotNull((string?)dashboard["lastSyncAt"]);
+        Assert.All(Json.Objects(dashboard["reports"]), r => Assert.Equal("tos", (string?)r["source"]));
+        Assert.Equal("mock", (string?)Json.Kpi(dashboard, "teu")["targetSource"]);
+
+        var status = await admin.GetObjectAsync("/api/sync/runs");
+        Assert.Equal(3, Json.Objects(status["items"]).Count(r => (string?)r["status"] == "succeeded"));
+        Assert.Equal((string?)Json.Objects(status["items"]).First()["finishedAt"], (string?)status["lastSuccessAt"]);
+        Assert.NotNull((string?)(await bgd.GetObjectAsync("/api/meta"))["lastSyncAt"]);
+    }
+
+    [Fact]
+    public async Task Second_sync_while_one_is_running_gets_409()
+    {
+        await using var factory = new TosSyncFactory();
+        factory.Tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 10).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        factory.Tos.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var first = new ApiSession(factory);
+        await first.LoginAsync(Demo.Admin, factory.DemoPassword);
+        using var second = new ApiSession(factory);
+        await second.LoginAsync(Demo.Admin, factory.DemoPassword);
+
+        var running = first.PostAsync("/api/sync/tos", new { from = "2026-11-01", to = "2026-11-30" });
+        await factory.Tos.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        using (var rejected = await second.PostAsync("/api/sync/tos", new { from = "2026-11-01", to = "2026-11-30" }))
+            await Expect.Problem(rejected, HttpStatusCode.Conflict, "sync_running");
+        var during = await second.GetObjectAsync("/api/sync/runs");
+        Assert.Equal("running", (string?)Json.Objects(during["items"]).Single()["status"]);
+
+        factory.Tos.Gate.SetResult();
+        using (var done = await running)
+            await Expect.Status(done, HttpStatusCode.OK);
+
+        // Khoá đã nhả: lần sau chạy được.
+        factory.Tos.Gate = null;
+        await SyncAsync(second, "2026-11-01", "2026-11-30");
+    }
+
+    [Fact]
+    public async Task Manual_period_is_kept_when_syncing_again()
+    {
+        await using var factory = new TosSyncFactory();
+        // Chuyến giáp tháng: làm hàng 30–31/10, rời cầu 01/11 → kỳ mặc định tháng 11.
+        factory.Tos
+            .Move("2026-10-30", "SHIPB2026", "DS", "4", 50)
+            .Move("2026-10-31", "SHIPB2026", "LD", "2", 20)
+            .Ship("SHIPB2026", atd: "2026-11-01 02:00", lastWork: "2026-10-31 23:00");
+        using var admin = new ApiSession(factory);
+        await admin.LoginAsync(Demo.Admin, factory.DemoPassword);
+        using var bgd = new ApiSession(factory); // admin không xem được màn số liệu
+        await bgd.LoginAsync(Demo.Bgd, factory.DemoPassword);
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+
+        Assert.Equal(120, await TeuAsync(bgd, Nov));
+        Assert.Equal(0, await TeuAsync(bgd, Oct));
+
+        using (var noReason = await admin.PutAsync("/api/sync/vessels/SHIPB2026/period", new { period = "2026-10", reason = " " }))
+            await Expect.ValidationError(noReason, "reason");
+        using (var tooFar = await admin.PutAsync("/api/sync/vessels/SHIPB2026/period", new { period = "2027-06", reason = "gõ nhầm năm" }))
+            await Expect.ValidationError(tooFar, "period");
+        using (var unknown = await admin.PutAsync("/api/sync/vessels/NOSHIP/period", new { period = "2026-10", reason = "không có chuyến" }))
+            await Expect.Problem(unknown, HttpStatusCode.NotFound, "not_found");
+
+        using (var put = await admin.PutAsync("/api/sync/vessels/SHIPB2026/period",
+                   new { period = "2026-10", reason = "Làm hàng hoàn toàn trong tháng 10" }))
+        {
+            await Expect.Status(put, HttpStatusCode.OK);
+            var visit = await Json.ReadObjectAsync(put);
+            Assert.True((bool)visit["isManual"]!);
+            Assert.Equal("2026-10", (string?)visit["period"]);
+            Assert.Equal("2026-11", (string?)visit["defaultPeriod"]);
+            Assert.Equal(120, (int)visit["teu"]!);
+        }
+
+        // TOS sửa số của chuyến, rồi đồng bộ lại: số mới vào, kỳ sửa tay vẫn giữ.
+        factory.Tos.Move("2026-10-31", "SHIPB2026", "LD", "2", 5, op: "CMA");
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+
+        var october = Json.Objects(await admin.GetArrayAsync("/api/sync/vessels?month=2026-10")).Single();
+        Assert.Equal("SHIPB2026", (string?)october["shipKey"]);
+        Assert.True((bool)october["isManual"]!);
+        Assert.Equal("2026-10", (string?)october["period"]);
+        Assert.Equal("Làm hàng hoàn toàn trong tháng 10", (string?)october["manualReason"]);
+        Assert.Equal(125, await TeuAsync(bgd, Oct));
+        Assert.Equal(0, await TeuAsync(bgd, Nov));
+        // Vẫn thấy chuyến ở tháng mặc định để biết nó đã bị chuyển đi.
+        Assert.Single(Json.Objects(await admin.GetArrayAsync("/api/sync/vessels?month=2026-11")));
+
+        using (var reset = await admin.PutAsync("/api/sync/vessels/SHIPB2026/period", new { period = (string?)null, reason = "Quay về theo ngày rời cầu" }))
+            Assert.False((bool)(await Json.ReadObjectAsync(reset))["isManual"]!);
+        Assert.Equal(125, await TeuAsync(bgd, Nov));
+
+        var audit = await admin.GetObjectAsync("/api/admin/audit?action=vessel");
+        Assert.Equal(2, Json.Objects(audit["items"]).Count());
+    }
+
+    [Fact]
+    public async Task Failed_sync_keeps_the_previous_numbers()
+    {
+        await using var factory = new TosSyncFactory();
+        factory.Tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 10).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        using var admin = new ApiSession(factory);
+        await admin.LoginAsync(Demo.Admin, factory.DemoPassword);
+        using var bgd = new ApiSession(factory); // admin không xem được màn số liệu
+        await bgd.LoginAsync(Demo.Bgd, factory.DemoPassword);
+        await SyncAsync(admin, "2026-11-01", "2026-11-30");
+
+        factory.Tos.Move("2026-11-11", "SHIPA2026", "DS", "2", 90);
+        factory.Tos.FailVesselsWith = new InvalidOperationException("TOS mất kết nối");
+        using (var failed = await admin.PostAsync("/api/sync/tos", new { from = "2026-11-01", to = "2026-11-30" }))
+            await Expect.Problem(failed, HttpStatusCode.BadGateway, "sync_failed");
+
+        Assert.Equal(10, await TeuAsync(bgd, Nov));
+        var latest = Json.Objects((await admin.GetObjectAsync("/api/sync/runs"))["items"]).First();
+        Assert.Equal("failed", (string?)latest["status"]);
+        Assert.Contains("TOS mất kết nối", (string?)latest["error"]);
+    }
+
+    [Fact]
+    public async Task Roro_units_and_tonnes_follow_the_vessel_period()
+    {
+        await using var factory = new TosSyncFactory();
+        // 2 xe nhập ghi theo tấn (1,5 + 2), 1 xe buýt xuất ghi theo kg (8.900 kg = 8,9 tấn).
+        factory.Tos.Roro.Add(new("2026-11-03".Day(), "RORO2026", "MOL", "DS", "1", 2, 3.5m, 0m));
+        factory.Tos.Roro.Add(new("2026-11-03".Day(), "RORO2026", "MOL", "LD", "3", 1, 0m, 8900m));
+        factory.Tos.Ship("RORO2026", atd: "2026-11-04 10:00");
+        using var admin = new ApiSession(factory);
+        await admin.LoginAsync(Demo.Admin, factory.DemoPassword);
+        using var bgd = new ApiSession(factory); // admin không xem được màn số liệu
+        await bgd.LoginAsync(Demo.Bgd, factory.DemoPassword);
+        await SyncAsync(admin, "2026-11-01", "2026-11-30");
+
+        var dashboard = await bgd.GetObjectAsync($"/api/dashboard/throughput?{Nov}");
+        var units = Report(dashboard, "tp_roro_units");
+        var tonnes = Report(dashboard, "tp_roro_tonnes");
+        Assert.Equal(2, MonthValue(units, "Nhập (mã 1)", 11));
+        Assert.Equal(1, MonthValue(units, "Xuất (mã 3)", 11));
+        Assert.Equal(3.5, MonthValue(tonnes, "Nhập (mã 1)", 11));
+        Assert.Equal(8.9, MonthValue(tonnes, "Xuất (mã 3)", 11)!.Value, 6);
+        Assert.Null(MonthValue(units, "Nhập (mã 1)", 9)); // tháng chưa đồng bộ
+        Assert.Equal(3, (int)Json.Objects(await admin.GetArrayAsync("/api/sync/vessels?month=2026-11")).Single()["roroUnits"]!);
+    }
+
+    [Theory]
+    [InlineData("{\"from\":\"2026-13-01\"}", "from")]
+    [InlineData("{\"from\":\"2026-11-30\",\"to\":\"2026-11-01\"}", "from")]
+    [InlineData("{\"from\":\"2014-12-31\",\"to\":\"2015-01-31\"}", "from")]
+    [InlineData("{\"from\":\"2020-01-01\",\"to\":\"2026-11-30\"}", "to")]
+    [InlineData("{\"to\":\"2099-01-01\"}", "to")]
+    public async Task Invalid_range_is_rejected_before_reading_tos(string body, string field)
+    {
+        await using var factory = new TosSyncFactory();
+        using var admin = new ApiSession(factory);
+        await admin.LoginAsync(Demo.Admin, factory.DemoPassword);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/sync/tos")
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-XSRF-TOKEN", admin.XsrfToken);
+        using var response = await admin.Http.SendAsync(request);
+        await Expect.ValidationError(response, field);
+        Assert.False(factory.Tos.Entered.Task.IsCompleted);
+    }
+
+    private static async Task<JsonObject> SyncAsync(ApiSession session, string from, string to)
+    {
+        using var response = await session.PostAsync("/api/sync/tos", new { from, to });
+        await Expect.Status(response, HttpStatusCode.OK);
+        var run = await Json.ReadObjectAsync(response);
+        Assert.Equal("succeeded", (string?)run["status"]);
+        return run;
+    }
+
+    private static async Task<double?> TeuAsync(ApiSession session, string period) =>
+        (double?)Json.Kpi(await session.GetObjectAsync($"/api/dashboard/throughput?{period}"), "teu")["value"];
+
+    private static JsonObject Report(JsonObject dashboard, string id) =>
+        Json.Objects(dashboard["reports"]).Single(r => (string?)r["id"] == id);
+
+    private static double? MonthValue(JsonObject report, string series, int month) =>
+        (double?)Json.Objects(report["series"]).Single(s => (string?)s["name"] == series)["data"]![month - 1];
+}
+
+internal static class DayText
+{
+    public static DateOnly Day(this string value) => DateOnly.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+}
