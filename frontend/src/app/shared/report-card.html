@@ -102,7 +102,7 @@
       [attr.aria-label]="report().title + '. Xem bảng số liệu để đọc số chi tiết.'"></div>
   }
   @if (missing(); as m) {
-    <p class="card__gap"><span class="card__gap-swatch" aria-hidden="true"></span>Không có số liệu: {{ m }}. Không phải số 0; TOS chưa có hoặc chưa đồng bộ đủ {{ axisWord() }} này.</p>
+    <p class="card__gap"><span class="card__gap-swatch" aria-hidden="true"></span>TOS chưa có hoặc chưa đồng bộ đủ {{ axisWord() }} này.</p>
   }
 </ng-template>
 
