@@ -237,6 +237,15 @@ h1, h2, h3 { line-height: 1.25; }
   .select select::picker-icon,
   select.input::picker-icon { display: none; }
 
+  /* base-select bỏ căn giữa dọc mặc định của select: căn lại để chữ nằm giữa khung. */
+  .select select,
+  select.input {
+    display: inline-flex;
+    align-items: center;
+    padding-block: 0;
+    line-height: 1.2;
+  }
+
   ::picker(select) {
     margin-top: 4px;
     padding: 4px;
