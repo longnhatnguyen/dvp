@@ -297,4 +297,23 @@ public sealed class AdminGuardrailTests
                    new { name = "Quyền lạ", description = "", permissions = new[] { "tab:bi-mat" } }))
             await Expect.ValidationError(unknownPermission, "permissions");
     }
+    [Fact]
+    public async Task User_name_auto_is_reserved_for_scheduled_sync()
+    {
+        await using var factory = new DvpApiFactory();
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+        var roleId = await admin.RoleIdAsync("Ban Giám đốc");
+
+        // v1.12: "auto" là người chạy của lần đồng bộ theo lịch; tài khoản thật trùng tên sẽ giả được lần chạy đó.
+        foreach (var name in new[] { "auto", "AUTO", " Auto " })
+        {
+            using var user = await admin.Session.PostAsync("/api/admin/users",
+                new { userName = name, fullName = "Giả lịch", departmentCode = (string?)null, roleIds = new[] { roleId } });
+            await Expect.ValidationError(user, "userName");
+        }
+        using (var ok = await admin.Session.PostAsync("/api/admin/users",
+                   new { userName = "auto.vt", fullName = "Tên gần giống", departmentCode = (string?)null, roleIds = new[] { roleId } }))
+            Assert.True(ok.IsSuccessStatusCode);
+    }
 }

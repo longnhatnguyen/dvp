@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.11)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.12)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.12 (17/12/2026): tên đăng nhập `auto` dành cho lần đồng bộ tự động.** Tạo tài khoản tên `auto` (không phân biệt hoa thường, tính sau khi trim) trả 400 `validation`, `errors.userName`: "Tên đăng nhập 'auto' dành cho đồng bộ tự động." (mục 6). Lý do: tài khoản thật tên `auto` có quyền `data.sync` sẽ giả được lần chạy theo lịch trong lịch sử và nhật ký.
 
 **v1.11 (17/12/2026, plan `plans/261217-1600-dong-bo-tu-dong`): đồng bộ TOS tự động, cứ N giờ một lần.** Chỉ thêm:
 - Bỏ câu "chỉ chạy khi người có quyền bấm" (mục 12). Bấm tay giữ nguyên.
@@ -407,7 +409,7 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
 
 | Trường | Quy tắc |
 |---|---|
-| `userName` | 3–32 ký tự `[a-z0-9._-]`. Server tự chuyển về chữ thường. Không đổi được sau khi tạo. |
+| `userName` | 3–32 ký tự `[a-z0-9._-]`. Server tự chuyển về chữ thường. Không đổi được sau khi tạo. (v1.12) Không được là `auto`. |
 | `fullName` | 1–100 ký tự, tính sau khi trim |
 | `departmentCode` | `null` hoặc một mã có trong mục 3 |
 | `roleIds` | Có ít nhất 1 vai trò, và vai trò nào cũng phải tồn tại |

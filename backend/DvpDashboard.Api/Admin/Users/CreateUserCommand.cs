@@ -1,6 +1,7 @@
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Features.Sync;
 using Mediator;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,8 @@ public sealed class CreateUserHandler(UserManager<AppUser> users, AuthDbContext 
         var userName = (body?.UserName ?? "").Trim().ToLowerInvariant();
         if (!UserAdmin.UserNamePattern().IsMatch(userName))
             errors["userName"] = ["Tên đăng nhập dài 3–32 ký tự, chỉ gồm chữ thường không dấu, chữ số và các ký tự . _ -"];
+        else if (userName == SyncScheduler.AutoUser)
+            errors["userName"] = ["Tên đăng nhập 'auto' dành cho đồng bộ tự động."];
         var profile = await UserAdmin.ValidateProfileAsync(body?.FullName, body?.DepartmentCode, body?.RoleIds, db, data, errors);
         if (errors.Count > 0) return ApiError.Validation(errors);
         if (await users.FindByNameAsync(userName) is not null) return UserAdmin.UserNameTaken(userName);

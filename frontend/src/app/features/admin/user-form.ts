@@ -7,6 +7,7 @@ import { Department, PERM, Role, UserSummary, describePermissions, hasAdminPerm 
 import { TempPassword } from './temp-password';
 import { TABS } from '../../core/tabs';
 import { AdminPage, Visibility, computeVisibility, diffLabels, permissionsOf } from './visibility';
+import { AUTO_REQUESTER } from '../sync/sync-schedule-rules';
 
 const ADMIN_LABEL: Record<AdminPage, string> = { users: 'Tài khoản', roles: 'Vai trò', audit: 'Nhật ký' };
 /** Trang của quyền `data.sync` (contract v1.9), cùng tên với menu. */
@@ -148,6 +149,7 @@ export class UserForm {
       const n = this.userName();
       if (!n) e.userName = 'Nhập tên đăng nhập.';
       else if (!USERNAME_RE.test(n)) e.userName = 'Dài 3–32 ký tự, chỉ gồm chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang.';
+      else if (n === AUTO_REQUESTER) e.userName = 'Tên đăng nhập \'auto\' dành cho đồng bộ tự động.';
     }
     const name = this.fullName().trim();
     if (!name) e.fullName = 'Nhập họ và tên.';
