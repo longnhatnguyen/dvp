@@ -73,7 +73,7 @@
     @if (d.reports.length && (!empty() || loading())) {
       <section class="overview-reports" aria-label="Xu hướng theo tháng">
         @for (r of d.reports; track r.id) {
-          <app-report-card [report]="r" [formula]="formulaOf(r)" [loading]="loading()" />
+          <app-report-card [report]="r" [compareLabel]="d.compareLabel" [formula]="formulaOf(r)" [source]="sourceOf(d)" [loading]="loading()" />
         }
       </section>
     }

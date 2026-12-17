@@ -33,3 +33,9 @@ export function vnDateTime(iso: string): string {
 export function lastSyncText(lastSyncAt: string | null | undefined): string {
   return lastSyncAt ? `Cập nhật lúc ${vnDateTime(lastSyncAt)}` : 'Chưa đồng bộ';
 }
+
+/** "TOS · số liệu đến 17/12/2026 · đồng bộ lúc 17/12/2026 15:05": dòng "Nguồn số liệu" của file Excel tải về. */
+export function exportSourceText(d: { dataAsOf: string; lastSyncAt?: string | null; compareLabel?: string }): string {
+  const asOf = /^\d{4}-\d{2}-\d{2}$/.test(d.dataAsOf) ? d.dataAsOf.split('-').reverse().join('/') : d.dataAsOf;
+  return ['Hệ thống TOS', `số liệu đến ${asOf}`, d.lastSyncAt ? `đồng bộ lúc ${vnDateTime(d.lastSyncAt)}` : 'chưa đồng bộ'].join(' · ');
+}

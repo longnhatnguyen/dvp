@@ -1,4 +1,5 @@
-// Ghi file Excel .xlsx tối giản, không thư viện: 1 trang tính, dòng tiêu đề đậm, số là số thật (tính toán được).
+// Ghi file Excel .xlsx tối giản, không thư viện: 1 trang tính gồm phần đầu (tiêu đề, người xuất, thời gian, nguồn)
+// và bảng kẻ ô (tiêu đề cột tô nền, số là số thật để tính toán được, dòng tổng đậm).
 // .xlsx là gói zip các file XML; gói ở đây lưu thẳng (không nén), đủ cho bảng vài trăm dòng.
 // Hàm thuần, không phụ thuộc Angular, để chạy spec bằng node:test.
 
@@ -7,6 +8,10 @@ export type XlsxCell = string | number | null;
 export interface XlsxSheet {
   /** Tên trang tính; tối đa 31 ký tự, bỏ các ký tự Excel cấm. */
   name: string;
+  /** Tiêu đề lớn ở dòng 1. Phần đầu không gộp ô để chữ dài tràn sang ô trống bên phải (ô gộp thì bị cắt). */
+  title?: string;
+  /** Các dòng thông tin dưới tiêu đề: [nhãn, giá trị], vd. ["Người xuất", "Nguyễn Văn A (nva)"]. */
+  info?: [string, string][];
   header: string[];
   rows: XlsxCell[][];
   /** Dòng tổng cuối bảng, in đậm. */
@@ -90,49 +95,79 @@ export function colName(i: number): string {
   return s;
 }
 
-// Kiểu ô (cellXfs): 0 thường, 1 đậm, 2 số nguyên "#,##0", 3 số lẻ "#,##0.00", 4 và 5 = 2 và 3 in đậm.
+// Kiểu ô (cellXfs). Font: 0 thường, 1 đậm, 2 tiêu đề (đậm 14), 3 nhãn xám. Fill 2: nền tiêu đề cột. Border 1: viền mảnh.
+const S = { title: 1, label: 2, value: 3, head: 4, text: 5, int: 6, dec: 7, footText: 8, footInt: 9, footDec: 10 } as const;
+const XF = (num: number, font: number, fill: number, border: number, wrap = false) =>
+  `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${wrap ? ' applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' : '/>'}`;
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
-<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
-<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF5B6475"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EDF5"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFC9D0DB"/></left><right style="thin"><color rgb="FFC9D0DB"/></right><top style="thin"><color rgb="FFC9D0DB"/></top><bottom style="thin"><color rgb="FFC9D0DB"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs>
+<cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${[
+  XF(0, 2, 0, 0), XF(0, 3, 0, 0), XF(0, 0, 0, 0), XF(0, 1, 2, 1, true),
+  XF(0, 0, 0, 1), XF(3, 0, 0, 1), XF(4, 0, 0, 1),
+  XF(0, 1, 2, 1), XF(3, 1, 2, 1), XF(4, 1, 2, 1),
+].join('')}</cellXfs>
 </styleSheet>`;
 
-function cellXml(v: XlsxCell, ref: string, bold: boolean): string {
-  if (v == null || v === '') return '';
-  if (typeof v === 'number') {
-    if (!Number.isFinite(v)) return '';
+function cellXml(v: XlsxCell, ref: string, kind: 'head' | 'body' | 'foot'): string {
+  const textStyle = kind === 'head' ? S.head : kind === 'foot' ? S.footText : S.text;
+  if (typeof v === 'number' && Number.isFinite(v)) {
     const n = Math.round(v * 10000) / 10000;
-    const style = (Number.isInteger(n) ? 2 : 3) + (bold ? 2 : 0);
+    const style = Number.isInteger(n) ? (kind === 'foot' ? S.footInt : S.int) : kind === 'foot' ? S.footDec : S.dec;
     return `<c r="${ref}" s="${style}"><v>${n}</v></c>`;
   }
-  // Chuỗi ghi dạng inlineStr: Excel không bao giờ coi là công thức, nên không cần chặn chuỗi bắt đầu bằng "=".
-  return `<c r="${ref}" t="inlineStr"${bold ? ' s="1"' : ''}><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`;
+  // Ô trống vẫn ghi (có viền) để bảng liền khung.
+  if (v == null || v === '' || typeof v === 'number') return `<c r="${ref}" s="${textStyle}"/>`;
+  return strCell(v, ref, textStyle);
+}
+
+// Chuỗi ghi dạng inlineStr: Excel không bao giờ coi là công thức, nên không cần chặn chuỗi bắt đầu bằng "=".
+function strCell(v: string, ref: string, style: number): string {
+  return `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`;
 }
 
 function sheetXml(sheet: XlsxSheet): string {
-  const all: { cells: XlsxCell[]; bold: boolean }[] = [
-    { cells: sheet.header, bold: true },
-    ...sheet.rows.map(cells => ({ cells, bold: false })),
-    ...(sheet.footer ? [{ cells: sheet.footer, bold: true }] : []),
+  const table: { cells: XlsxCell[]; kind: 'head' | 'body' | 'foot' }[] = [
+    { cells: sheet.header, kind: 'head' },
+    ...sheet.rows.map(cells => ({ cells, kind: 'body' as const })),
+    ...(sheet.footer ? [{ cells: sheet.footer, kind: 'foot' as const }] : []),
   ];
-  const width = Math.max(...all.map(r => r.cells.length));
-  // Độ rộng cột theo nội dung dài nhất (đếm theo chữ hiển thị), trong khoảng 8–60.
+  const width = Math.max(2, ...table.map(r => r.cells.length));
+  const rows: string[] = [];
+  let r = 0;
+  if (sheet.title) {
+    r++;
+    rows.push(`<row r="${r}" ht="24" customHeight="1">${strCell(sheet.title, 'A' + r, S.title)}</row>`);
+  }
+  for (const [label, value] of sheet.info ?? []) {
+    r++;
+    rows.push(`<row r="${r}">${strCell(label, 'A' + r, S.label)}${strCell(value, 'B' + r, S.value)}</row>`);
+  }
+  if (r > 0) r++; // dòng trống ngăn phần đầu với bảng
+  const headRow = r + 1;
+  for (const row of table) {
+    r++;
+    const cells = Array.from({ length: width }, (_, ci) => cellXml(row.cells[ci] ?? null, colName(ci) + r, row.kind)).join('');
+    rows.push(`<row r="${r}">${cells}</row>`);
+  }
+  // Độ rộng cột theo nội dung dài nhất của bảng (đếm theo chữ hiển thị), trong khoảng 10–60. Cột A tính cả nhãn phần đầu.
   const cols = Array.from({ length: width }, (_, i) => {
-    const len = Math.max(...all.map(r => {
-      const v = r.cells[i];
-      return v == null ? 0 : typeof v === 'number' ? v.toLocaleString('vi-VN').length + 1 : v.length;
-    }));
-    return `<col min="${i + 1}" max="${i + 1}" width="${Math.min(60, Math.max(8, len + 2))}" customWidth="1"/>`;
+    const len = Math.max(
+      ...(i === 0 ? (sheet.info ?? []).map(([l]) => l.length) : [0]),
+      ...table.map(t => {
+        const v = t.cells[i];
+        return v == null ? 0 : typeof v === 'number' ? v.toLocaleString('vi-VN').length + 1 : v.length;
+      }),
+    );
+    return `<col min="${i + 1}" max="${i + 1}" width="${Math.min(60, Math.max(10, len + 3))}" customWidth="1"/>`;
   }).join('');
-  const rows = all.map((r, ri) =>
-    `<row r="${ri + 1}">${r.cells.map((v, ci) => cellXml(v, colName(ci) + (ri + 1), r.bold)).join('')}</row>`).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
-<cols>${cols}</cols><sheetData>${rows}</sheetData></worksheet>`;
+<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${cols}</cols><sheetData>${rows.join('')}</sheetData></worksheet>`;
 }
 
 /** Tên trang tính hợp lệ: bỏ \ / ? * [ ] :, tối đa 31 ký tự, không rỗng. */
