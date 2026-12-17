@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { Icon } from '../../shared/icon';
 import { ADMIN_PERM_REASON, AdminApi, CONFLICT_MESSAGES, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
+import { ADMIN_TARGET_REASON, adminTargetReadOnly, sameUserContent, savedUserPermissions } from './admin-rules';
 import { Department, PERM, Role, UserSummary, describePermissions, hasAdminPerm } from './admin.models';
 import { TempPassword } from './temp-password';
 import { TABS } from '../../core/tabs';
@@ -53,13 +54,23 @@ export class UserForm {
   protected readonly formError = signal<string | null>(null);
   protected readonly serverErrors = signal<Partial<Record<Field, string>>>({});
   protected readonly created = signal<{ user: UserSummary; password: string } | null>(null);
+  /** Bản mới về khác bản đã nạp vào form: form đã nạp lại, báo cho người dùng. */
+  protected readonly reloaded = signal<string | null>(null);
+
+  /** Tài khoản đang giữ quyền admin:* mà mình không giữ vai trò hệ thống: chỉ xem (contract mục 6). */
+  protected readonly readOnly = computed(() => {
+    const u = this.user();
+    return !!u && adminTargetReadOnly(savedUserPermissions(u, this.roles()), this.actorSystem());
+  });
+  protected readonly readOnlyReason = ADMIN_TARGET_REASON.user;
 
   protected readonly isEdit = computed(() => this.user() !== null);
   protected readonly isSelf = computed(() => !!this.user() && this.user()!.userName.toLowerCase() === this.selfUserName()?.toLowerCase());
   protected readonly heading = computed(() => {
     if (this.created()) return 'Đã tạo tài khoản';
     const u = this.user();
-    return u ? `Sửa tài khoản ${u.userName}` : 'Thêm tài khoản';
+    if (!u) return 'Thêm tài khoản';
+    return this.readOnly() ? `Tài khoản ${u.userName}` : `Sửa tài khoản ${u.userName}`;
   });
 
   protected readonly roleOptions = computed(() =>
@@ -71,7 +82,7 @@ export class UserForm {
   );
   protected readonly anyLocked = computed(() => this.roleOptions().some(r => r.locked));
 
-  /** concurrencyStamp gửi lại khi PUT (contract mục 6): lấy lúc mở form, cập nhật khi danh sách mới về. */
+  /** concurrencyStamp gửi lại khi PUT (contract mục 6): luôn đi cùng đúng bản đã nạp vào các ô. */
   private readonly stamp = signal<string | undefined>(undefined);
 
   private readonly selectedPerms = computed(() => {
@@ -160,29 +171,41 @@ export class UserForm {
 
   constructor() {
     // Nạp dữ liệu lúc mở; sau concurrency_conflict thì nạp lại khi danh sách mới về.
-    // Mở form lúc danh sách đang tải lại thì stamp có thể đã cũ: lấy stamp (không đụng tới ô đang nhập) khi bản mới về.
+    // Mở form lúc danh sách đang tải lại thì bản đã nạp có thể đã cũ. Khi bản mới về: nội dung trùng thì chỉ nhận stamp
+    // mới (giữ ô đang nhập); khác thì nạp lại toàn bộ. Không ghép stamp mới với nội dung cũ, kẻo lưu đè người khác.
     let loadedFrom: UserSummary | null | undefined;
     let refreshStamp = false;
     effect(() => {
       const u = this.user();
       const fullReload = loadedFrom === undefined || (this.pendingReload && u !== loadedFrom);
       if (!fullReload) {
-        if (refreshStamp && u !== loadedFrom) {
-          this.stamp.set(u?.concurrencyStamp);
+        if (refreshStamp && u && loadedFrom && u !== loadedFrom) {
           refreshStamp = false;
+          const before = loadedFrom;
           loadedFrom = u;
+          if (sameUserContent(before, u)) {
+            this.stamp.set(u.concurrencyStamp);
+          } else {
+            this.fill(u);
+            this.reloaded.set('Tài khoản vừa được người khác sửa, đã tải lại. Hãy kiểm tra rồi làm lại.');
+          }
         }
         return;
       }
       refreshStamp = untracked(() => this.listLoading());
       loadedFrom = u;
       this.pendingReload = false;
-      this.stamp.set(u?.concurrencyStamp);
-      this.userName.set(u?.userName ?? '');
-      this.fullName.set(u?.fullName ?? '');
-      this.departmentCode.set(u?.department?.code ?? null);
-      this.roleIds.set(u?.roles.map(r => r.id) ?? []);
+      this.fill(u);
     });
+  }
+
+  /** Nạp toàn bộ ô và stamp từ cùng một bản. */
+  private fill(u: UserSummary | null): void {
+    this.stamp.set(u?.concurrencyStamp);
+    this.userName.set(u?.userName ?? '');
+    this.fullName.set(u?.fullName ?? '');
+    this.departmentCode.set(u?.department?.code ?? null);
+    this.roleIds.set(u?.roles.map(r => r.id) ?? []);
   }
 
   protected setUserName(v: string): void {
@@ -198,15 +221,16 @@ export class UserForm {
     this.clearServer('departmentCode');
   }
   protected toggleRole(id: string, on: boolean): void {
-    if (this.roleOptions().find(r => r.id === id)?.locked) return;
+    if (this.readOnly() || this.roleOptions().find(r => r.id === id)?.locked) return;
     this.roleIds.update(ids => (on ? [...ids, id] : ids.filter(x => x !== id)));
     this.clearServer('roleIds');
   }
 
   protected async submit(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy() || this.readOnly()) return;
     this.submitted.set(true);
     this.formError.set(null);
+    this.reloaded.set(null);
     const errs = this.errors();
     if (Object.keys(errs).length) {
       const first = (['userName', 'fullName', 'departmentCode', 'roleIds'] as Field[]).find(f => errs[f]);

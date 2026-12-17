@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { Icon } from '../../shared/icon';
 import { ADMIN_PERM_REASON, AdminApi, CONFLICT_MESSAGES, ROLE_CONFLICT, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
+import { ADMIN_TARGET_REASON, adminTargetReadOnly, sameRoleContent } from './admin-rules';
 import { PERM, PERMISSIONS, Role, SYSTEM_LOCKED } from './admin.models';
 
 type Field = 'name' | 'description' | 'permissions';
@@ -39,6 +40,14 @@ export class RoleForm {
 
   private readonly stamp = signal<string | undefined>(undefined);
   protected readonly adminLocked = computed(() => !this.actorSystem());
+  /** Vai trò đang lưu có quyền admin:* mà mình không giữ vai trò hệ thống: cả vai trò chỉ xem (contract mục 6). */
+  protected readonly readOnly = computed(() => {
+    const r = this.role();
+    return !!r && adminTargetReadOnly(r.permissions, this.actorSystem());
+  });
+  protected readonly readOnlyReason = ADMIN_TARGET_REASON.role;
+  /** Bản mới về khác bản đã nạp vào form: form đã nạp lại, báo cho người dùng. */
+  protected readonly reloaded = signal<string | null>(null);
 
   private readonly api = inject(AdminApi);
 
@@ -59,7 +68,11 @@ export class RoleForm {
   protected readonly serverErrors = signal<Partial<Record<Field, string>>>({});
 
   protected readonly isSystem = computed(() => !!this.role()?.system);
-  protected readonly heading = computed(() => (this.role() ? `Sửa vai trò ${this.role()!.name}` : 'Thêm vai trò'));
+  protected readonly heading = computed(() => {
+    const r = this.role();
+    if (!r) return 'Thêm vai trò';
+    return this.readOnly() ? `Vai trò ${r.name}` : `Sửa vai trò ${r.name}`;
+  });
   protected readonly scope = computed<WorkforceScope>(() => scopeOf(this.perms()));
 
   /** Tóm tắt thay đổi so với bản đang lưu, hiện ngay trên nút lưu. */
@@ -95,27 +108,40 @@ export class RoleForm {
 
   constructor() {
     // Nạp lúc mở; sau concurrency_conflict thì nạp lại khi danh sách mới về.
+    // Mở form lúc danh sách đang tải lại thì bản đã nạp có thể đã cũ. Khi bản mới về: nội dung trùng thì chỉ nhận stamp
+    // mới (giữ ô đang nhập); khác thì nạp lại toàn bộ. Không ghép stamp mới với nội dung cũ, kẻo lưu đè người khác.
     let loadedFrom: Role | null | undefined;
     let refreshStamp = false;
     effect(() => {
       const r = this.role();
       const fullReload = loadedFrom === undefined || (this.pendingReload && r !== loadedFrom);
       if (!fullReload) {
-        if (refreshStamp && r !== loadedFrom) {
-          this.stamp.set(r?.concurrencyStamp);
+        if (refreshStamp && r && loadedFrom && r !== loadedFrom) {
           refreshStamp = false;
+          const before = loadedFrom;
           loadedFrom = r;
+          if (sameRoleContent(before, r)) {
+            this.stamp.set(r.concurrencyStamp);
+          } else {
+            this.fill(r);
+            this.reloaded.set('Vai trò vừa được người khác sửa, đã tải lại. Hãy kiểm tra rồi làm lại.');
+          }
         }
         return;
       }
       refreshStamp = untracked(() => this.listLoading());
       loadedFrom = r;
       this.pendingReload = false;
-      this.stamp.set(r?.concurrencyStamp);
-      this.name.set(r?.name ?? '');
-      this.description.set(r?.description ?? '');
-      this.perms.set(new Set(r?.permissions ?? []));
+      this.fill(r);
     });
+  }
+
+  /** Nạp toàn bộ ô và stamp từ cùng một bản. */
+  private fill(r: Role | null): void {
+    this.stamp.set(r?.concurrencyStamp);
+    this.name.set(r?.name ?? '');
+    this.description.set(r?.description ?? '');
+    this.perms.set(new Set(r?.permissions ?? []));
   }
 
   /** Vai trò hệ thống luôn giữ quyền này: ô khoá ở trạng thái bật. */
@@ -124,7 +150,7 @@ export class RoleForm {
   }
 
   protected isLocked(code: string): boolean {
-    return this.systemLocked(code) || (this.adminLocked() && code.startsWith('admin:'));
+    return this.readOnly() || this.systemLocked(code) || (this.adminLocked() && code.startsWith('admin:'));
   }
 
   protected toggle(code: string, on: boolean): void {
@@ -139,6 +165,7 @@ export class RoleForm {
   }
 
   protected setScope(scope: WorkforceScope): void {
+    if (this.readOnly()) return;
     this.perms.update(s => {
       const next = new Set(s);
       next.delete(PERM.workforceAll);
@@ -160,9 +187,10 @@ export class RoleForm {
   }
 
   protected async submit(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy() || this.readOnly()) return;
     this.submitted.set(true);
     this.formError.set(null);
+    this.reloaded.set(null);
     const errs = this.errors();
     if (errs.name || errs.description) {
       document.getElementById(errs.name ? 'rf-name' : 'rf-description')?.focus();

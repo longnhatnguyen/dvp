@@ -1,0 +1,92 @@
+// Chạy: npx esbuild src/app/features/admin/admin-rules.spec.ts --bundle --platform=node --format=esm --outfile=<tmp>/admin-rules.mjs
+//       node --test <tmp>/admin-rules.mjs
+import { strictEqual } from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { adminTargetReadOnly, sameRoleContent, sameUserContent, savedUserPermissions } from './admin-rules';
+import { Role, UserSummary } from './admin.models';
+
+const role = (id: string, permissions: string[], over: Partial<Role> = {}): Role => ({
+  id, name: id, description: null, permissions, userCount: 0, system: false, concurrencyStamp: 's1', ...over,
+});
+const ROLES = [
+  role('qtht', ['admin:users', 'admin:roles', 'admin:audit'], { system: true }),
+  role('qltk', ['admin:users']),
+  role('xemnk', ['admin:audit']),
+  role('bgd', ['tab:throughput', 'tab:finance', 'tab:workforce:all']),
+  role('tdv', ['tab:workforce:own']),
+];
+
+const user = (over: Partial<UserSummary> = {}): UserSummary => ({
+  id: 'u1', userName: 'tp.kythuat', fullName: 'Nguyễn Văn A', department: { code: 'KTVT', name: 'Kỹ thuật – Vật tư' },
+  roles: [{ id: 'bgd', name: 'bgd' }, { id: 'tdv', name: 'tdv' }], status: 'active', mustChangePassword: false,
+  lastLoginAt: null, concurrencyStamp: 's1', ...over,
+});
+
+describe('adminTargetReadOnly: đích có quyền admin:* mà mình không giữ vai trò hệ thống thì chỉ đọc (contract mục 6)', () => {
+  const permsOf = (ids: string[]) => savedUserPermissions(user({ roles: ids.map(id => ({ id, name: id })) }), ROLES);
+
+  it('tài khoản giữ vai trò hệ thống, mình không giữ: chỉ đọc', () => {
+    strictEqual(adminTargetReadOnly(permsOf(['qtht']), false), true);
+  });
+  it('tài khoản chỉ có admin:users (không phải vai trò hệ thống): vẫn chỉ đọc', () => {
+    strictEqual(adminTargetReadOnly(permsOf(['qltk']), false), true);
+  });
+  it('tài khoản chỉ có admin:audit: vẫn là quyền quản trị, chỉ đọc', () => {
+    strictEqual(adminTargetReadOnly(permsOf(['xemnk', 'bgd']), false), true);
+  });
+  it('mình giữ vai trò hệ thống: sửa được', () => {
+    strictEqual(adminTargetReadOnly(permsOf(['qtht']), true), false);
+  });
+  it('tài khoản thường (kể cả Ban Giám đốc): sửa được dù mình không giữ vai trò hệ thống', () => {
+    strictEqual(adminTargetReadOnly(permsOf(['bgd', 'tdv']), false), false);
+  });
+  it('vai trò không còn trong danh sách thì không tính quyền', () => {
+    strictEqual(adminTargetReadOnly(permsOf(['khong-co']), false), false);
+  });
+  it('vai trò có quyền admin:* (theo quyền đang lưu): chỉ đọc', () => {
+    strictEqual(adminTargetReadOnly(ROLES[2].permissions, false), true);
+    strictEqual(adminTargetReadOnly(ROLES[3].permissions, false), false);
+  });
+});
+
+describe('sameUserContent: chỉ nhận stamp mới khi nội dung nghiệp vụ không đổi', () => {
+  it('chỉ khác stamp, trạng thái, lần đăng nhập: trùng (nhận stamp)', () => {
+    const b = user({ concurrencyStamp: 's2', status: 'disabled', lastLoginAt: '2026-12-17T01:00:00Z', mustChangePassword: true });
+    strictEqual(sameUserContent(user(), b), true);
+  });
+  it('vai trò cùng tập nhưng khác thứ tự: trùng', () => {
+    strictEqual(sameUserContent(user(), user({ roles: [{ id: 'tdv', name: 'tdv' }, { id: 'bgd', name: 'bgd' }] })), true);
+  });
+  it('người khác đổi họ tên: khác (nạp lại)', () => {
+    strictEqual(sameUserContent(user(), user({ fullName: 'Nguyễn Văn B' })), false);
+  });
+  it('người khác đổi phòng ban, kể cả bỏ phòng: khác', () => {
+    strictEqual(sameUserContent(user(), user({ department: { code: 'TCKT', name: 'Tài chính' } })), false);
+    strictEqual(sameUserContent(user(), user({ department: null })), false);
+  });
+  it('người khác gỡ một vai trò: khác', () => {
+    strictEqual(sameUserContent(user(), user({ roles: [{ id: 'bgd', name: 'bgd' }] })), false);
+  });
+  it('người khác thay vai trò nhưng giữ số lượng: khác', () => {
+    strictEqual(sameUserContent(user(), user({ roles: [{ id: 'bgd', name: 'bgd' }, { id: 'qtht', name: 'qtht' }] })), false);
+  });
+});
+
+describe('sameRoleContent', () => {
+  const base = role('khaithac', ['tab:throughput', 'tab:operations'], { name: 'Khai thác', description: 'Phòng khai thác' });
+  it('chỉ khác stamp và số tài khoản: trùng', () => {
+    strictEqual(sameRoleContent(base, { ...base, concurrencyStamp: 's9', userCount: 4 }), true);
+  });
+  it('quyền cùng tập khác thứ tự: trùng', () => {
+    strictEqual(sameRoleContent(base, { ...base, permissions: ['tab:operations', 'tab:throughput'] }), true);
+  });
+  it('mô tả null và rỗng coi như nhau', () => {
+    strictEqual(sameRoleContent({ ...base, description: null }, { ...base, description: '' }), true);
+  });
+  it('đổi tên, mô tả hoặc quyền: khác', () => {
+    strictEqual(sameRoleContent(base, { ...base, name: 'Khai thác cảng' }), false);
+    strictEqual(sameRoleContent(base, { ...base, description: 'Khác' }), false);
+    strictEqual(sameRoleContent(base, { ...base, permissions: ['tab:throughput'] }), false);
+    strictEqual(sameRoleContent(base, { ...base, permissions: ['tab:throughput', 'tab:finance'] }), false);
+  });
+});

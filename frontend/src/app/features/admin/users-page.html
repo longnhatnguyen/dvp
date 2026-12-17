@@ -67,7 +67,7 @@
           @for (u of rows(); track u.id) {
             <tr [class.off]="u.status === 'disabled'">
               <th scope="row" class="who">
-                <button type="button" class="name" (click)="onMenu(u, 'edit')" [attr.aria-label]="'Sửa tài khoản ' + u.fullName">{{ u.fullName }}</button>
+                <button type="button" class="name" (click)="onMenu(u, 'edit')" [attr.aria-label]="(isLocked(u) ? 'Xem tài khoản ' : 'Sửa tài khoản ') + who(u)">{{ u.fullName }}</button>
                 @if (isSelf(u)) { <span class="you">Bạn</span> }
                 <span class="uname" translate="no">{{ u.userName }}</span>
               </th>
@@ -89,7 +89,8 @@
               <td class="actions">
                 <div class="actions__in">
                   @if (isSelf(u)) { <a class="link" routerLink="/doi-mat-khau">Đổi mật khẩu</a> }
-                  <app-row-menu [label]="'Thao tác với ' + u.userName" [items]="menus().get(u.id) ?? []" (select)="onMenu(u, $event)" />
+                  <app-row-menu [label]="'Thao tác với ' + u.userName" [items]="menus().get(u.id) ?? []"
+                    [note]="isLocked(u) ? lockReason : null" (select)="onMenu(u, $event)" />
                 </div>
               </td>
             </tr>
@@ -124,43 +125,43 @@
   } @else {
     <app-admin-dialog #cd [busy]="busy()" (closed)="dialog.set(null)"
       [heading]="d.password ? 'Mật khẩu tạm của ' + d.user.userName
-        : d.kind === 'reset' ? 'Đặt lại mật khẩu cho ' + d.user.fullName + '?'
-        : d.kind === 'disable' ? 'Khoá tài khoản ' + d.user.fullName + '?'
-        : d.kind === 'unlock' ? 'Gỡ khoá tạm cho ' + d.user.fullName + '?'
-        : 'Mở khoá tài khoản ' + d.user.fullName + '?'">
+        : d.kind === 'reset' ? 'Đặt lại mật khẩu cho ' + who(d.user) + '?'
+        : d.kind === 'disable' ? 'Khoá tài khoản ' + who(d.user) + '?'
+        : d.kind === 'unlock' ? 'Gỡ khoá tạm cho ' + who(d.user) + '?'
+        : 'Mở khoá tài khoản ' + who(d.user) + '?'">
       @if (d.password) {
         <div class="stack">
           <app-temp-password [password]="d.password" [userName]="d.user.userName" />
           <ul class="consequences">
-            <li>Mật khẩu này chỉ hiện một lần. Hãy gửi cho {{ d.user.fullName }} qua kênh an toàn.</li>
+            <li>Mật khẩu này chỉ hiện một lần. Hãy gửi cho {{ who(d.user) }} qua kênh an toàn.</li>
             <li>Ở lần đăng nhập tới, {{ d.user.fullName }} phải đổi sang mật khẩu riêng.</li>
           </ul>
         </div>
       } @else if (d.kind === 'disable' && isLastAdmin(d.user)) {
         <div class="alert alert--warning" role="alert">
           <app-icon name="warning" [size]="18" />
-          <p>Không khoá được: {{ d.user.fullName }} là tài khoản cuối cùng còn hoạt động có vai trò hệ thống. Hãy gán vai trò hệ thống cho một tài khoản khác trước.</p>
+          <p>Không khoá được: {{ who(d.user) }} là tài khoản cuối cùng còn hoạt động có vai trò hệ thống. Hãy gán vai trò hệ thống cho một tài khoản khác trước.</p>
         </div>
       } @else {
         <ul class="consequences">
           @switch (d.kind) {
             @case ('reset') {
-              <li>Mật khẩu hiện tại của {{ d.user.fullName }} hết hiệu lực ngay.</li>
+              <li>Mật khẩu hiện tại của {{ who(d.user) }} hết hiệu lực ngay.</li>
               <li>Phiên đăng nhập của {{ d.user.fullName }} bị huỷ trong ≤ 1 phút.</li>
               <li>Bạn nhận một mật khẩu tạm, chỉ hiện một lần; lần đăng nhập tới phải đổi mật khẩu.</li>
               @if (d.user.status === 'locked') { <li>Khoá tạm do nhập sai cũng được gỡ.</li> }
             }
             @case ('disable') {
-              <li>{{ d.user.fullName }} không đăng nhập được nữa.</li>
+              <li>{{ who(d.user) }} không đăng nhập được nữa.</li>
               <li>Phiên đang mở của {{ d.user.fullName }} bị huỷ trong ≤ 1 phút.</li>
               <li>Vai trò, phòng ban và mật khẩu giữ nguyên; mở khoá lại được bất cứ lúc nào.</li>
             }
             @case ('unlock') {
-              <li>{{ d.user.fullName }} đăng nhập lại được ngay, không phải chờ hết thời gian tạm khoá.</li>
+              <li>{{ who(d.user) }} đăng nhập lại được ngay, không phải chờ hết thời gian tạm khoá.</li>
               <li>Nếu người nhập sai không phải {{ d.user.fullName }}, nên đặt lại mật khẩu thay vì gỡ khoá.</li>
             }
             @default {
-              <li>{{ d.user.fullName }} đăng nhập lại được bằng mật khẩu hiện tại.</li>
+              <li>{{ who(d.user) }} đăng nhập lại được bằng mật khẩu hiện tại.</li>
               <li>Vai trò và phòng ban giữ nguyên như trước khi khoá.</li>
             }
           }
