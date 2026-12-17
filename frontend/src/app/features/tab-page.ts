@@ -52,9 +52,9 @@ const RORO_REPORTS = new Set(['tp_roro_units', 'tp_roro_tonnes']);
     </app-page-state>
   `,
   styles: `
-    .subnav { display: flex; gap: 4px; margin: -4px 0 14px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    .subnav { display: flex; gap: 4px; margin: -4px 0 14px; box-shadow: inset 0 -1px var(--border); overflow: auto hidden; scrollbar-width: none; }
     .subnav__item {
-      display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; margin-bottom: -1px;
+      display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px;
       border-bottom: 2px solid transparent; color: var(--text-2); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap;
       &:hover { color: var(--text-1); }
       &.active { color: var(--text-1); font-weight: 600; border-bottom-color: var(--brand-accent); }
