@@ -147,17 +147,22 @@ public sealed class DashboardService(IPortDataSource data, ThroughputSource thro
         var sparkline = months
             .Select(m => m < metrics.DataStart ? null : metrics.Value(code, DateRange.OfMonth(m.Year, m.Month)))
             .ToList();
+        var source = metrics.SourceOf(code);
+        var targetSource = target is null ? null : def.TargetKind == TargetKind.Fixed ? "fixed" : "mock";
+        // Số thật so với kế hoạch giả: "none" = không đánh giá (contract v1.5.1). Vẫn trả target để giao diện hiện kèm nhãn mock.
+        // Khác KPI TOS có chỉ tiêu cố định (targetSource "fixed"): vẫn có status.
+        var status = source == PortMetrics.SourceTos && targetSource == "mock" ? "none" : KpiRegistry.Status(def, value, target);
 
         return new KpiValueDto(
             code, def.Name, def.Unit, def.Format, def.Decimals, def.Direction.ToString(),
             Round(value), Round(target), def.TargetLabel, Round(previous),
-            KpiRegistry.Status(def, value, target),
+            status,
             sparkline.Select(Round).ToList(),
             months.Select(m => $"T{m.Month}/{m:yy}").ToList(),
             def.Formula,
             HomeTab.GetValueOrDefault(code, "overview"),
-            metrics.SourceOf(code),
-            target is null ? null : def.TargetKind == TargetKind.Fixed ? "fixed" : "mock");
+            source,
+            targetSource);
     }
 
     /// <summary>
