@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signa
 import { RouterLink } from '@angular/router';
 import { DashboardState } from '../../core/dashboard-state';
 import { vnDateTime } from '../../core/data-source';
+import { DateInput } from '../../shared/date-input';
 import { Icon } from '../../shared/icon';
 import { vnDay } from '../admin/audit-time';
 import { SyncService } from './sync-api';
@@ -15,7 +16,7 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
  */
 @Component({
   selector: 'app-sync-button',
-  imports: [Icon, RouterLink],
+  imports: [Icon, RouterLink, DateInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(keydown.escape)': 'close(true)',
@@ -38,16 +39,16 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
           <div class="dates">
             <div class="field">
               <label for="sync-from">Từ ngày</label>
-              <input id="sync-from" name="from" class="input" type="date" [value]="from()" [max]="to() || today" min="2015-01-01"
-                [disabled]="sync.running()" (change)="setFrom($any($event.target).value)"
-                [attr.aria-invalid]="!!errors().from" aria-describedby="sync-from-err sync-hint" />
+              <app-date-input inputId="sync-from" [value]="from()" [max]="to() || today" min="2015-01-01" [clearable]="true"
+                [disabled]="sync.running()" (valueChange)="setFrom($event)"
+                [invalid]="!!errors().from" describedBy="sync-from-err sync-hint" />
               @if (errors().from; as e) { <p class="field__error" id="sync-from-err"><app-icon name="critical" [size]="14" />{{ e }}</p> }
             </div>
             <div class="field">
               <label for="sync-to">Đến ngày</label>
-              <input id="sync-to" name="to" class="input" type="date" [value]="to()" [attr.min]="from() || null" [max]="today"
-                [disabled]="sync.running()" (change)="setTo($any($event.target).value)"
-                [attr.aria-invalid]="!!errors().to" aria-describedby="sync-to-err sync-hint" />
+              <app-date-input inputId="sync-to" [value]="to()" [min]="from()" [max]="today" [clearable]="true"
+                [disabled]="sync.running()" (valueChange)="setTo($event)"
+                [invalid]="!!errors().to" describedBy="sync-to-err sync-hint" />
               @if (errors().to; as e) { <p class="field__error" id="sync-to-err"><app-icon name="critical" [size]="14" />{{ e }}</p> }
             </div>
           </div>

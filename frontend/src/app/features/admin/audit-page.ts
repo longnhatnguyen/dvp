@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Icon, IconName } from '../../shared/icon';
+import { DateInput } from '../../shared/date-input';
 import { AdminApi, loadError } from './admin-api';
 import { AUDIT_LABELS, AuditEntry, AuditQuery } from './admin.models';
 import { DATE_RE, PRESET_DAYS, RangePreset, addDays, dayHeading, displayDay, spanDays, vnDay, vnTime } from './audit-time';
@@ -76,7 +77,7 @@ interface Filters {
  */
 @Component({
   selector: 'app-admin-audit-page',
-  imports: [Icon, RouterLink],
+  imports: [Icon, RouterLink, DateInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './audit-page.html',
   styleUrls: ['./admin-shared.scss', './audit-page.scss'],

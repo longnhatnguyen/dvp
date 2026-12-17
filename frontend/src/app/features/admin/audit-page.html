@@ -16,13 +16,13 @@
   </div>
   <div class="field">
     <label for="af-from">Từ ngày</label>
-    <input id="af-from" name="from" class="input" type="date" [value]="filters().from" [max]="filters().to" [min]="minFrom()"
-      (change)="setDate('from', $any($event.target).value)" [attr.aria-invalid]="!!rangeError()" aria-describedby="af-range-err" />
+    <app-date-input inputId="af-from" [value]="filters().from" [max]="filters().to" [min]="minFrom()"
+      (valueChange)="setDate('from', $event)" [invalid]="!!rangeError()" describedBy="af-range-err" />
   </div>
   <div class="field">
     <label for="af-to">Đến ngày</label>
-    <input id="af-to" name="to" class="input" type="date" [value]="filters().to" [min]="filters().from" [max]="maxTo()"
-      (change)="setDate('to', $any($event.target).value)" [attr.aria-invalid]="!!rangeError()" aria-describedby="af-range-err" />
+    <app-date-input inputId="af-to" [value]="filters().to" [min]="filters().from" [max]="maxTo()"
+      (valueChange)="setDate('to', $event)" [invalid]="!!rangeError()" describedBy="af-range-err" />
   </div>
   <div class="field">
     <label for="af-user">Người dùng</label>
