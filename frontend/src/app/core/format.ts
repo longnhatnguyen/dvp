@@ -35,11 +35,14 @@ function formatMoneyScaled(v: number): string {
  */
 const BILLION_FROM = 999_950_000;
 
+/** Cùng lý do với BILLION_FROM: 999.999,5 đ làm tròn sẽ ra "1.000.000 đ", nên chuyển sang "1,00 triệu". */
+const MILLION_FROM = 999_999.5;
+
 /** Số tiền theo contract mục 11, chưa ghép đơn vị của KPI: { "26,5", "tỷ" }, { "229.677", "" }. */
 function moneyParts(value: number): { value: string; scale: 'tỷ' | 'triệu' | '' } {
   const abs = Math.abs(value);
   if (abs >= BILLION_FROM) return { value: formatMoneyScaled(value / 1e9), scale: 'tỷ' };
-  if (abs >= 1e6) return { value: formatMoneyScaled(value / 1e6), scale: 'triệu' };
+  if (abs >= MILLION_FROM) return { value: formatMoneyScaled(value / 1e6), scale: 'triệu' };
   return { value: formatNumber(value, 0), scale: '' };
 }
 
@@ -100,9 +103,12 @@ export function formatScaled(value: number, scale: AxisScale, maxDecimals = 2): 
   return `${sign}${nfCompact(maxDecimals).format(Math.abs(value) / scale.div)}${scale.suffix}`;
 }
 
+/** % có dấu. Dấu theo số đã làm tròn: 0,04% ghi "0,0%", không phải "+0,0%". */
 export function formatSignedPercent(value: number, decimals = 1): string {
-  const sign = value > 0 ? '+' : value < 0 ? '−' : '';
-  return `${sign}${formatNumber(Math.abs(value), decimals)}%`;
+  const shown = formatNumber(Math.abs(value), decimals);
+  const zero = /^[0,.]+$/.test(shown);
+  const sign = zero ? '' : value > 0 ? '+' : value < 0 ? '−' : '';
+  return `${sign}${shown}%`;
 }
 
 export function formatDate(iso: string): string {

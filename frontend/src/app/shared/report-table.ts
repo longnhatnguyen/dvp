@@ -1,6 +1,6 @@
 import { formatDate, formatNumber, formatSignedPercent, formatValue } from '../core/format';
 import { CompareMode, Report, Series, ValueFormat } from '../core/models';
-import { BRIDGE_ID } from './chart-options';
+import { BRIDGE_ID, bridgeEffect } from './chart-options';
 
 export interface TableColumn {
   label: string;
@@ -19,6 +19,8 @@ export interface TableModel {
   footer?: { text: string; raw: string | number | null }[];
   /** Bảng nhiều cột: cho sắp xếp theo cột, cột đầu đứng yên khi cuộn ngang. */
   sortable?: boolean;
+  /** Ghi chú nhỏ dưới bảng. */
+  footnote?: string;
 }
 
 type Cell = TableModel['rows'][number][number];
@@ -42,19 +44,38 @@ function scaled(value: number | null | undefined, div: number, decimals: number)
   return { text: value == null ? '—' : formatNumber(value / div, decimals), raw: value ?? null };
 }
 
+/** Tổng của cột; cột mọi dòng đều trống thì null (ghi "—", không phải "0,00"). */
+function sum(list: (number | null)[]): number | null {
+  return list.some(v => v != null) ? list.reduce<number>((t, v) => t + (v ?? 0), 0) : null;
+}
+
+function roundTo(v: number, decimals: number): number {
+  const f = 10 ** decimals;
+  return Math.round(v * f) / f;
+}
+
+/** Cộng các số đã làm tròn như khi hiển thị có khác dòng Tổng (tính từ số thô, rồi làm tròn) không. */
+function roundingDrift(list: (number | null)[], total: number | null, div: number, decimals: number): boolean {
+  if (total == null) return false;
+  const shownSum = list.reduce<number>((t, v) => t + (v == null ? 0 : roundTo(v / div, decimals)), 0);
+  return roundTo(shownSum, decimals) !== roundTo(total / div, decimals);
+}
+
 /**
  * Bảng theo phòng: mỗi cột một đơn vị, ghi ở tiêu đề (quỹ lương tỷ đ, 2 chữ số thập phân; thu nhập triệu đ/người/tháng),
  * cộng dòng Tổng. Thu nhập bình quân của dòng Tổng tính gia quyền theo số người, không lấy trung bình cộng các phòng,
  * nên bằng ô KPI "Thu nhập bình quân" (= quỹ lương ÷ tổng người × tháng).
+ * Tổng tính từ số thô; nếu cộng các số đã làm tròn ra số khác thì ghi chú dưới bảng (không xét cột thu nhập: là bình quân).
  */
 function deptTable(report: Report): TableModel {
   const heads = report.series.find(s => s.role === 'actual')?.data ?? [];
   const money = report.series.filter(s => s.role === 'table' && s.format === 'currency');
   const pay = (money.find(s => s.name.startsWith('Quỹ lương')) ?? money[0])?.data ?? [];
   const income = (money.find(s => s.name.startsWith('Thu nhập')) ?? money[1])?.data ?? [];
-  const sum = (list: (number | null)[]) => list.reduce<number>((t, v) => t + (v ?? 0), 0);
+  const totalPay = sum(pay);
   const totalHeads = sum(heads);
-  const weighted = heads.reduce<number>((t, h, i) => t + (h ?? 0) * (income[i] ?? 0), 0);
+  const weighted = sum(heads.map((h, i) => (h == null || income[i] == null ? null : h * income[i]!)));
+  const drift = roundingDrift(pay, totalPay, 1e9, 2) || roundingDrift(heads, totalHeads, 1, report.decimals);
   return {
     columns: [
       { label: 'Phòng/đội', numeric: false },
@@ -66,10 +87,11 @@ function deptTable(report: Report): TableModel {
       text(c), scaled(pay[i], 1e9, 2), scaled(heads[i], 1, report.decimals), scaled(income[i], 1e6, 1),
     ]),
     footer: [
-      text('Tổng'), scaled(sum(pay), 1e9, 2), scaled(totalHeads, 1, report.decimals),
-      scaled(totalHeads ? weighted / totalHeads : null, 1e6, 1),
+      text('Tổng'), scaled(totalPay, 1e9, 2), scaled(totalHeads, 1, report.decimals),
+      scaled(totalHeads && weighted != null ? weighted / totalHeads : null, 1e6, 1),
     ],
     sortable: true,
+    ...(drift ? { footnote: 'Số đã làm tròn; dòng Tổng tính từ số chưa làm tròn.' } : {}),
   };
 }
 
@@ -104,12 +126,12 @@ export function buildTable(report: Report, compare: CompareMode): TableModel {
           columns: [{ label: 'Khoản mục', numeric: false }, { label: 'Giá trị', numeric: true }, { label: 'Tác động', numeric: false }],
           rows: report.categories.map((c, i) => {
             const v = values[i] ?? 0;
-            const delta = i !== 0 && i !== last;
+            const effect = i !== 0 && i !== last ? bridgeEffect(v) : null;
             const cell = num(v, report.format, report.decimals, report.unit);
             return [
               text(c),
-              delta && v > 0 ? { ...cell, text: '+' + cell.text } : cell,
-              text(delta ? (v >= 0 ? 'Tăng lợi nhuận' : 'Giảm lợi nhuận') : '—'),
+              effect === 'up' ? { ...cell, text: '+' + cell.text } : cell,
+              text(effect === 'up' ? 'Tăng lợi nhuận' : effect === 'down' ? 'Giảm lợi nhuận' : effect === 'none' ? 'Không đổi' : '—'),
             ];
           }),
         };

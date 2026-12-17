@@ -62,7 +62,7 @@ import { Icon } from '../shared/icon';
         <div class="seg" role="group" aria-label="So sánh với">
           @for (c of compares; track c.id) {
             <button type="button" [class.active]="state.compare() === c.id" [attr.aria-pressed]="state.compare() === c.id"
-              [attr.aria-label]="compact() ? c.label : null" [attr.title]="compact() ? c.label : null"
+              [attr.aria-label]="compact() ? c.short + ' – ' + c.label : null" [attr.title]="compact() ? c.label : null"
               (click)="state.setCompare(c.id)">{{ compact() ? c.short : c.label }}</button>
           }
         </div>
