@@ -9,6 +9,8 @@
 
   --brand: #2a1a6f;
   --brand-accent: #0095da;
+  /* Màu ô tích, ô chọn và viền mục đang chọn: theo màu nút chính. */
+  --check: var(--brand);
   --sidebar-bg: #221660;
   --sidebar-ink: #d6d3ea;
   --sidebar-muted: #a5a0cc;
@@ -37,6 +39,7 @@
 }
 
 :root[data-theme='dark'] {
+  --check: var(--brand-accent);
   color-scheme: dark;
   --sidebar-bg: #17104a;
   --bg: #0f1013;

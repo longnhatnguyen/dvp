@@ -19,7 +19,7 @@
   border-radius: 6px;
   cursor: pointer;
   &:hover { background: var(--surface-2); }
-  input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--brand-accent); }
+  input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--check); }
 }
 .opt.locked { cursor: default; color: var(--text-2); &:hover { background: none; } }
 .opt__name { display: block; }

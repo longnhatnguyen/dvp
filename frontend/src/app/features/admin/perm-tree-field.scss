@@ -18,7 +18,7 @@
   display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 6px; border-radius: 6px; cursor: pointer;
   &:has(input:disabled) { cursor: default; }
 }
-input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--brand-accent); cursor: inherit; }
+input[type='checkbox'], input[type='radio'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--check); cursor: inherit; }
 
 .scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0; padding: 6px 12px 6px 6px; border: 0; border-bottom: 1px solid var(--border); }
 .scope legend { float: left; padding: 0 6px; margin-right: 4px; font-size: 13px; font-weight: 600; line-height: 40px; }

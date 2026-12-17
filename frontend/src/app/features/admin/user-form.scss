@@ -17,8 +17,8 @@
   border-radius: 8px;
   cursor: pointer;
   &:hover { background: var(--surface-2); }
-  &:has(input:checked) { border-color: var(--brand-accent); }
-  input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--brand-accent); }
+  &:has(input:checked) { border-color: var(--check); }
+  input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--check); }
 }
 .role--locked { cursor: default; background: var(--surface-2); &:hover { background: var(--surface-2); } }
 .lock-note { display: flex; gap: 6px; align-items: flex-start; }
