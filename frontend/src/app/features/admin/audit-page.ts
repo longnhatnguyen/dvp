@@ -3,6 +3,10 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Icon, IconName } from '../../shared/icon';
 import { DateInput } from '../../shared/date-input';
+import { MultiSelect } from '../../shared/multi-select';
+import { MsGroup, parseSelection, serializeSelection } from '../../shared/multi-select-rules';
+import { Pager } from '../../shared/pager';
+import { parsePaging } from '../../shared/pager-rules';
 import { AdminApi, loadError } from './admin-api';
 import { AUDIT_LABELS, AuditEntry, AuditQuery } from './admin.models';
 import { DATE_RE, PRESET_DAYS, RangePreset, addDays, dayHeading, displayDay, spanDays, vnDay, vnTime } from './audit-time';
@@ -20,35 +24,43 @@ const SECURITY: Record<string, { icon: IconName; tone: 'warning' | 'critical' | 
   'user.reset_password': { icon: 'key', tone: 'plain' },
 };
 
-export interface ActionOption {
-  value: string;
-  label: string;
-}
-
-/** Lọc theo nhóm (khớp tiền tố trước dấu chấm, contract mục 7) và vài hành động hay cần tra riêng. */
-export const ACTION_GROUPS: { label: string; options: ActionOption[] }[] = [
+/**
+ * Cây hành động cho bộ lọc nhiều mục: mỗi mục con là mã thật backend ghi (contract mục 7). Gửi API dạng
+ * `action=a,b,c` (khớp đúng). URL cũ dạng tiền tố (`action=login`) vẫn đọc được: bung thành các mục con.
+ */
+export const ACTION_TREE: MsGroup[] = [
   {
-    label: 'Đăng nhập',
+    label: 'Đăng nhập & mật khẩu',
     options: [
-      { value: 'login', label: 'Mọi lần đăng nhập' },
+      { value: 'login.success', label: 'Đăng nhập thành công' },
       { value: 'login.failure', label: 'Đăng nhập thất bại' },
       { value: 'login.locked', label: 'Tạm khoá do nhập sai' },
       { value: 'logout', label: 'Đăng xuất' },
-      { value: 'password', label: 'Đổi mật khẩu (mọi lần)' },
+      { value: 'password.change', label: 'Đổi mật khẩu' },
       { value: 'password.change_failed', label: 'Đổi mật khẩu thất bại' },
     ],
   },
   {
-    label: 'Quản trị',
+    label: 'Tài khoản',
     options: [
-      { value: 'user', label: 'Tài khoản (tạo, sửa, khoá, đặt lại mật khẩu)' },
-      { value: 'role', label: 'Vai trò' },
+      { value: 'user.create', label: 'Tạo tài khoản' },
+      { value: 'user.update', label: 'Sửa tài khoản' },
+      { value: 'user.reset_password', label: 'Đặt lại mật khẩu' },
+      { value: 'user.disable', label: 'Khoá tài khoản' },
+      { value: 'user.enable', label: 'Mở khoá tài khoản' },
+    ],
+  },
+  {
+    label: 'Vai trò',
+    options: [
+      { value: 'role.create', label: 'Tạo vai trò' },
+      { value: 'role.update', label: 'Sửa vai trò' },
+      { value: 'role.delete', label: 'Xoá vai trò' },
     ],
   },
   {
     label: 'Xem số liệu nhạy cảm',
     options: [
-      { value: 'view', label: 'Mọi lần xem' },
       { value: 'view.workforce', label: 'Xem Nhân sự & Lương' },
       { value: 'view.finance', label: 'Xem Tài chính' },
     ],
@@ -56,8 +68,8 @@ export const ACTION_GROUPS: { label: string; options: ActionOption[] }[] = [
   {
     label: 'Dữ liệu',
     options: [
-      { value: 'sync', label: 'Đồng bộ TOS' },
-      { value: 'vessel', label: 'Sửa kỳ ghi nhận chuyến tàu' },
+      { value: 'sync.tos', label: 'Đồng bộ TOS' },
+      { value: 'vessel.period', label: 'Sửa kỳ ghi nhận chuyến tàu' },
     ],
   },
 ];
@@ -67,8 +79,10 @@ interface Filters {
   from: string;
   to: string;
   user: string;
+  /** Mã hành động đã bung, nối bằng dấu phẩy, theo thứ tự cây; rỗng = mọi hành động. */
   action: string;
   page: number;
+  pageSize: number;
 }
 
 /**
@@ -77,7 +91,7 @@ interface Filters {
  */
 @Component({
   selector: 'app-admin-audit-page',
-  imports: [Icon, RouterLink, DateInput],
+  imports: [Icon, RouterLink, DateInput, MultiSelect, Pager],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './audit-page.html',
   styleUrls: ['./admin-shared.scss', './audit-page.scss'],
@@ -87,7 +101,7 @@ export class AdminAuditPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly groups = ACTION_GROUPS;
+  protected readonly groups = ACTION_TREE;
   protected readonly presets: { id: RangePreset; label: string }[] = [
     { id: 'today', label: 'Hôm nay' },
     { id: '7d', label: '7 ngày' },
@@ -105,9 +119,10 @@ export class AdminAuditPage {
     const q = this.params();
     const from = q.get('from') ?? '';
     const to = q.get('to') ?? '';
-    const page = Math.max(1, Math.floor(Number(q.get('page')) || 1));
+    const { page, pageSize } = parsePaging(q.get('page'), q.get('size'), PAGE_SIZE);
+    const action = serializeSelection(parseSelection(q.get('action'), ACTION_TREE), ACTION_TREE);
     // Giữ nguyên chuỗi đang gõ (kể cả dấu cách cuối) để ô nhập không bị sửa dưới tay người dùng; trim khi gọi API.
-    const base = { user: q.get('user') ?? '', action: q.get('action') ?? '', page };
+    const base = { user: q.get('user') ?? '', action, page, pageSize };
     if (DATE_RE.test(from) && DATE_RE.test(to)) return { preset: null, from, to, ...base };
     const r = q.get('range');
     const preset: RangePreset = r === 'today' || r === '30d' ? r : '7d';
@@ -124,7 +139,7 @@ export class AdminAuditPage {
   private readonly query = computed<AuditQuery | undefined>(() => {
     const f = this.filters();
     if (this.rangeError()) return undefined;
-    return { from: f.from, to: f.to, user: f.user.trim(), action: f.action, page: f.page, pageSize: PAGE_SIZE };
+    return { from: f.from, to: f.to, user: f.user.trim(), action: f.action, page: f.page, pageSize: f.pageSize };
   });
 
   protected readonly audit = this.api.auditResource(() => this.query());
@@ -149,13 +164,11 @@ export class AdminAuditPage {
     return out;
   });
 
-  protected readonly pageInfo = computed(() => {
-    const r = this.result();
-    const f = this.filters();
-    if (!r || r.total === 0) return null;
-    const first = (f.page - 1) * PAGE_SIZE + 1;
-    const last = Math.min(r.total, f.page * PAGE_SIZE);
-    return { first, last, total: r.total, pages: Math.ceil(r.total / PAGE_SIZE) };
+  protected readonly total = computed(() => this.result()?.total ?? 0);
+  /** Số dòng khung xương khi đang tải trang khác: bằng số dòng đang hiện (tối thiểu 5, tối đa 20). */
+  protected readonly skelRows = computed(() => {
+    const n = Math.min(20, Math.max(5, this.result()?.items.length ?? 8));
+    return Array.from({ length: n }, (_, i) => i);
   });
 
   protected readonly hasExtraFilters = computed(() => !!(this.filters().user.trim() || this.filters().action));
@@ -217,6 +230,10 @@ export class AdminAuditPage {
   protected goPage(page: number): void {
     this.navigate({ page: page > 1 ? page : null });
     document.getElementById('audit-title')?.focus();
+  }
+
+  protected setPageSize(size: number): void {
+    this.navigate({ size: size === PAGE_SIZE ? null : size, page: null });
   }
 
   private navigate(params: Record<string, string | number | null>, replaceUrl = false): void {

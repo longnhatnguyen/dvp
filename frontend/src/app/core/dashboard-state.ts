@@ -24,7 +24,7 @@ const TYPE_LABEL: Record<PeriodType, string> = { month: 'Tháng', quarter: 'Quý
 
 /**
  * Bộ lọc dùng chung cho mọi màn hình. Nguồn sự thật là query string của URL
- * (?period=month&year=2026&index=11&compare=plan) → chia sẻ link là mở đúng kỳ đang xem.
+ * (?period=month&year=2026&index=11) → chia sẻ link là mở đúng kỳ đang xem.
  */
 @Injectable({ providedIn: 'root' })
 export class DashboardState {
@@ -59,7 +59,8 @@ export class DashboardState {
     return p === 'quarter' || p === 'year' ? p : 'month';
   });
 
-  readonly compare = computed<CompareMode>(() => (this.query().get('compare') === 'yoy' ? 'yoy' : 'plan'));
+  /** Contract v1.6: chỉ còn so cùng kỳ năm trước. Tham số `compare` cũ trên URL được bỏ qua. */
+  readonly compare = computed<CompareMode>(() => 'yoy');
 
   /** Danh sách kỳ có dữ liệu, mới nhất trước. */
   readonly options = computed<PeriodOption[]>(() => {
@@ -100,10 +101,6 @@ export class DashboardState {
   setPeriod(value: string): void {
     const [year, index] = value.split('-');
     this.navigate({ year, index });
-  }
-
-  setCompare(mode: CompareMode): void {
-    this.navigate({ compare: mode });
   }
 
   /**

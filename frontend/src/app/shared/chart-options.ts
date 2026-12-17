@@ -1,7 +1,8 @@
-import { axisScale, formatScaled, formatShort, formatSignedPercent, formatValue } from '../core/format';
-import { CompareMode, Dashboard, Direction, Report, Threshold } from '../core/models';
+import { axisScale, formatScaled, formatSignedPercent, formatValue } from '../core/format';
+import { CompareMode, Direction, Report, Threshold } from '../core/models';
 import { ChartPalette } from '../core/theme';
 import { ChartOption } from './echart';
+import { missingIndices, runs } from './report-rules';
 
 interface TooltipParam {
   seriesName: string;
@@ -68,55 +69,6 @@ function barStatus(v: number | null, thresholds: Threshold[], bad: 'up' | 'down'
   return null;
 }
 
-/** Id của thẻ cầu lợi nhuận do FE dựng (không có ở API). */
-export const BRIDGE_ID = 'fe_profit_bridge';
-
-/** Chênh lệch "Khác" (lợi nhuận không khớp doanh thu − chi phí) chỉ hiện khi quá 0,1 tỷ. */
-const BRIDGE_OTHER_MIN = 1e8;
-
-/**
- * Tác động của một cột chênh trong cầu lợi nhuận. Chênh hiện ra "0 đ" thì trung tính: không ghi tăng/giảm, không tô
- * xanh đỏ. Biểu đồ và bảng dùng chung hàm này để nói cùng một điều.
- */
-export function bridgeEffect(v: number): 'up' | 'down' | 'none' {
-  const shown = Math.round(v);
-  return shown > 0 ? 'up' : shown < 0 ? 'down' : 'none';
-}
-
-/**
- * Cầu lợi nhuận (P1-1): từ lợi nhuận KH (hoặc cùng kỳ, theo "So với") qua chênh lệch doanh thu và chênh lệch chi phí
- * tới lợi nhuận thực hiện. Mỗi cột giữa là tác động lên lợi nhuận: chi phí vượt KH ghi số âm. Thiếu số thì trả null.
- */
-export function buildProfitBridge(d: Dashboard): Report | null {
-  const yoy = d.compare === 'yoy';
-  const pick = (code: string) => {
-    const k = d.kpis.find(x => x.code === code);
-    const ref = k ? (yoy ? k.previous : k.target) : null;
-    return k && k.value != null && ref != null ? { value: k.value, ref } : null;
-  };
-  const revenue = pick('revenue'), cost = pick('cost'), profit = pick('profit');
-  if (!revenue || !cost || !profit) return null;
-  const dRevenue = revenue.value - revenue.ref;
-  const dCost = -(cost.value - cost.ref);
-  const other = profit.value - profit.ref - dRevenue - dCost;
-  const withOther = Math.abs(other) > BRIDGE_OTHER_MIN;
-  const start = yoy ? `LN cùng kỳ ${d.period.year - 1}` : 'LN kế hoạch';
-  return {
-    id: BRIDGE_ID,
-    title: yoy ? 'Cầu lợi nhuận: cùng kỳ → thực hiện' : 'Cầu lợi nhuận: kế hoạch → thực hiện',
-    subtitle: `${d.period.label} · tác động lên lợi nhuận`,
-    kind: 'waterfall',
-    unit: 'VND',
-    format: 'currency',
-    decimals: 1,
-    categories: [start, 'Doanh thu', 'Chi phí', ...(withOther ? ['Khác'] : []), 'LN thực hiện'],
-    series: [{ name: 'Giá trị', role: 'actual', data: [profit.ref, dRevenue, dCost, ...(withOther ? [other] : []), profit.value] }],
-    note:
-      `Tính từ ba chỉ tiêu Doanh thu, Chi phí, Lợi nhuận trước thuế. Doanh thu cao hơn ${yoy ? 'cùng kỳ' : 'KH'} làm tăng lợi nhuận, ` +
-      `chi phí cao hơn làm giảm lợi nhuận. Cột "Khác" chỉ hiện khi phần chênh không giải thích được bằng doanh thu và chi phí quá 0,1 tỷ.`,
-  };
-}
-
 /** Dựng option ECharts theo loại báo cáo. Mọi biểu đồ dùng 1 trục giá trị duy nhất. */
 export function buildChartOption(report: Report, p: ChartPalette, compare: CompareMode, direction: Direction | null = null): ChartOption | null {
   switch (report.kind) {
@@ -125,7 +77,6 @@ export function buildChartOption(report: Report, p: ChartPalette, compare: Compa
     case 'stacked-bar': return stacked(report, p);
     case 'hbar': return hbar(report, p, direction);
     case 'calendar': return calendar(report, p);
-    case 'waterfall': return waterfall(report, p, compare);
     default: return null;
   }
 }
@@ -204,6 +155,33 @@ function axisTooltip(report: Report, extraRow?: (params: TooltipParam[]) => stri
   };
 }
 
+/**
+ * Dải nền xám ở các tháng không có số liệu (API trả null): người xem không đọc nhầm thành tháng bằng 0.
+ * Dải từ 2 tháng trở lên ghi chữ; mọi tháng thiếu đều được nêu tên ở ghi chú dưới biểu đồ (report-card).
+ */
+function missingArea(report: Report, p: ChartPalette): object | undefined {
+  const idx = missingIndices(report);
+  if (idx.length === 0) return undefined;
+  return {
+    silent: true,
+    itemStyle: { color: p.grid, opacity: p.dark ? 0.5 : 0.7 },
+    label: { show: false },
+    data: runs(idx).map(([a, b]) => [
+      {
+        xAxis: report.categories[a],
+        label: b > a ? { show: true, position: 'insideTop', distance: 8, formatter: 'Không có\nsố liệu', color: p.inkMuted, fontSize: 10, lineHeight: 13 } : undefined,
+      },
+      { xAxis: report.categories[b] },
+    ]),
+  };
+}
+
+/** Dòng tooltip cho tháng không có số liệu. */
+function missingRow(report: Report, params: TooltipParam[]): string {
+  const i = (params[0] as TooltipParam & { dataIndex?: number })?.dataIndex;
+  return i != null && missingIndices(report).includes(i) ? '<div style="margin-top:2px;opacity:.75">Không có số liệu tháng này</div>' : '';
+}
+
 function barVsLine(report: Report, p: ChartPalette, compare: CompareMode): ChartOption {
   const [actual, comparison] = report.series;
   const highlight = new Set(report.highlight ?? []);
@@ -216,7 +194,7 @@ function barVsLine(report: Report, p: ChartPalette, compare: CompareMode): Chart
       ...axisTooltip(report, params => {
         const a = params.find(x => x.seriesName === actual.name)?.value as number | null | undefined;
         const c = params.find(x => x.seriesName === comparison?.name)?.value as number | null | undefined;
-        if (a == null || c == null || c === 0) return '';
+        if (a == null || c == null || c === 0) return missingRow(report, params);
         const label = compare === 'plan' ? `% ${esc(comparison.name.toLowerCase())}` : 'Tăng trưởng';
         const value = compare === 'plan' ? `${formatValue((a / c) * 100, 'percent', 1, '%')}` : formatSignedPercent((a / c - 1) * 100);
         return `<div style="display:flex;gap:12px;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid ${p.grid}"><span>${label}</span><b>${value}</b></div>`;
@@ -234,6 +212,7 @@ function barVsLine(report: Report, p: ChartPalette, compare: CompareMode): Chart
           value: v,
           itemStyle: { color: p.series[0], opacity: highlight.size === 0 || highlight.has(i) ? 1 : DIMMED, borderRadius: [4, 4, 0, 0] },
         })),
+        markArea: missingArea(report, p),
       },
       comparison && {
         name: comparison.name,
@@ -288,6 +267,7 @@ function stacked(report: Report, p: ChartPalette): ChartOption {
       ...(base(p)['tooltip'] as object),
       ...axisTooltip(report, params => {
         const total = params.reduce((sum, x) => sum + ((x.value as number | null) ?? 0), 0);
+        if (params.every(x => x.value == null)) return missingRow(report, params);
         return `<div style="display:flex;gap:12px;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid ${p.grid}"><span>Tổng</span><b>${fmt(report, total)}</b></div>`;
       }),
     },
@@ -309,6 +289,7 @@ function stacked(report: Report, p: ChartPalette): ChartOption {
           borderRadius: i === parts.length - 1 ? [4, 4, 0, 0] : 0,
         },
       })),
+      markArea: i === 0 ? missingArea(report, p) : undefined,
     })),
   };
 }
@@ -463,96 +444,6 @@ function calendar(report: Report, p: ChartPalette): ChartOption {
             return `{${darkCell ? 'on' : 'off'}|${Number(date.slice(8))}}`;
           },
           rich: { on: { color: '#ffffff', fontSize: 11 }, off: { color: '#191919', fontSize: 11 } },
-        },
-      },
-    ],
-  };
-}
-
-/**
- * Cầu lợi nhuận dạng thanh ngang: đọc từ trên xuống như báo cáo kết quả kinh doanh, nhãn dài không bị dính.
- * Mỗi cột là đoạn [min(đầu, cuối), max(đầu, cuối)]: phần đế trong suốt tới min, phần thân dài |cuối − đầu|. Hai series
- * xếp chồng bằng stackStrategy "all" để đế âm cộng được với thân dương; mặc định "samesign" vẽ mọi cột từ 0 khi lỗ.
- */
-function waterfall(report: Report, p: ChartPalette, compare: CompareMode): ChartOption {
-  const values = report.series[0].data.map(v => v ?? 0);
-  const scale = axisScale(maxAbs(values), report.format);
-  const last = values.length - 1;
-  // Cầu lợi nhuận: cột giữa tô theo tác động lên lợi nhuận (tốt xanh, xấu đỏ). Cơ cấu thì toàn xám (P1-3).
-  const bridge = report.id === BRIDGE_ID;
-  const ends = (i: number) => i === 0 || i === last;
-  let running = 0;
-  const bases: number[] = [];
-  const bars: { value: number; itemStyle: object }[] = [];
-  values.forEach((v, i) => {
-    const from = ends(i) ? 0 : running;
-    const to = ends(i) ? v : running + v;
-    running = to;
-    bases.push(Math.min(from, to));
-    if (ends(i)) {
-      // Mốc so của cầu (KH tô viền theo IBCS, cùng kỳ xám nhạt); thực hiện và tổng của cơ cấu xám đậm.
-      const plan = bridge && i === 0 && compare === 'plan';
-      const color = bridge && i === 0 ? (plan ? p.surface : neutral(p)) : p.inkMuted;
-      // Cột âm (lỗ) chạy từ 0 sang trái: bo góc ở đầu bên trái.
-      const radius = v < 0 ? [4, 0, 0, 4] : [0, 4, 4, 0];
-      bars.push({ value: Math.abs(v), itemStyle: { color, borderColor: plan ? p.inkMuted : undefined, borderWidth: plan ? 1.5 : 0, borderRadius: radius } });
-    } else {
-      const effect = bridgeEffect(v);
-      const color = bridge && effect !== 'none' ? (effect === 'up' ? p.status.good : p.status.critical) : neutral(p);
-      bars.push({ value: Math.abs(v), itemStyle: { color, borderRadius: 2 } });
-    }
-  });
-  return {
-    ...base(p),
-    grid: { top: 4, left: 8, right: 64, bottom: 4, containLabel: true },
-    tooltip: {
-      ...(base(p)['tooltip'] as object),
-      trigger: 'item',
-      formatter: (raw: unknown) => {
-        const x = raw as TooltipParam & { dataIndex: number };
-        const v = values[x.dataIndex];
-        if (bridge) {
-          const effect = ends(x.dataIndex) ? 'none' : bridgeEffect(v);
-          const effectText = effect === 'up' ? ' · tăng lợi nhuận' : effect === 'down' ? ' · giảm lợi nhuận' : '';
-          const sign = effect === 'up' ? '+' : effect === 'down' || (ends(x.dataIndex) && v < 0) ? '−' : '';
-          return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${sign}${fmt(report, Math.abs(v))}${effectText}`;
-        }
-        const share = values[0] ? ` · ${formatValue((Math.abs(v) / values[0]) * 100, 'percent', 1, '%')} doanh thu` : '';
-        return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${v < 0 ? '−' : ''}${fmt(report, Math.abs(v))}${share}`;
-      },
-    },
-    xAxis: valueAxis(report, p, maxAbs(values), { splitNumber: 4 }),
-    yAxis: {
-      type: 'category',
-      inverse: true,
-      data: report.categories,
-      // Giữ trục danh mục ở mép trái khi có giá trị âm (mặc định nằm tại 0 và đè lên cột lỗ).
-      axisLine: { onZero: false, lineStyle: { color: p.axis } },
-      axisTick: { show: false },
-      axisLabel: { color: p.ink, fontSize: 12 },
-    },
-    series: [
-      { type: 'bar', stack: 'wf', stackStrategy: 'all', silent: true, data: bases, itemStyle: { color: 'transparent' }, tooltip: { show: false } },
-      {
-        type: 'bar',
-        stack: 'wf',
-        stackStrategy: 'all',
-        barMaxWidth: 20,
-        data: bars,
-        label: {
-          show: true,
-          position: 'right',
-          color: p.ink,
-          fontSize: 12,
-          // Cùng đơn vị với trục, 1 chữ số thập phân: "70,4 tỷ", "−0,9 tỷ" — không lẫn "900 tr".
-          formatter: (x: { dataIndex: number }) => {
-            const v = values[x.dataIndex];
-            if (!bridge) return formatScaled(v, scale, 1);
-            // Cầu: số theo contract mục 11 để khớp ô KPI ("+1,50 tỷ", "27,5 tỷ", lỗ "−1,23 tỷ").
-            const effect = ends(x.dataIndex) ? 'none' : bridgeEffect(v);
-            const sign = effect === 'up' ? '+' : effect === 'down' || (ends(x.dataIndex) && v < 0) ? '−' : '';
-            return sign + formatShort(Math.abs(v), 'currency', 1);
-          },
         },
       },
     ],

@@ -1,16 +1,27 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { MockLabel, reportHasData } from '../core/data-source';
-import { formatNumber, formatValue } from '../core/format';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { reportHasData } from '../core/data-source';
 import { CompareMode, Direction, Report } from '../core/models';
 import { ThemeService } from '../core/theme';
-import { BRIDGE_ID, buildChartOption } from './chart-options';
+import { buildChartOption } from './chart-options';
+import { NgTemplateOutlet } from '@angular/common';
 import { Echart } from './echart';
 import { Icon } from './icon';
+import { RANK_NOUN, ReportRank } from './report-rank';
+import { ReportSegments } from './report-segments';
+import { TOP_N, isRanked, missingLabel, rankWithOther } from './report-rules';
 import { DEPT_REPORT_ID, buildTable, toCsv } from './report-table';
 
+/** Phần tử bấm vào thì KHÔNG mở phóng to: nút, liên kết, ô nhập, bảng (để còn bôi chọn số). */
+const NO_ZOOM = 'button, a, input, select, label, summary, [role="button"], table';
+
+/**
+ * Thẻ báo cáo. Bấm vào thẻ (hoặc nút ⤢) mở bản phóng to gần toàn màn (điện thoại: toàn màn): biểu đồ lớn, nhãn đủ
+ * (vd đủ 14 hãng thay cho Top 5 + "Khác") và bảng số bên dưới. Dùng `<dialog>.showModal()`: trình duyệt lo bẫy focus,
+ * Esc, và trả focus về phần tử đã mở khi đóng.
+ */
 @Component({
   selector: 'app-report-card',
-  imports: [Echart, Icon],
+  imports: [Echart, Icon, NgTemplateOutlet, ReportRank, ReportSegments],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './report-card.html',
   styleUrl: './report-card.scss',
@@ -18,7 +29,7 @@ import { DEPT_REPORT_ID, buildTable, toCsv } from './report-table';
 })
 export class ReportCard {
   readonly report = input.required<Report>();
-  readonly compare = input<CompareMode>('plan');
+  readonly compare = input<CompareMode>('yoy');
   /** Công thức của KPI gắn với báo cáo (nếu có) — hiện khi bấm ⓘ. */
   readonly formula = input<string | null>(null);
   readonly wide = input(false);
@@ -26,21 +37,23 @@ export class ReportCard {
   readonly scope = input<string | null>(null);
   /** Chiều tốt của KPI gắn với báo cáo (qua report.kpiCode), để tô màu cột vượt ngưỡng. */
   readonly direction = input<Direction | null>(null);
-  /** Nhãn "Số mock"/"KH mock" (contract v1.4, nguồn số); null khi không cần gắn. */
-  readonly mock = input<MockLabel | null>(null);
+  /** Đang tải số của kỳ mới: giữ khung thẻ và tiêu đề, phần thân là khung xương cùng chiều cao. */
+  readonly loading = input(false);
 
   private readonly theme = inject(ThemeService);
+  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('zoomDlg');
 
-  /** Bảng theo phòng mặc định mở dạng bảng. Chỉ đặt lại khi đổi sang báo cáo khác, không đặt lại khi đổi kỳ. */
   protected readonly view = linkedSignal<string, 'chart' | 'table'>({
     source: () => this.report().id,
     computation: id => (id === DEPT_REPORT_ID ? 'table' : 'chart'),
   });
-  /** Sắp xếp bảng theo cột (chỉ bảng có sortable). Null = thứ tự của API. */
   protected readonly sort = signal<{ col: number; dir: 'asc' | 'desc' } | null>(null);
   protected readonly showInfo = signal(false);
+  protected readonly zoomed = signal(false);
 
   protected readonly isEmpty = computed(() => !reportHasData(this.report()));
+  protected readonly ranked = computed(() => isRanked(this.report()));
+  protected readonly missing = computed(() => missingLabel(this.report()));
 
   protected readonly option = computed(() => buildChartOption(this.report(), this.theme.palette(), this.compare(), this.direction()));
   protected readonly table = computed(() => buildTable(this.report(), this.compare()));
@@ -57,7 +70,6 @@ export class ReportCard {
     });
   });
 
-  /** Bấm lần đầu: cột số xếp giảm dần, cột chữ xếp A–Z; bấm lại thì đảo chiều. */
   protected toggleSort(col: number): void {
     const current = this.sort();
     const numeric = this.table().columns[col].numeric;
@@ -74,26 +86,47 @@ export class ReportCard {
     const r = this.report();
     if (r.kind === 'hbar') return Math.max(160, r.categories.length * 38 + (r.thresholds?.length ? 40 : 16));
     if (r.kind === 'calendar') return (r.calendar?.length ?? 0) > 100 ? 200 : 300;
-    if (r.kind === 'waterfall') return r.id === BRIDGE_ID ? 250 : r.categories.length * 36 + 32;
     return 280;
   });
 
   protected readonly tableHeight = computed(() => Math.max(this.chartHeight(), 280));
 
-  /** Thanh tỷ trọng cho báo cáo dạng "segments" — vẽ bằng HTML, nhãn ghi trực tiếp. */
-  protected readonly segments = computed(() =>
-    (this.report().groups ?? []).map(g => {
-      const total = g.parts.reduce((s, p) => s + p.value, 0);
-      return {
-        label: g.label,
-        total: formatValue(total, 'number', 0, g.unit),
-        parts: g.parts.map((p, i) => {
-          const share = total ? (p.value / total) * 100 : 0;
-          return { name: p.name, share, shareText: `${formatNumber(share, 1)}%`, value: formatValue(p.value, 'number', 0, g.unit), slot: i + 1 };
-        }),
-      };
-    }),
-  );
+  /** Thẻ xếp hạng: số mục và có phần bị gộp vào "Khác" không (để hiện "Xem tất cả N hãng"). */
+  protected readonly rankInfo = computed(() => {
+    const r = this.report();
+    const ranked = rankWithOther(r.categories, r.series.find(s => s.role === 'actual')?.data ?? [], TOP_N);
+    return { count: ranked.count, more: !!ranked.other, noun: RANK_NOUN[r.id] ?? 'mục' };
+  });
+
+  constructor() {
+    // Mở dialog sau khi @if đã dựng nó vào DOM.
+    effect(() => {
+      const d = this.dialog()?.nativeElement;
+      if (d && !d.open) d.showModal();
+    });
+  }
+
+  /** Bấm vào thẻ: mở phóng to, trừ khi bấm vào nút, liên kết, bảng, hoặc đang bôi chọn chữ. */
+  protected onCardClick(e: MouseEvent): void {
+    if (this.loading() || this.isEmpty()) return;
+    const t = e.target as Element | null;
+    if (t?.closest(NO_ZOOM)) return;
+    if (getSelection()?.toString()) return;
+    this.zoomed.set(true);
+  }
+
+  protected openZoom(): void {
+    this.zoomed.set(true);
+  }
+
+  protected closeZoom(): void {
+    this.dialog()?.nativeElement.close();
+  }
+
+  /** Bấm nền (vùng ngoài khung nội dung của dialog) thì đóng. */
+  protected onDialogClick(e: MouseEvent): void {
+    if (e.target === e.currentTarget) this.closeZoom();
+  }
 
   protected download(): void {
     const blob = new Blob([toCsv(this.table())], { type: 'text/csv;charset=utf-8' });

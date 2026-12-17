@@ -1,10 +1,9 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, guestGuard, mustChangeGuard, redirectHome, syncGuard, tabGuard } from './core/auth-guards';
+import { adminGuard, anyTabGuard, authGuard, guestGuard, mustChangeGuard, redirectContainer, redirectHome, syncGuard, tabGuard } from './core/auth-guards';
 import { Shell } from './layout/shell';
 
 const tabPage = () => import('./features/tab-page').then(m => m.TabPage);
-// Giữ chỗ tới khi gộp AdminUsersPage, AdminRolesPage, AdminAuditPage của NEYMAR-C.
-const adminPage = () => import('./layout/admin-placeholder').then(m => m.AdminPlaceholder);
+const comingSoon = () => import('./features/coming-soon-page').then(m => m.ComingSoonPage);
 
 /** Contract mục 10. */
 export const routes: Routes = [
@@ -32,10 +31,30 @@ export const routes: Routes = [
         canActivate: [tabGuard('overview')],
         loadComponent: () => import('./features/overview-page').then(m => m.OverviewPage),
       },
-      { path: 'san-luong', title: 'Sản lượng · Cảng Đình Vũ', data: { tab: 'throughput' }, canActivate: [tabGuard('throughput')], loadComponent: tabPage },
-      { path: 'khai-thac', title: 'Hiệu suất khai thác · Cảng Đình Vũ', data: { tab: 'operations' }, canActivate: [tabGuard('operations')], loadComponent: tabPage },
-      { path: 'nhan-su', title: 'Nhân sự & Lương · Cảng Đình Vũ', data: { tab: 'workforce' }, canActivate: [tabGuard('workforce')], loadComponent: tabPage },
-      { path: 'tai-chinh', title: 'Tài chính · Cảng Đình Vũ', data: { tab: 'finance' }, canActivate: [tabGuard('finance')], loadComponent: tabPage },
+      // Module Container (Function List): 2 tab con, mỗi tab một endpoint như trước (throughput, operations).
+      { path: 'container', pathMatch: 'full', redirectTo: redirectContainer },
+      { path: 'container/san-luong', title: 'Sản lượng · Container · Cảng Đình Vũ', data: { tab: 'throughput' }, canActivate: [tabGuard('throughput')], loadComponent: tabPage },
+      { path: 'container/khai-thac', title: 'Hiệu suất khai thác · Container · Cảng Đình Vũ', data: { tab: 'operations' }, canActivate: [tabGuard('operations')], loadComponent: tabPage },
+      // Đường dẫn cũ: giữ cho link đã chia sẻ.
+      { path: 'san-luong', redirectTo: 'container/san-luong' },
+      { path: 'khai-thac', redirectTo: 'container/khai-thac' },
+      // Module chưa có dữ liệu: "Đang phát triển".
+      {
+        path: 'roro', title: 'RoRo · Cảng Đình Vũ', canActivate: [anyTabGuard(['throughput', 'operations'])], loadComponent: comingSoon,
+        data: { heading: 'RoRo', text: 'Báo cáo xe RoRo (số xe, khối lượng) theo tháng, hãng và chuyến tàu đang được hoàn thiện. Số liệu RoRo đã được đồng bộ từ TOS.' },
+      },
+      {
+        path: 'hang-roi', title: 'Hàng rời · Cảng Đình Vũ', canActivate: [anyTabGuard(['throughput', 'operations'])], loadComponent: comingSoon,
+        data: { heading: 'Hàng rời', text: 'Số liệu hàng rời sẽ nhập từ file Excel. Chức năng nhập đang chờ mẫu file từ phòng nghiệp vụ.' },
+      },
+      {
+        path: 'tai-chinh', title: 'Tài chính · Cảng Đình Vũ', canActivate: [tabGuard('finance')], loadComponent: comingSoon,
+        data: { heading: 'Tài chính', text: 'Chưa có nguồn số liệu tài chính đầy đủ (chi phí, lợi nhuận). Màn này sẽ mở khi có nguồn từ phần mềm kế toán.' },
+      },
+      {
+        path: 'nhan-su', title: 'Nhân sự · Cảng Đình Vũ', canActivate: [tabGuard('workforce')], loadComponent: comingSoon,
+        data: { heading: 'Nhân sự', text: 'Chưa có nguồn số liệu nhân sự và lương theo phòng ban. Màn này sẽ mở khi có nguồn từ hệ thống nhân sự.' },
+      },
       { path: 'quan-tri/tai-khoan', title: 'Tài khoản · Quản trị', canActivate: [adminGuard('users')], loadComponent: () => import('./features/admin/users-page').then(m => m.AdminUsersPage) },
       { path: 'quan-tri/vai-tro', title: 'Vai trò · Quản trị', canActivate: [adminGuard('roles')], loadComponent: () => import('./features/admin/roles-page').then(m => m.AdminRolesPage) },
       { path: 'quan-tri/nhat-ky', title: 'Nhật ký · Quản trị', canActivate: [adminGuard('audit')], loadComponent: () => import('./features/admin/audit-page').then(m => m.AdminAuditPage) },

@@ -11,25 +11,27 @@
     </div>
 
     <nav class="nav" aria-label="Điều hướng chính" [style.--nav-count]="mobileCount()">
-      @for (t of tabs(); track t.id) {
-        <a class="nav__item" [routerLink]="'/' + t.path" routerLinkActive="active" ariaCurrentWhenActive="page"
+      @for (m of modules(); track m.key) {
+        <a class="nav__item" [routerLink]="'/' + m.path" routerLinkActive="active" ariaCurrentWhenActive="page"
           queryParamsHandling="preserve">
-          <app-icon [name]="t.icon" [size]="20" />
-          <span class="nav__label">{{ t.label }}</span>
-          <span class="nav__short">{{ t.shortLabel }}</span>
+          <app-icon [name]="m.icon" [size]="20" />
+          <span class="nav__label">{{ m.label }}</span>
+          <span class="nav__short">{{ m.shortLabel }}</span>
         </a>
       }
-      @if (adminPages().length) {
-        <div class="nav__group" role="group" aria-labelledby="nav-admin" [class.nav__group--desktop]="tabs().length > 0">
-          <p class="nav__heading" id="nav-admin">Quản trị</p>
-          @for (p of adminPages(); track p.key) {
-            <a class="nav__item" [routerLink]="'/' + p.path" routerLinkActive="active" ariaCurrentWhenActive="page">
-              <app-icon [name]="p.icon" [size]="20" />
-              <span class="nav__label">{{ p.navLabel }}</span>
-              <span class="nav__short">{{ p.navLabel }}</span>
-            </a>
-          }
-        </div>
+      @for (g of [{ id: 'nav-data', label: 'Dữ liệu', pages: dataPages() }, { id: 'nav-admin', label: 'Quản trị', pages: adminPages() }]; track g.id) {
+        @if (g.pages.length) {
+          <div class="nav__group" role="group" [attr.aria-labelledby]="g.id" [class.nav__group--desktop]="modules().length > 0">
+            <p class="nav__heading" [id]="g.id">{{ g.label }}</p>
+            @for (p of g.pages; track p.key) {
+              <a class="nav__item" [routerLink]="'/' + p.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <app-icon [name]="p.icon" [size]="20" />
+                <span class="nav__label">{{ p.navLabel }}</span>
+                <span class="nav__short">{{ p.navLabel }}</span>
+              </a>
+            }
+          </div>
+        }
       }
     </nav>
   </aside>
@@ -42,12 +44,12 @@
       @if (dataTab()) { <app-filter-bar class="topbar__filters" /> }
       <div class="topbar__right">
         @if (scope(); as d) {
-          <span class="chip--scope" [title]="'Số nhân sự và lương chỉ tính trên phòng ' + d.name">
-            <app-icon name="scope" [size]="14" /><span>Lương: chỉ <span class="scope__name">{{ d.name }}</span><span class="scope__code">{{ d.code }}</span></span>
+          <span class="chip--scope" [title]="'Số nhân sự chỉ tính trên phòng ' + d.name">
+            <app-icon name="scope" [size]="14" /><span>Phạm vi: <span class="scope__name">{{ d.name }}</span><span class="scope__code">{{ d.code }}</span></span>
           </span>
         }
         @if (canSync()) { <app-sync-button /> }
-        <app-shell-menu [adminLinks]="tabs().length ? adminPages() : []" />
+        <app-shell-menu [adminLinks]="modules().length ? extraLinks() : []" />
       </div>
     </header>
 

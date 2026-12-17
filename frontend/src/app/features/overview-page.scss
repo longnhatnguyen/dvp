@@ -89,3 +89,7 @@
   gap: var(--gap);
   margin-top: var(--gap);
 }
+
+// Khung xương khi đổi kỳ: câu kết luận và mục cần chú ý giữ chỗ.
+.brief__skel { display: grid; gap: 8px; padding: 4px 0 8px; .skel-line { width: 90%; } .skel-line--short { width: 55%; } }
+.att__item--skel { display: grid; gap: 6px; flex: 1; pointer-events: none; .skel-line { width: 60%; } .skel-line--short { width: 85%; } }

@@ -4,7 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth';
 import { AdminArea, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
-import { TABS, TabInfo } from '../core/tabs';
+import { LIVE_TABS, ModuleInfo, TABS, visibleModules } from '../core/tabs';
 import { Icon, IconName } from '../shared/icon';
 import { SyncButton } from '../features/sync/sync-button';
 import { FilterBar } from './filter-bar';
@@ -34,24 +34,26 @@ export class Shell {
     { initialValue: this.router.url },
   );
 
-  /** Menu chỉ có mục được phép, không có mục xám (báo cáo UX mục 4). */
-  protected readonly tabs = computed<TabInfo[]>(() => visibleTabs(this.auth.me()).map(id => TABS.find(t => t.id === id)!));
-  /** Khu quản trị: 3 trang quản trị theo `me.admin`, rồi 2 trang đồng bộ theo `me.canSyncData` (contract v1.4). */
-  protected readonly adminPages = computed<MenuLink[]>(() => {
-    const me = this.auth.me();
-    return [
-      ...visibleAdminPages(me).map(p => ({ key: p.area, path: p.path, navLabel: p.navLabel, icon: ADMIN_ICONS[p.area] })),
-      ...visibleSyncPages(me).map((p, i) => ({ key: p.path, path: p.path, navLabel: p.navLabel, icon: SYNC_ICONS[i] })),
-    ];
-  });
+  /** Menu theo module của Function List, chỉ có mục được phép (không có mục xám, báo cáo UX mục 4). */
+  protected readonly modules = computed<ModuleInfo[]>(() => visibleModules(visibleTabs(this.auth.me())));
+  /** Nhóm "Dữ liệu": đồng bộ TOS và kỳ ghi nhận, theo `me.canSyncData` (contract v1.4). */
+  protected readonly dataPages = computed<MenuLink[]>(() =>
+    visibleSyncPages(this.auth.me()).map((p, i) => ({ key: p.path, path: p.path, navLabel: p.navLabel, icon: SYNC_ICONS[i] })),
+  );
+  /** Nhóm "Quản trị": 3 trang theo `me.admin`. */
+  protected readonly adminPages = computed<MenuLink[]>(() =>
+    visibleAdminPages(this.auth.me()).map(p => ({ key: p.area, path: p.path, navLabel: p.navLabel, icon: ADMIN_ICONS[p.area] })),
+  );
+  /** Trang dữ liệu và quản trị: trên điện thoại nằm trong menu tài khoản khi thanh đáy đã dành cho module. */
+  protected readonly extraLinks = computed(() => [...this.dataPages(), ...this.adminPages()]);
   protected readonly canSync = computed(() => !!this.auth.me()?.canSyncData);
-  /** Thanh đáy trên điện thoại: màn số liệu; tài khoản chỉ có quản trị thì là các trang quản trị. */
-  protected readonly mobileCount = computed(() => this.tabs().length || this.adminPages().length);
+  /** Thanh đáy trên điện thoại: các module; tài khoản không có module nào thì là các trang dữ liệu, quản trị. */
+  protected readonly mobileCount = computed(() => this.modules().length || this.extraLinks().length);
 
-  /** Màn số liệu đang mở; bộ lọc kỳ và "Số liệu đến" chỉ có ở 5 màn này. */
+  /** Màn số liệu đang mở; bộ lọc kỳ chỉ có ở màn đã có số (Tổng quan, Container). */
   protected readonly dataTab = computed(() => {
     const path = pathOf(this.url()).replace(/^\/+/, '');
-    return TABS.find(t => t.path === path) ?? null;
+    return TABS.find(t => t.path === path && LIVE_TABS.includes(t.id)) ?? null;
   });
 
   private readonly topbar = viewChild.required<ElementRef<HTMLElement>>('topbar');

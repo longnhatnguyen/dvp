@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { DashboardState, PeriodOption } from '../core/dashboard-state';
-import { CompareMode, PeriodType } from '../core/models';
+import { PeriodType } from '../core/models';
 import { Icon } from '../shared/icon';
 
 /** Một hàng bộ lọc duy nhất, áp cho mọi biểu đồ trên trang. */
@@ -57,22 +57,13 @@ import { Icon } from '../shared/icon';
         </button>
       </div>
 
-      <div class="filters__compare">
-        <span class="filters__label" [class.sr-only]="compact()">So với</span>
-        <div class="seg" role="group" aria-label="So sánh với">
-          @for (c of compares; track c.id) {
-            <button type="button" [class.active]="state.compare() === c.id" [attr.aria-pressed]="state.compare() === c.id"
-              [attr.aria-label]="compact() ? c.short + ' – ' + c.label : null" [attr.title]="compact() ? c.label : null"
-              (click)="state.setCompare(c.id)">{{ compact() ? c.short : c.label }}</button>
-          }
-        </div>
-      </div>
+      <!-- Contract v1.6: chỉ còn so cùng kỳ năm trước, không còn lựa chọn "Kế hoạch". -->
+      @if (compareYear(); as y) { <span class="filters__compare">So với cùng kỳ {{ y }}</span> }
     </div>
   `,
   styles: `
     .filters { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .filters__compare { display: flex; align-items: center; gap: 8px; }
-    .filters__label { font-size: 13px; color: var(--text-2); }
+    .filters__compare { font-size: 13px; color: var(--text-2); white-space: nowrap; }
     .period { display: flex; align-items: center; gap: 2px; }
     @media (pointer: coarse) { .period__step { width: 44px; height: 44px; } }
     /* Điện thoại: một dòng, cao tối đa 56px; ô chọn kỳ co giãn lấp chỗ trống. */
@@ -82,6 +73,7 @@ import { Icon } from '../shared/icon';
       .period .select { flex: 1; min-width: 0; }
       .period select { width: 100%; }
       .seg button { padding: 0 10px; }
+      .filters__compare { display: none; }
     }
   `,
 })
@@ -94,10 +86,11 @@ export class FilterBar {
     { id: 'year', label: 'Năm' },
   ];
 
-  protected readonly compares: { id: CompareMode; label: string; short: string }[] = [
-    { id: 'plan', label: 'Kế hoạch', short: 'KH' },
-    { id: 'yoy', label: 'Cùng kỳ', short: 'CK' },
-  ];
+  /** Năm của mốc so sánh: năm trước năm của kỳ đang chọn. */
+  protected readonly compareYear = computed(() => {
+    const y = this.state.selected()?.year;
+    return y ? y - 1 : null;
+  });
 
   /** Màn hẹp (điện thoại): dùng điều khiển gọn để bộ lọc nằm trong một dòng. */
   protected readonly compact = signal(false);

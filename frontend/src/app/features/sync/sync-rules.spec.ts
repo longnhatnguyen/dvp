@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import type { Problem } from '../../core/auth-rules';
 import {
   SyncRun, defaultSyncFrom, periodChoices, periodFailure, runDuration, syncFailure, validatePeriod, validateReason, validateSyncRange,
+  parseVesselOrder, toggleVesselOrder,
 } from './sync-rules';
 
 const problem = (p: Partial<Problem>): Problem => ({ status: 400, code: null, title: null, errors: {}, retryAfterSeconds: null, ...p });
@@ -39,9 +40,9 @@ describe('validateSyncRange (contract 12.1)', () => {
 });
 
 describe('defaultSyncFrom: gợi ý giống luật server', () => {
-  test('chưa có lần thành công: 01/01/2025', () => {
-    assert.equal(defaultSyncFrom([], '2026-12-17'), '2025-01-01');
-    assert.equal(defaultSyncFrom([run({ status: 'failed', to: '2026-12-17' })], '2026-12-17'), '2025-01-01');
+  test('chưa có lần thành công: 01/12/2024 (contract v1.6)', () => {
+    assert.equal(defaultSyncFrom([], '2026-12-17'), '2024-12-01');
+    assert.equal(defaultSyncFrom([run({ status: 'failed', to: '2026-12-17' })], '2026-12-17'), '2024-12-01');
   });
   test('có rồi: đầu tháng trước tháng chứa `to` lớn nhất đã thành công, kể cả qua năm', () => {
     assert.equal(defaultSyncFrom([run({ to: '2026-11-30' }), run({ to: '2026-12-17' }), run({ status: 'failed', to: '2027-01-02' })], '2027-01-31'), '2026-11-01');
@@ -137,4 +138,18 @@ test('runDuration', () => {
   assert.equal(runDuration({ startedAt: '2026-12-17T08:00:01Z', finishedAt: '2026-12-17T08:00:04Z' }), '3 giây');
   assert.equal(runDuration({ startedAt: '2026-12-17T08:00:00Z', finishedAt: '2026-12-17T08:02:05Z' }), '2 phút 05 giây');
   assert.equal(runDuration({ startedAt: '2026-12-17T08:00:00Z', finishedAt: null }), null);
+});
+
+describe('sắp xếp chuyến tàu (contract 12.1, 14)', () => {
+  test('mặc định atd tăng dần; giá trị lạ trên URL về mặc định', () => {
+    assert.deepEqual(parseVesselOrder(null, null), { sort: 'atd', dir: 'asc' });
+    assert.deepEqual(parseVesselOrder('teu', 'up'), { sort: 'atd', dir: 'asc' });
+    assert.deepEqual(parseVesselOrder('operator', 'desc'), { sort: 'operator', dir: 'desc' });
+  });
+
+  test('bấm cột đang sắp thì đảo chiều, cột khác thì tăng dần', () => {
+    assert.deepEqual(toggleVesselOrder({ sort: 'atd', dir: 'asc' }, 'atd'), { sort: 'atd', dir: 'desc' });
+    assert.deepEqual(toggleVesselOrder({ sort: 'atd', dir: 'desc' }, 'atd'), { sort: 'atd', dir: 'asc' });
+    assert.deepEqual(toggleVesselOrder({ sort: 'atd', dir: 'desc' }, 'shipKey'), { sort: 'shipKey', dir: 'asc' });
+  });
 });

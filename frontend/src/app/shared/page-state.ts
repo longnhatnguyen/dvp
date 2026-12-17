@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, Signal, computed, inject, input } from '@angular/core';
 import { errorKind, retryAfterText, toProblem } from '../core/auth-rules';
 import { DashboardState } from '../core/dashboard-state';
-import { MockMode, PAGE_MOCK_LABEL, SHOW_MOCK_LABELS } from '../core/data-source';
 import { formatDate } from '../core/format';
 import { Icon } from './icon';
 
@@ -16,7 +15,7 @@ export interface LoadState {
  * Khung trang xử lý đủ các trạng thái:
  * - đang tải lần đầu: khung xương giữ chỗ, không nhảy layout;
  * - lỗi khi chưa có dữ liệu: thông báo và nút thử lại;
- * - có dữ liệu: đổi bộ lọc thì giữ dữ liệu cũ, làm mờ tới khi có dữ liệu mới;
+ * - có dữ liệu: đổi bộ lọc thì từng khối hiện khung xương (cha truyền `loading`) tới khi có dữ liệu mới;
  * - lỗi mạng/5xx khi đang có dữ liệu cũ: dữ liệu cũ vẫn mờ, banner nói rõ đó là số của kỳ nào, kèm nút thử lại;
  * - 4xx khác: báo title của server, không có nút thử lại, không nói chuyện kết nối;
  * - 401/403: không hiện nội dung, không có nút thử lại; interceptor chuyển trang.
@@ -32,11 +31,6 @@ export interface LoadState {
       @if (refreshing()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>Đang tải số liệu {{ pendingLabel() }}…</span> }
       @if (meta(); as m) {
         <span class="page-head__meta">
-          @if (mockLabel(); as l) {
-            <span class="chip-sim" [title]="l.detail">
-              <app-icon name="info" [size]="14" />{{ l.text }}<span class="sr-only">. {{ l.detail }}</span>
-            </span>
-          }
           @if (syncLine(); as s) { <span>{{ s }}</span> }
           <span>Số liệu đến {{ asOf(m.dataEnd) }}</span>
         </span>
@@ -93,7 +87,8 @@ export interface LoadState {
         <div class="report-grid"><div class="skeleton__card"></div><div class="skeleton__card"></div></div>
       </div>
     } @else {
-      <div class="page-body" [class.stale]="refreshing() || !!error()" [attr.aria-busy]="refreshing()">
+      <!-- Đổi kỳ: từng khối tự hiện khung xương (input loading); chỉ làm mờ khi tải lỗi và đang giữ số cũ. -->
+      <div class="page-body" [class.stale]="!!error()" [attr.aria-busy]="refreshing()">
         @if (refreshing()) { <div class="loading-bar" aria-hidden="true"></div> }
         <ng-content />
       </div>
@@ -106,14 +101,8 @@ export class PageState {
   readonly title = input('');
   /** Nhãn kỳ của dữ liệu ĐANG hiển thị, lấy từ response (không phải kỳ đang chọn trên bộ lọc). */
   readonly periodLabel = input<string | null>(null);
-  /** Nguồn số của dữ liệu đang hiện (contract v1.4): quyết định nhãn ở hàng tiêu đề. null khi chưa có dữ liệu. */
-  readonly mock = input<MockMode | null>(null);
   /** "Cập nhật lúc …" hoặc "Chưa đồng bộ": chỉ màn đọc số TOS (Tổng quan, Sản lượng) truyền vào. */
   readonly syncLine = input<string | null>(null);
-  protected readonly mockLabel = computed(() => {
-    const m = this.mock();
-    return SHOW_MOCK_LABELS && this.hasData() && m && m !== 'none' ? PAGE_MOCK_LABEL[m] : null;
-  });
 
   protected readonly placeholders = [1, 2, 3, 4, 5, 6];
   private readonly state = inject(DashboardState);

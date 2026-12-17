@@ -1,23 +1,32 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DashboardState } from '../../core/dashboard-state';
 import { vnDateTime } from '../../core/data-source';
 import { Icon } from '../../shared/icon';
 import { MonthInput } from '../../shared/month-input';
+import { Pager } from '../../shared/pager';
+import { parsePaging } from '../../shared/pager-rules';
 import { loadError } from '../admin/admin-api';
 import { PeriodForm } from './period-form';
 import { SyncService } from './sync-api';
-import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-rules';
+import {
+  DEFAULT_VESSEL_ORDER, VesselPage, VesselSort, VesselVisit, addMonths, displayMonth, isMonth, parseVesselOrder, toggleVesselOrder, vnMonth,
+} from './sync-rules';
+
+/** Contract mục 12.1: mặc định 50 dòng. */
+const PAGE_SIZE = 50;
 
 /**
  * Kỳ ghi nhận chuyến tàu (contract v1.4 mục 12.3): chuyến có kỳ ghi nhận hoặc kỳ mặc định là tháng đang xem.
- * Tháng nằm trên URL (`?thang=2026-11`) để chia sẻ link và để nút Back trả lại tháng trước.
+ * Tháng, bộ lọc, trang và cách sắp nằm trên URL (`?thang=2026-11&hang=MSC&q=ASTL&page=2&size=100&sort=operator&dir=desc`)
+ * để chia sẻ link và để nút Back trả lại đúng chỗ.
  */
 @Component({
   selector: 'app-vessels-page',
-  imports: [Icon, RouterLink, PeriodForm, MonthInput],
+  imports: [Icon, RouterLink, PeriodForm, MonthInput, Pager, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../admin/admin-shared.scss'],
   template: `
@@ -31,14 +40,26 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
       (tháng tàu làm hàng, hoặc tháng gần kỳ mặc định), kèm lý do. Đồng bộ TOS không ghi đè kỳ đã sửa tay.
     </p>
 
-    <div class="card bar" role="group" aria-label="Chọn tháng">
+    <form class="card bar" role="search" aria-label="Lọc chuyến tàu" (submit)="$event.preventDefault()">
       <button type="button" class="icon-btn" (click)="go(-1)" [attr.aria-label]="'Tháng trước: ' + label(prev())"><app-icon name="chevronLeft" /></button>
       <app-month-input class="month" label="Tháng ghi nhận" [value]="month()" [max]="current" (valueChange)="setMonth($event)" />
       <button type="button" class="icon-btn" (click)="go(1)" [disabled]="month() >= current" [attr.aria-label]="'Tháng sau: ' + label(next())"><app-icon name="chevron" /></button>
+      <label class="field">
+        <span class="field__label">Hãng</span>
+        <input class="input" type="search" name="hang" autocomplete="off" autocapitalize="characters" spellcheck="false" translate="no"
+          placeholder="vd. MSC" [value]="operator()" (input)="type('hang', $any($event.target).value)"
+          (keydown.enter)="commit('hang', $any($event.target).value)" (blur)="commit('hang', $any($event.target).value)" />
+      </label>
+      <label class="field">
+        <span class="field__label">Mã chuyến chứa</span>
+        <input class="input" type="search" name="q" autocomplete="off" autocapitalize="characters" spellcheck="false" translate="no"
+          placeholder="vd. ASTL" [value]="q()" (input)="type('q', $any($event.target).value)"
+          (keydown.enter)="commit('q', $any($event.target).value)" (blur)="commit('q', $any($event.target).value)" />
+      </label>
       <div role="status" class="done">
         @if (done(); as m) { <span><app-icon name="good" [size]="16" />{{ m }}</span> }
       </div>
-    </div>
+    </form>
 
     @if (!list() && failure(); as f) {
       <div class="card error-box" role="alert">
@@ -54,18 +75,22 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
       <div class="card" aria-busy="true" aria-label="Đang tải danh sách chuyến tàu">
         @for (i of [1, 2, 3, 4, 5, 6]; track i) { <div class="skel"></div> }
       </div>
-    } @else if (list()!.length === 0) {
+    } @else if (page()!.total === 0) {
       <div class="card empty">
-        <p><b>Không có chuyến tàu nào ghi nhận trong tháng {{ label(month()) }}.</b></p>
-        @if (neverSynced()) {
+        @if (hasFilters()) {
+          <p><b>Không có chuyến nào khớp bộ lọc</b> trong tháng {{ label(month()) }}.</p>
+          <div><button type="button" class="btn" (click)="clearFilters()">Xoá lọc hãng và mã chuyến</button></div>
+        } @else if (neverSynced()) {
+          <p><b>Không có chuyến tàu nào ghi nhận trong tháng {{ label(month()) }}.</b></p>
           <p>Chưa đồng bộ TOS lần nào. Bấm <b>Đồng bộ dữ liệu</b> ở thanh trên cùng để lấy số chuyến tàu.</p>
         } @else {
+          <p><b>Không có chuyến tàu nào ghi nhận trong tháng {{ label(month()) }}.</b></p>
           <p>Có thể tháng này chưa được đồng bộ, hoặc TOS không có tác nghiệp.</p>
         }
       </div>
     } @else {
-      <section class="card" [class.stale]="vessels.isLoading()" aria-labelledby="vs-title">
-        <h2 id="vs-title" class="sr-only">Danh sách chuyến tàu tháng {{ label(month()) }}</h2>
+      <section class="card" [attr.aria-busy]="vessels.isLoading()" aria-labelledby="vs-title">
+        <h2 id="vs-title" class="sr-only" tabindex="-1">Danh sách chuyến tàu tháng {{ label(month()) }}</h2>
         @if (vessels.error()) {
           <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>Không tải lại được danh sách. Bảng dưới đây là kết quả trước đó.</p></div>
         }
@@ -73,19 +98,22 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
           <table class="data-table vs">
             <thead>
               <tr>
-                <th scope="col">Chuyến</th>
-                <th scope="col">Hãng</th>
+                <ng-container *ngTemplateOutlet="sortTh; context: { col: 'shipKey', text: 'Chuyến' }" />
+                <ng-container *ngTemplateOutlet="sortTh; context: { col: 'operator', text: 'Hãng' }" />
                 <th scope="col">Cầu</th>
-                <th scope="col">Rời cầu</th>
+                <ng-container *ngTemplateOutlet="sortTh; context: { col: 'atd', text: 'Rời cầu' }" />
                 <th scope="col" class="num">TEU</th>
                 <th scope="col" class="num">Cont</th>
                 <th scope="col" class="num">Xe RoRo</th>
                 <th scope="col" class="num">Tấn RoRo</th>
-                <th scope="col">Kỳ ghi nhận</th>
+                <ng-container *ngTemplateOutlet="sortTh; context: { col: 'period', text: 'Kỳ ghi nhận' }" />
                 <th scope="col"><span class="sr-only">Thao tác</span></th>
               </tr>
             </thead>
             <tbody>
+              @if (vessels.isLoading()) {
+                @for (i of skelRows(); track i) { <tr aria-hidden="true"><td colspan="10" class="skel-cell"><span class="skel-line"></span></td></tr> }
+              } @else {
               @for (v of list(); track v.shipKey) {
                 <tr [class.moved]="v.period !== month()">
                   <th scope="row">
@@ -117,11 +145,22 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
                   </td>
                 </tr>
               }
+              }
             </tbody>
           </table>
         </div>
+        <app-pager label="Phân trang chuyến tàu" [total]="page()!.total" [page]="paging().page" [pageSize]="paging().pageSize"
+          (pageChange)="goPage($event)" (pageSizeChange)="setPageSize($event)" />
       </section>
     }
+
+    <ng-template #sortTh let-col="col" let-text="text">
+      <th scope="col" [attr.aria-sort]="order().sort === col ? (order().dir === 'asc' ? 'ascending' : 'descending') : null">
+        <button type="button" class="sort" [class.sort--on]="order().sort === col" (click)="sortBy(col)">
+          {{ text }}<span class="sort__arrow" aria-hidden="true">{{ order().sort === col ? (order().dir === 'asc' ? '↑' : '↓') : '↕' }}</span>
+        </button>
+      </th>
+    </ng-template>
 
     @if (editing(); as v) {
       <app-period-form [visit]="v" (closed)="editing.set(null)" (saved)="onSaved($event)" (stale)="vessels.reload()" />
@@ -130,10 +169,15 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
   styles: `
     :host { display: block; }
     .lead { margin: -8px 0 16px; max-width: 80ch; font-size: 14px; color: var(--text-2); }
-    .bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 16px; padding: 8px 12px; }
+    .bar { display: flex; align-items: flex-end; gap: 8px 4px; flex-wrap: wrap; margin-bottom: 16px; padding: 8px 12px; }
     .month { width: 180px; }
+    .bar .field { width: 150px; margin-left: 12px; }
+    .sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+    .sort__arrow { font-size: 12px; color: var(--text-3); }
+    .sort--on .sort__arrow { color: var(--text-1); }
+    .sort:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
+    .skel-cell { padding: 14px 12px; }
     .done { margin-left: auto; font-size: 13px; color: var(--text-1); span { display: inline-flex; align-items: center; gap: 6px; } .icon { color: var(--good-text); } }
-    .stale { opacity: 0.6; }
     .table-wrap { overflow-x: auto; }
     .vs th, .vs td { vertical-align: top; }
     .vs tbody th { font-weight: 500; }
@@ -149,7 +193,7 @@ import { VesselVisit, addMonths, displayMonth, isMonth, vnMonth } from './sync-r
     .act .btn { white-space: nowrap; }
     .empty { display: grid; gap: 8px; padding: 32px 16px; text-align: center; color: var(--text-2); p { margin: 0; } }
     .skel { height: 44px; margin-top: 8px; border-radius: 8px; background: var(--surface-2); }
-    @media (max-width: 600px) { .month { width: 150px; } .done { margin-left: 0; flex-basis: 100%; } }
+    @media (max-width: 600px) { .month { width: 150px; } .bar .field { margin-left: 0; flex: 1 1 140px; } .done { margin-left: 0; flex-basis: 100%; } }
   `,
 })
 export class VesselsPage {
@@ -167,15 +211,28 @@ export class VesselsPage {
   protected readonly prev = computed(() => addMonths(this.month(), -1));
   protected readonly next = computed(() => addMonths(this.month(), 1));
 
-  protected readonly vessels = httpResource<VesselVisit[]>(() => ({ url: '/api/sync/vessels', params: { month: this.month() } }));
-  protected readonly list = computed(() => (this.vessels.hasValue() ? this.vessels.value() : null));
+  protected readonly operator = computed(() => (this.params().get('hang') ?? '').trim());
+  protected readonly q = computed(() => (this.params().get('q') ?? '').trim());
+  protected readonly order = computed(() => parseVesselOrder(this.params().get('sort'), this.params().get('dir')));
+  protected readonly paging = computed(() => parsePaging(this.params().get('page'), this.params().get('size'), PAGE_SIZE));
+  protected readonly hasFilters = computed(() => !!(this.operator() || this.q()));
+
+  protected readonly vessels = httpResource<VesselPage>(() => {
+    const params: Record<string, string | number> = {
+      month: this.month(), page: this.paging().page, pageSize: this.paging().pageSize, sort: this.order().sort, dir: this.order().dir,
+    };
+    if (this.operator()) params['operator'] = this.operator();
+    if (this.q()) params['q'] = this.q();
+    return { url: '/api/sync/vessels', params };
+  });
+  protected readonly page = computed(() => (this.vessels.hasValue() ? this.vessels.value() : null));
+  protected readonly list = computed(() => this.page()?.items ?? null);
+  protected readonly skelRows = computed(() => Array.from({ length: Math.min(20, Math.max(5, this.list()?.length ?? 5)) }, (_, i) => i));
   protected readonly failure = computed(() => (this.vessels.error() ? loadError(this.vessels.error()) : null));
   protected readonly neverSynced = computed(() => this.state.meta.hasValue() && !this.state.meta.value().lastSyncAt);
   protected readonly summary = computed(() => {
-    const l = this.list();
-    if (!l) return null;
-    const manual = l.filter(v => v.isManual).length;
-    return `${l.length} chuyến · ${manual} sửa tay`;
+    const p = this.page();
+    return p ? `${p.total.toLocaleString('vi-VN')} chuyến${this.hasFilters() ? ' khớp bộ lọc' : ''}` : null;
   });
 
   protected readonly editing = signal<VesselVisit | null>(null);
@@ -191,6 +248,48 @@ export class VesselsPage {
     return [v.shipId, v.voyage].filter(Boolean).join(' ') || v.shipKey;
   }
 
+  private typingTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.typingTimer));
+  }
+
+  /** Gõ xong 400 ms mới lọc, để không gọi API mỗi phím. */
+  protected type(key: 'hang' | 'q', value: string): void {
+    clearTimeout(this.typingTimer);
+    this.typingTimer = setTimeout(() => this.commit(key, value), 400);
+  }
+
+  protected commit(key: 'hang' | 'q', value: string): void {
+    clearTimeout(this.typingTimer);
+    const v = value.trim();
+    if (v === (key === 'hang' ? this.operator() : this.q())) return;
+    this.navigate({ [key]: v || null, page: null });
+  }
+
+  protected clearFilters(): void {
+    this.navigate({ hang: null, q: null, page: null });
+  }
+
+  protected sortBy(col: VesselSort): void {
+    const o = toggleVesselOrder(this.order(), col);
+    const isDefault = o.sort === DEFAULT_VESSEL_ORDER.sort && o.dir === DEFAULT_VESSEL_ORDER.dir;
+    this.navigate({ sort: isDefault ? null : o.sort, dir: isDefault ? null : o.dir, page: null });
+  }
+
+  protected goPage(page: number): void {
+    this.navigate({ page: page > 1 ? page : null });
+    document.getElementById('vs-title')?.focus();
+  }
+
+  protected setPageSize(size: number): void {
+    this.navigate({ size: size === PAGE_SIZE ? null : size, page: null });
+  }
+
+  private navigate(params: Record<string, string | number | null>): void {
+    void this.router.navigate([], { relativeTo: this.route, queryParams: params, queryParamsHandling: 'merge' });
+  }
+
   protected go(step: number): void {
     this.setMonth(addMonths(this.month(), step));
   }
@@ -198,7 +297,7 @@ export class VesselsPage {
   protected setMonth(value: string): void {
     if (!isMonth(value)) return;
     this.done.set(null);
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { thang: value === this.current ? null : value }, queryParamsHandling: 'merge' });
+    this.navigate({ thang: value === this.current ? null : value, page: null });
   }
 
   protected onSaved(e: { visit: VesselVisit; reset: boolean }): void {

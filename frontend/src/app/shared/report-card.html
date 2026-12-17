@@ -1,117 +1,144 @@
-<section class="card" [id]="'card-' + report().id" tabindex="-1" [attr.aria-labelledby]="report().id + '-title'">
+<section class="card" [class.card--zoomable]="!loading() && !isEmpty()" [id]="'card-' + report().id" tabindex="-1"
+  [attr.aria-labelledby]="report().id + '-title'" [attr.aria-busy]="loading() || null" (click)="onCardClick($event)">
   <header class="card__head">
     <div class="card__titles">
-      <h2 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}@if (mock(); as m) {<span class="tag-mock card__tag" [title]="m.detail">{{ m.text }}<span class="sr-only">. {{ m.detail }}</span></span>}</h2>
+      <h2 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (ranked()) {<span class="card__scope"> (Top 5)</span>}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}</h2>
       @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
     </div>
     <div class="card__actions">
-      <div class="seg" role="group" aria-label="Kiểu hiển thị">
-        <button type="button" [class.active]="view() === 'chart'" [attr.aria-pressed]="view() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
-          <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
-        </button>
-        <button type="button" [class.active]="view() === 'table'" [attr.aria-pressed]="view() === 'table'" (click)="view.set('table')" title="Xem bảng số liệu">
-          <app-icon name="table" [size]="15" /><span class="seg__label">Bảng</span>
-        </button>
-      </div>
+      @if (ranked() && !loading() && !isEmpty() && rankInfo().more) {
+        <button type="button" class="link-btn" (click)="openZoom()">Xem tất cả {{ rankInfo().count }} {{ rankInfo().noun }}<span aria-hidden="true"> →</span></button>
+      } @else {
+        <div class="seg" role="group" aria-label="Kiểu hiển thị">
+          <button type="button" [class.active]="view() === 'chart'" [attr.aria-pressed]="view() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
+            <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
+          </button>
+          <button type="button" [class.active]="view() === 'table'" [attr.aria-pressed]="view() === 'table'" (click)="view.set('table')" title="Xem bảng số liệu">
+            <app-icon name="table" [size]="15" /><span class="seg__label">Bảng</span>
+          </button>
+        </div>
+      }
       @if (formula()) {
         <button type="button" class="icon-btn" (click)="showInfo.set(!showInfo())" [attr.aria-expanded]="showInfo()" aria-label="Giải thích số liệu">
           <app-icon name="info" />
         </button>
       }
-      <button type="button" class="icon-btn" (click)="download()" [disabled]="isEmpty()" aria-label="Tải dữ liệu CSV">
+      <button type="button" class="icon-btn" (click)="download()" [disabled]="isEmpty() || loading()" aria-label="Tải dữ liệu CSV">
         <app-icon name="download" />
+      </button>
+      <button type="button" class="icon-btn" (click)="openZoom()" [disabled]="isEmpty() || loading()" [attr.aria-label]="'Phóng to: ' + report().title">
+        <app-icon name="expand" />
       </button>
     </div>
   </header>
 
   @if (report().note; as note) {
-    <!-- Ghi chú của API (vd. "Chưa đồng bộ số TOS cho kỳ này.") luôn hiện, không giấu sau nút. -->
     <p class="card__note"><app-icon name="info" [size]="14" />{{ note }}</p>
   }
 
   @if (showInfo() && formula()) {
-    <div class="card__info">
-      <p><b>Cách tính:</b> {{ formula() }}</p>
-    </div>
+    <div class="card__info"><p><b>Cách tính:</b> {{ formula() }}</p></div>
   }
 
-  @if (view() === 'chart' && !isEmpty() && report().thresholds?.length) {
+  <div class="card__body">
+    @if (loading()) {
+      <div class="skel-block" [style.height.px]="chartHeight()" aria-hidden="true"></div>
+      <span class="sr-only">Đang tải số liệu</span>
+    } @else if (isEmpty()) {
+      <div class="empty" [style.height.px]="chartHeight()">Chưa có dữ liệu cho kỳ này</div>
+    } @else if (view() === 'table' && !ranked()) {
+      <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: tableHeight() }" />
+    } @else {
+      <ng-container *ngTemplateOutlet="chartTpl; context: { $implicit: false }" />
+    }
+  </div>
+</section>
+
+@if (zoomed()) {
+  <dialog #zoomDlg class="zoom" [attr.aria-labelledby]="report().id + '-zoom-title'" (close)="zoomed.set(false)" (click)="onDialogClick($event)">
+    <div class="zoom__inner">
+      <header class="zoom__head">
+        <div class="card__titles">
+          <h2 class="zoom__title" [id]="report().id + '-zoom-title'">{{ report().title }}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}</h2>
+          @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
+        </div>
+        <div class="card__actions">
+          <button type="button" class="icon-btn" (click)="download()" aria-label="Tải dữ liệu CSV"><app-icon name="download" /></button>
+          <button type="button" class="icon-btn" (click)="closeZoom()" aria-label="Đóng" autofocus><app-icon name="close" /></button>
+        </div>
+      </header>
+      <div class="zoom__body">
+        @if (report().note; as note) { <p class="card__note"><app-icon name="info" [size]="14" />{{ note }}</p> }
+        @if (formula()) { <p class="card__note"><app-icon name="info" [size]="14" /><span><b>Cách tính:</b> {{ formula() }}</span></p> }
+        <ng-container *ngTemplateOutlet="chartTpl; context: { $implicit: true }" />
+        <h3 class="zoom__sub">Bảng số liệu</h3>
+        <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: null }" />
+      </div>
+    </div>
+  </dialog>
+}
+
+<!-- Biểu đồ: dùng chung cho thẻ (big = false) và bản phóng to (big = true). -->
+<ng-template #chartTpl let-big>
+  @if (view() === 'chart' && report().thresholds?.length && !ranked()) {
     <ul class="thresholds" aria-label="Ngưỡng tham chiếu">
       @for (t of report().thresholds ?? []; track t.label) {
         <li><span class="thresholds__line" [class]="'thresholds__line thresholds__line--' + t.severity"></span>{{ t.label }}</li>
       }
     </ul>
   }
+  @if (report().kind === 'segments') {
+    <app-report-segments [groups]="report().groups ?? []" />
+  } @else if (ranked()) {
+    <app-report-rank [report]="report()" [all]="big" />
+  } @else if (option(); as opt) {
+    <div class="chart" [appEchart]="opt" [style.height]="big ? 'min(60vh, 560px)' : chartHeight() + 'px'" role="img"
+      [attr.aria-label]="report().title + '. Xem bảng số liệu để đọc số chi tiết.'"></div>
+  }
+  @if (missing(); as m) {
+    <p class="card__gap"><span class="card__gap-swatch" aria-hidden="true"></span>Không có số liệu: {{ m }}. Không phải số 0; TOS chưa có hoặc chưa đồng bộ đủ tháng này.</p>
+  }
+</ng-template>
 
-  <div class="card__body">
-    @if (isEmpty()) {
-      <div class="empty" [style.height.px]="chartHeight()">Chưa có dữ liệu cho kỳ này</div>
-    } @else if (view() === 'table') {
-      <div class="table-wrap" [style.max-height.px]="table().footer ? null : tableHeight()">
-        <table class="data-table" [class.data-table--wide]="table().sortable">
-          <thead>
-            <tr>
-              @for (c of table().columns; track $index; let i = $index) {
-                <th scope="col" [class.num]="c.numeric" [attr.aria-sort]="table().sortable ? ariaSort(i) : null">
-                  @if (table().sortable) {
-                    <button type="button" class="th-sort" (click)="toggleSort(i)">
-                      <span>{{ c.label }}@if (c.unit) {<span class="th-unit">{{ c.unit }}</span>}</span>
-                      @if (ariaSort(i) !== 'none') { <app-icon [name]="ariaSort(i) === 'ascending' ? 'up' : 'down'" [size]="12" /> }
-                    </button>
-                  } @else {
-                    {{ c.label }}
-                  }
-                </th>
+<!-- Bảng: maxHeight null = không giới hạn (bản phóng to). -->
+<ng-template #tableTpl let-maxHeight>
+  <div class="table-wrap" [style.max-height.px]="table().footer ? null : maxHeight">
+    <table class="data-table" [class.data-table--wide]="table().sortable">
+      <thead>
+        <tr>
+          @for (c of table().columns; track $index; let i = $index) {
+            <th scope="col" [class.num]="c.numeric" [attr.aria-sort]="table().sortable ? ariaSort(i) : null">
+              @if (table().sortable) {
+                <button type="button" class="th-sort" (click)="toggleSort(i)">
+                  <span>{{ c.label }}@if (c.unit) {<span class="th-unit">{{ c.unit }}</span>}</span>
+                  @if (ariaSort(i) !== 'none') { <app-icon [name]="ariaSort(i) === 'ascending' ? 'up' : 'down'" [size]="12" /> }
+                </button>
+              } @else {
+                {{ c.label }}
               }
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of rows(); track $index) {
-              <tr>
-                @for (cell of row; track $index) {
-                  @if ($first) { <th scope="row">{{ cell.text }}</th> } @else { <td class="num">{{ cell.text }}</td> }
-                }
-              </tr>
-            }
-          </tbody>
-          @if (table().footer; as foot) {
-            <tfoot>
-              <tr>
-                @for (cell of foot; track $index) {
-                  @if ($first) { <th scope="row">{{ cell.text }}</th> } @else { <td class="num">{{ cell.text }}</td> }
-                }
-              </tr>
-            </tfoot>
+            </th>
           }
-        </table>
-      </div>
-      @if (table().footnote; as note) { <p class="table-note">{{ note }}</p> }
-    } @else if (report().kind === 'segments') {
-      <div class="segments">
-        @for (g of segments(); track g.label) {
-          <div class="segments__group">
-            <div class="segments__head"><span>{{ g.label }}</span><span class="muted">{{ g.total }}</span></div>
-            <div class="segments__bar" role="img" [attr.aria-label]="g.label">
-              @for (p of g.parts; track p.name) {
-                <span class="segments__part" [style.flex-grow]="p.share" [style.background]="'var(--series-' + p.slot + ')'"
-                  [attr.title]="p.name + ': ' + p.value + ' (' + p.shareText + ')'"></span>
-              }
-            </div>
-            <ul class="segments__legend">
-              @for (p of g.parts; track p.name) {
-                <li>
-                  <span class="swatch" [style.background]="'var(--series-' + p.slot + ')'"></span>
-                  <span>{{ p.name }}</span>
-                  <b>{{ p.shareText }}</b>
-                  <span class="muted">{{ p.value }}</span>
-                </li>
-              }
-            </ul>
-          </div>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track $index) {
+          <tr>
+            @for (cell of row; track $index) {
+              @if ($first) { <th scope="row">{{ cell.text }}</th> } @else { <td class="num">{{ cell.text }}</td> }
+            }
+          </tr>
         }
-      </div>
-    } @else if (option(); as opt) {
-      <div class="chart" [appEchart]="opt" [style.height.px]="chartHeight()" role="img" [attr.aria-label]="report().title + '. Chọn Bảng để xem số liệu chi tiết.'"></div>
-    }
+      </tbody>
+      @if (table().footer; as foot) {
+        <tfoot>
+          <tr>
+            @for (cell of foot; track $index) {
+              @if ($first) { <th scope="row">{{ cell.text }}</th> } @else { <td class="num">{{ cell.text }}</td> }
+            }
+          </tr>
+        </tfoot>
+      }
+    </table>
   </div>
-</section>
+  @if (table().footnote; as note) { <p class="table-note">{{ note }}</p> }
+</ng-template>

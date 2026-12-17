@@ -4,6 +4,7 @@ import {
   CalendarComponent,
   GridComponent,
   LegendComponent,
+  MarkAreaComponent,
   MarkLineComponent,
   TooltipComponent,
   VisualMapComponent,
@@ -14,7 +15,7 @@ import { SVGRenderer } from 'echarts/renderers';
 // Chỉ nạp phần ECharts thực sự dùng → bundle nhỏ.
 echarts.use([
   BarChart, LineChart, HeatmapChart,
-  GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, CalendarComponent, VisualMapComponent,
+  GridComponent, TooltipComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, CalendarComponent, VisualMapComponent,
   SVGRenderer,
 ]);
 
