@@ -118,7 +118,8 @@ export function problemMessage(p: Problem, notFound = 'Không tìm thấy mục 
   if (p.status === 429) return rateLimitMessage(p);
   if (p.status === 409 && p.code && CONFLICT_MESSAGES[p.code]) return CONFLICT_MESSAGES[p.code];
   if (p.status === 404) return notFound;
-  if (p.status === 403) return 'Tài khoản của bạn không còn quyền làm thao tác này. Quyền có thể vừa được thay đổi.';
+  // 403 forbidden có title nói rõ lý do (vd. đích có quyền quản trị, contract mục 6): hiện đúng lý do đó.
+  if (p.status === 403) return (p.code === 'forbidden' && p.title) || 'Tài khoản của bạn không còn quyền làm thao tác này. Quyền có thể vừa được thay đổi.';
   if (p.code === 'xsrf_invalid') return 'Mã bảo vệ phiên đã cũ. Tải lại trang rồi làm lại.';
   if (p.status === 400) return p.title ?? 'Dữ liệu chưa hợp lệ. Kiểm tra lại các ô được đánh dấu.';
   if (p.status === 0 || p.status >= 500) return 'Không kết nối được máy chủ. Thông tin bạn nhập vẫn còn, hãy thử lại.';

@@ -11,6 +11,8 @@ export interface MenuItem {
 let nextId = 0;
 const ITEM_H = 44;
 const MENU_W = 232;
+/** Ước lượng chiều cao dòng lý do (3 dòng chữ 13px) để chọn mở lên hay xuống. */
+const NOTE_H = 72;
 
 /**
  * Menu thao tác của một dòng, dựng bằng Popover API: trình duyệt lo Esc, bấm ra ngoài để đóng và lớp trên cùng
@@ -31,6 +33,7 @@ const MENU_W = 232;
           <app-icon [name]="it.icon" [size]="16" />{{ it.label }}
         </button>
       }
+      @if (note(); as n) { <p class="note" role="none">{{ n }}</p> }
     </div>
   `,
   styles: `
@@ -63,12 +66,15 @@ const MENU_W = 232;
       &:hover, &:focus-visible { background: var(--surface-2); }
     }
     .danger { color: var(--critical-text); }
+    .note { margin: 4px 0 0; padding: 8px 12px 6px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
     @media (pointer: coarse) { .trigger { width: 44px; height: 44px; } }
   `,
 })
 export class RowMenu {
   readonly label = input.required<string>();
   readonly items = input.required<MenuItem[]>();
+  /** Một dòng lý do dưới các mục, vd. vì sao thao tác bị ẩn. */
+  readonly note = input<string | null>(null);
   readonly select = output<string>();
 
   protected readonly id = `row-menu-${++nextId}`;
@@ -80,7 +86,7 @@ export class RowMenu {
   protected place(e: Event): void {
     if ((e as Event & { newState?: string }).newState !== 'open') return;
     const r = this.btn().nativeElement.getBoundingClientRect();
-    const h = this.items().length * ITEM_H + 10;
+    const h = this.items().length * ITEM_H + 10 + (this.note() ? NOTE_H : 0);
     const top = r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4;
     const left = Math.min(Math.max(8, r.right - MENU_W), window.innerWidth - MENU_W - 8);
     const s = this.menu().nativeElement.style;

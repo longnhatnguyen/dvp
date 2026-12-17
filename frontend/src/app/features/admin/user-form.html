@@ -10,6 +10,9 @@
     </div>
   } @else {
     <form id="user-form" class="form" novalidate (submit)="$event.preventDefault(); submit()">
+      @if (readOnly()) {
+        <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />{{ readOnlyReason }}</p>
+      }
       <div class="cols">
         <div class="col">
           @if (user(); as u) {
@@ -31,37 +34,48 @@
             </div>
           }
 
-          <div class="field">
-            <label for="uf-fullName">Họ và tên</label>
-            <input id="uf-fullName" name="fullName" class="input" autocomplete="off" maxlength="100" [value]="fullName()"
-              (input)="setFullName($any($event.target).value)" [attr.autofocus]="user() ? '' : null"
-              [attr.aria-invalid]="!!shownErrors().fullName" aria-describedby="uf-fullName-err" />
-            @if (shownErrors().fullName; as e) {
-              <p class="field__error" id="uf-fullName-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
-            }
-          </div>
-
-          <div class="field">
-            <label for="uf-departmentCode">Phòng ban</label>
-            <select id="uf-departmentCode" name="departmentCode" class="input" (change)="setDepartment($any($event.target).value)"
-              [attr.aria-invalid]="!!shownErrors().departmentCode" aria-describedby="uf-departmentCode-err">
-              <option value="" [selected]="!departmentCode()">Không thuộc phòng nào</option>
-              @for (d of departments(); track d.code) {
-                <option [value]="d.code" [selected]="d.code === departmentCode()">{{ d.name }}</option>
+          @if (readOnly()) {
+            <div class="field">
+              <span class="field__label">Họ và tên</span>
+              <p class="readonly">{{ fullName() }}</p>
+            </div>
+            <div class="field">
+              <span class="field__label">Phòng ban</span>
+              <p class="readonly">{{ user()?.department?.name ?? 'Không thuộc phòng nào' }}</p>
+            </div>
+          } @else {
+            <div class="field">
+              <label for="uf-fullName">Họ và tên</label>
+              <input id="uf-fullName" name="fullName" class="input" autocomplete="off" maxlength="100" [value]="fullName()"
+                (input)="setFullName($any($event.target).value)" [attr.autofocus]="user() ? '' : null"
+                [attr.aria-invalid]="!!shownErrors().fullName" aria-describedby="uf-fullName-err" />
+              @if (shownErrors().fullName; as e) {
+                <p class="field__error" id="uf-fullName-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
               }
-            </select>
-            @if (shownErrors().departmentCode; as e) {
-              <p class="field__error" id="uf-departmentCode-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
-            }
-          </div>
+            </div>
+
+            <div class="field">
+              <label for="uf-departmentCode">Phòng ban</label>
+              <select id="uf-departmentCode" name="departmentCode" class="input" (change)="setDepartment($any($event.target).value)"
+                [attr.aria-invalid]="!!shownErrors().departmentCode" aria-describedby="uf-departmentCode-err">
+                <option value="" [selected]="!departmentCode()">Không thuộc phòng nào</option>
+                @for (d of departments(); track d.code) {
+                  <option [value]="d.code" [selected]="d.code === departmentCode()">{{ d.name }}</option>
+                }
+              </select>
+              @if (shownErrors().departmentCode; as e) {
+                <p class="field__error" id="uf-departmentCode-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
+              }
+            </div>
+          }
         </div>
 
         <fieldset class="col roles" [attr.aria-describedby]="shownErrors().roleIds ? 'uf-roleIds-err' : null">
           <legend class="field__label">Vai trò</legend>
           @for (r of roleOptions(); track r.id; let first = $first) {
-            <label class="role" [class.role--locked]="r.locked">
+            <label class="role" [class.role--locked]="r.locked || readOnly()">
               <input type="checkbox" name="roleIds" [value]="r.id" [id]="first ? 'uf-roleIds' : null" [checked]="roleIds().includes(r.id)"
-                [disabled]="r.locked" (change)="toggleRole(r.id, $any($event.target).checked)" />
+                [disabled]="r.locked || readOnly()" (change)="toggleRole(r.id, $any($event.target).checked)" />
               <span class="role__text">
                 <span class="role__name">
                   {{ r.name }}
@@ -74,7 +88,7 @@
           } @empty {
             <p class="muted">Chưa có vai trò nào. Tạo vai trò ở trang Vai trò trước.</p>
           }
-          @if (anyLocked()) {
+          @if (anyLocked() && !readOnly()) {
             <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />Vai trò có quyền quản trị chỉ đọc: chỉ người giữ vai trò hệ thống mới gán hoặc gỡ được.</p>
           }
           @if (shownErrors().roleIds; as e) {
@@ -109,10 +123,13 @@
           <p>Đây là tài khoản của bạn. Sau khi lưu, bạn sẽ không còn vào được trang Tài khoản (hiệu lực trong ≤ 1 phút).</p>
         </div>
       }
-      @if (isEdit()) {
+      @if (isEdit() && !readOnly()) {
         <p class="note">Đổi vai trò hoặc phòng ban không làm người dùng bị đăng xuất; quyền mới có hiệu lực trong ≤ 1 phút.</p>
       }
       <div aria-live="assertive">
+        @if (reloaded(); as m) {
+          <div class="alert alert--warning" role="status"><app-icon name="warning" [size]="18" /><p>{{ m }}</p></div>
+        }
         @if (formError(); as e) {
           <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ e }}</p></div>
         }
@@ -123,6 +140,8 @@
   <div actions>
     @if (created()) {
       <button type="button" class="btn btn--primary" (click)="dlg.close()">Xong</button>
+    } @else if (readOnly()) {
+      <button type="button" class="btn" (click)="dlg.close()" autofocus>Đóng</button>
     } @else {
       <button type="button" class="btn" (click)="dlg.close()" [disabled]="busy()">Huỷ</button>
       <button type="submit" form="user-form" class="btn btn--primary" [disabled]="busy()">

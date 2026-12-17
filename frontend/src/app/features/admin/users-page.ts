@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../../shared/icon';
 import { AdminApi, fold, formatVnDateTime, loadError, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
+import { ADMIN_TARGET_REASON, adminTargetReadOnly, savedUserPermissions } from './admin-rules';
 import { UserSummary, actorIsSystem } from './admin.models';
 import { MenuItem, RowMenu } from './row-menu';
 import { TempPassword } from './temp-password';
@@ -86,6 +87,27 @@ export class AdminUsersPage {
   });
 
   protected readonly menus = computed(() => new Map(this.rows().map(u => [u.id, this.menuFor(u)])));
+  protected readonly lockReason = ADMIN_TARGET_REASON.user;
+
+  /**
+   * Tài khoản đang giữ quyền admin:* mà người thao tác không giữ vai trò hệ thống: mọi thao tác ghi bị 403 (contract mục 6),
+   * nên chỉ cho xem. Chưa tải xong vai trò thì chưa biết: `menuFor` ẩn mọi thao tác ghi trên menu cho tới khi biết.
+   */
+  private readonly lockedIds = computed(() => {
+    if (!this.roles.hasValue()) return new Set<string>();
+    const roles = this.roles.value();
+    const system = this.actorSystem();
+    return new Set(this.list().filter(u => adminTargetReadOnly(savedUserPermissions(u, roles), system)).map(u => u.id));
+  });
+
+  protected isLocked(u: UserSummary): boolean {
+    return this.lockedIds().has(u.id);
+  }
+
+  /** "Nguyễn Văn A (tp.kythuat)": họ tên hay trùng, nên hộp xác nhận luôn kèm tên đăng nhập. */
+  protected who(u: UserSummary): string {
+    return `${u.fullName} (${u.userName})`;
+  }
 
   protected roleNames(u: UserSummary): string {
     return u.roles.map(r => r.name).join(', ');
@@ -95,10 +117,11 @@ export class AdminUsersPage {
     return u.userName.toLowerCase() === this.self();
   }
 
-  /** Thao tác chắc chắn bị chặn với chính mình thì không hiện (P0-9). */
+  /** Thao tác chắc chắn bị chặn với chính mình, hoặc với tài khoản quản trị khi mình không giữ vai trò hệ thống, thì không hiện (P0-9). */
   private menuFor(u: UserSummary): MenuItem[] {
+    if (this.isLocked(u)) return [{ id: 'edit', label: 'Xem thông tin', icon: 'adminPencil' }];
     const items: MenuItem[] = [{ id: 'edit', label: 'Sửa thông tin', icon: 'adminPencil' }];
-    if (this.self() === null || this.isSelf(u)) return items;
+    if (this.self() === null || !this.roles.hasValue() || this.isSelf(u)) return items;
     items.push({ id: 'reset', label: 'Đặt lại mật khẩu', icon: 'key' });
     if (u.status === 'locked') items.push({ id: 'unlock', label: 'Gỡ khoá tạm', icon: 'adminUnlock' });
     if (u.status === 'disabled') items.push({ id: 'enable', label: 'Mở khoá tài khoản', icon: 'adminUnlock' });

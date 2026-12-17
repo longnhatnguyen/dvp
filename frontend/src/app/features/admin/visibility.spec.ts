@@ -57,6 +57,11 @@ describe('quy tắc biên của contract mục 4', () => {
     deepStrictEqual(v.tabs, ['overview', 'workforce']);
     strictEqual(v.needsDepartment, true);
   });
+  it('có cả all và own, đã có phòng ban: phạm vi vẫn là all, không báo cần phòng ban', () => {
+    deepStrictEqual(see(['nhansu', 'tdv'], 'KTVT'), {
+      tabs: ['overview', 'workforce'], workforceScope: 'all', admin: [], needsDepartment: false,
+    });
+  });
   it('không vai trò nào: không thấy gì', () => {
     deepStrictEqual(see([], 'KTVT'), { tabs: [], workforceScope: null, admin: [], needsDepartment: false });
   });

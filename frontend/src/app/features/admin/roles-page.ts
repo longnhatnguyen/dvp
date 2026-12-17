@@ -4,6 +4,7 @@ import { Icon } from '../../shared/icon';
 import { AdminApi, loadError, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
 import { PERM, PERMISSIONS, Role, actorIsSystem, describePermissions } from './admin.models';
+import { adminTargetReadOnly } from './admin-rules';
 import { RoleForm } from './role-form';
 
 type DialogState = { kind: 'form'; roleId: string | null } | { kind: 'delete'; role: Role; error?: string };
@@ -57,8 +58,9 @@ export class AdminRolesPage {
     return '';
   }
 
+  /** Vai trò có quyền admin:* chỉ người giữ vai trò hệ thống mới xoá được (contract mục 6); form sửa ghi lý do. */
   protected canDelete(r: Role): boolean {
-    return !r.system && r.userCount === 0;
+    return !r.system && r.userCount === 0 && !adminTargetReadOnly(r.permissions, this.actorSystem());
   }
 
   protected open(state: DialogState): void {
