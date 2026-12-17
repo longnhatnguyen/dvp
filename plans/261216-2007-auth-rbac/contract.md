@@ -1,6 +1,11 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.10)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.11)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.11 (17/12/2026, plan `plans/261217-1600-dong-bo-tu-dong`): đồng bộ TOS tự động, cứ N giờ một lần.** Chỉ thêm:
+- Bỏ câu "chỉ chạy khi người có quyền bấm" (mục 12). Bấm tay giữ nguyên.
+- `GET`, `PUT /api/sync/schedule`, `SyncScheduleDto` (mục 12.5). Nhật ký `sync.schedule` (mục 7).
+- Lần chạy tự động: `SyncRunDto.requestedBy = "auto"`, nhật ký `sync.tos` với `userName = "auto"`, `ip = null`. FE hiện "Tự động".
 
 **v1.10 (17/12/2026, brainstorm `plans/reports/brainstorm-261217-bo-chi-so-bld.md`: không có data thì bỏ, không tự đặt số).** Không đổi dạng dữ liệu, chỉ đổi giá trị:
 - Bỏ ngưỡng tự đặt của `empty_ratio` (25%) và `berth_occupancy` (70%): chưa ai duyệt. Mọi KPI trả `target = null`, `targetSource = null`, `targetLabel = null`, `status = "none"`.
@@ -491,6 +496,7 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 | view.finance | Xem Tài chính |
 | sync.tos | Đồng bộ TOS (v1.4) |
 | vessel.period | Sửa kỳ ghi nhận chuyến tàu (v1.4) |
+| sync.schedule | Sửa lịch đồng bộ tự động (v1.11). `detail`: `"Bật, mỗi 2 giờ"` hoặc `"Tắt"` |
 
 ## 8. Dashboard theo quyền
 - `GET /api/meta`: cần đăng nhập. `simulated` luôn `false` (v1.6).
@@ -650,7 +656,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 - Số đếm (TEU, lượt tàu, người) và số % không theo mục này; chúng dùng `decimals` của KPI.
 
 ## 12. Đồng bộ TOS (v1.4, mở rộng ở v1.6)
-(v1.6) Mọi số của dashboard lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng hợp trong DB dashboard. **Chỉ chạy khi người có quyền bấm**, chưa có lịch tự động. Mọi endpoint mục này cần `data.sync` (v1.9; trước là `data:sync`), 403 `forbidden` nếu thiếu.
+(v1.6) Mọi số của dashboard lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng hợp trong DB dashboard. Chạy khi người có quyền bấm, hoặc (v1.11) tự động theo lịch ở mục 12.5. Mọi endpoint mục này cần `data.sync` (v1.9; trước là `data:sync`), 403 `forbidden` nếu thiếu.
 
 ### 12.1 Endpoints
 | Method, path | Request | Response | Lỗi |
@@ -686,6 +692,30 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 - `containerRows`, `roroRows`: số dòng tổng hợp đã ghi; `vesselRows`: số chuyến tàu đã cập nhật. (v1.6) `gateRows`, `dwellRows`, `revenueRows`: số ngày có số cổng, lưu bãi, doanh thu; `staffRows`: số tháng có số chấm công.
 - `error` (v1.5): khi `failed`, chỉ gồm loại lỗi và mã lỗi, ví dụ `"Lỗi SQL Server (mã 4060)."`, `"Quá thời gian chờ khi đồng bộ."`, `"Chưa cấu hình kết nối TOS."`. Không có tên đăng nhập, tên máy chủ, tên bảng hay tên cột. Chi tiết đầy đủ chỉ ghi vào log của máy chủ.
 - `items` sắp mới nhất trước. `lastSuccessAt` là `finishedAt` của lần thành công gần nhất, null nếu chưa có.
+
+### 12.5 Đồng bộ tự động (v1.11)
+| Method, path | Request | Response | Lỗi |
+|---|---|---|---|
+| `GET /api/sync/schedule` | | 200 `SyncScheduleDto` | 403 `forbidden` thiếu `data.sync` |
+| `PUT /api/sync/schedule` | `{ "enabled": true, "intervalHours": 2 }` | 200 `SyncScheduleDto` | 400 `validation` (`errors.intervalHours`, `errors.enabled`); 403 |
+
+```json
+// SyncScheduleDto
+{ "enabled": true, "intervalHours": 2, "nextRunAt": "2026-12-17T10:00:00Z",
+  "lastRunAt": "2026-12-17T08:00:01Z", "updatedBy": "admin", "updatedAt": "2026-12-17T07:59:00Z" }
+```
+- `intervalHours` ∈ {1, 2, 3, 4, 6, 8, 12, 24}; giá trị khác 400. `enabled` bắt buộc (thiếu: 400).
+- Chưa cài lần nào: `enabled = false`, `intervalHours = 2`, `updatedBy`, `updatedAt` null.
+- `lastRunAt`: `startedAt` của lần chạy gần nhất, **bấm tay hay tự động, thành công hay lỗi**; null nếu chưa chạy lần nào.
+- `nextRunAt`: null khi tắt. Khi bật: `lastRunAt + intervalHours`; chưa chạy lần nào hoặc mốc đó đã qua thì là lúc kiểm kế tiếp (trong vòng 1 phút). Giờ UTC.
+- `PUT` lưu xong ghi nhật ký `sync.schedule`, trả trạng thái mới (đã tính lại `nextRunAt`). Gửi lại đúng cấu hình cũ vẫn 200 và vẫn ghi nhật ký.
+- **Máy chủ chạy nền:** kiểm mỗi phút. Đến hạn khi `enabled` và (`lastRunAt` null hoặc `now ≥ lastRunAt + intervalHours`).
+  - Chạy giống `POST /api/sync/tos` không gửi `from`, `to` (khoảng mặc định mục 12.1), timeout 10 phút, `requestedBy = "auto"`.
+  - Đang có lần chạy khác: bỏ qua, phút sau kiểm lại. Lần chạy lỗi vẫn tính là một lần chạy: chờ hết `intervalHours` mới chạy lại, không dội TOS.
+  - Lỗi trong vòng kiểm (DB, TOS) chỉ ghi log máy chủ, vòng kiểm không dừng. Không đọc lịch được thì coi như tắt ở phút đó.
+- Nhiều máy chủ cùng DB: khoá chạy sẵn có (mục 12.1 "Không chạy song song") bảo đảm chỉ một máy chạy; máy kia nhận "đang chạy" và bỏ qua.
+- FE: ô "Đồng bộ dữ liệu" có công tắc Bật/Tắt, ô chọn "Mỗi N giờ", dòng "Lần tới: …", nút Lưu; trang lịch sử đồng bộ hiện trạng thái lịch. `requestedBy = "auto"` hiện "Tự động".
+- Test bắt buộc: đến hạn, chưa tới hạn, đang tắt, đang có lần chạy khác, vừa bấm tay thì chưa chạy, lần lỗi không chạy lại trước hạn (dùng `TimeProvider` giả, không chờ giờ thật); `PUT` sai giờ 400; thiếu `data.sync` 403 cả GET và PUT; có nhật ký `sync.schedule` và `sync.tos` với `userName = "auto"`.
 
 ### 12.2 Định nghĩa số liệu
 Định nghĩa nằm ở 1 chỗ trong code (`Data/Tos/TosRules.cs`), có test.
