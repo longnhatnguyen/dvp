@@ -4,7 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth';
 import { AdminArea, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
-import { LIVE_TABS, ModuleInfo, TABS, visibleModules } from '../core/tabs';
+import { LIVE_TABS, ModuleInfo, NAV_ACTIVE, TABS, visibleModules } from '../core/tabs';
 import { Icon, IconName } from '../shared/icon';
 import { SyncButton } from '../features/sync/sync-button';
 import { FilterBar } from './filter-bar';
@@ -23,6 +23,7 @@ const SYNC_ICONS: IconName[] = ['refresh', 'anchor'];
   styleUrl: './shell.scss',
 })
 export class Shell {
+  protected readonly navActive = NAV_ACTIVE;
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 

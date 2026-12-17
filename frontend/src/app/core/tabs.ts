@@ -64,3 +64,9 @@ export const CONTAINER_TABS: readonly TabId[] = ['throughput', 'operations'];
 export function visibleModules(tabs: readonly TabId[], modules?: readonly string[] | null): ModuleInfo[] {
   return MODULES.filter(m => (m.module && modules ? modules.includes(m.module) : m.tabs.some(t => tabs.includes(t))));
 }
+
+/**
+ * Mục menu "đang chọn" chỉ so đường dẫn, bỏ qua query (kỳ, so sánh). Mặc định của routerLinkActive so cả query:
+ * link giữ query cũ (vd period=month) nên đổi kỳ sang tuần thì gạch chân/tô nền của mục đang xem biến mất.
+ */
+export const NAV_ACTIVE = { paths: 'subset', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored' } as const;

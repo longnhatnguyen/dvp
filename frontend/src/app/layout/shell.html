@@ -13,7 +13,7 @@
     <nav class="nav" aria-label="Điều hướng chính" [style.--nav-count]="mobileCount()">
       @for (m of modules(); track m.key) {
         <a class="nav__item" [class.nav__item--more]="!barModules().has(m.key)" [routerLink]="'/' + m.path" routerLinkActive="active"
-          ariaCurrentWhenActive="page" queryParamsHandling="preserve">
+          [routerLinkActiveOptions]="navActive" ariaCurrentWhenActive="page" queryParamsHandling="preserve">
           <app-icon [name]="m.icon" [size]="20" />
           <span class="nav__label">{{ m.label }}</span>
           <span class="nav__short">{{ m.shortLabel }}</span>

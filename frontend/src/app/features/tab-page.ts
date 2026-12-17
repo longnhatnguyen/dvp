@@ -4,7 +4,7 @@ import { DashboardState } from '../core/dashboard-state';
 import { exportSourceText, lastSyncText, periodIsEmpty } from '../core/data-source';
 import { AuthService } from '../core/auth';
 import { Direction, Report, TabId } from '../core/models';
-import { CONTAINER_TABS, TABS } from '../core/tabs';
+import { CONTAINER_TABS, NAV_ACTIVE, TABS } from '../core/tabs';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
 import { AccessEmpty } from '../shared/access-empty';
@@ -20,7 +20,7 @@ import { ReportCard } from '../shared/report-card';
     @if (subTabs().length > 1) {
       <nav class="subnav" aria-label="Module Container">
         @for (t of subTabs(); track t.id) {
-          <a class="subnav__item" [routerLink]="'/' + t.path" routerLinkActive="active" ariaCurrentWhenActive="page" queryParamsHandling="preserve">{{ t.label }}</a>
+          <a class="subnav__item" [routerLink]="'/' + t.path" routerLinkActive="active" [routerLinkActiveOptions]="activeOpts" ariaCurrentWhenActive="page" queryParamsHandling="preserve">{{ t.label }}</a>
         }
       </nav>
     }
@@ -65,6 +65,7 @@ import { ReportCard } from '../shared/report-card';
 })
 export class TabPage {
   readonly tab = input.required<TabId>();
+  protected readonly activeOpts = NAV_ACTIVE;
 
   private readonly state = inject(DashboardState);
   protected readonly dash = this.state.dashboard(this.tab);
