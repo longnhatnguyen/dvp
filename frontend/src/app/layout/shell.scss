@@ -111,7 +111,8 @@
   .nav__short { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .content { padding-bottom: 96px; }
   // P1-6: topbar vẫn dính trên điện thoại, tối đa 2 hàng: hàng 1 thương hiệu, chip, tài khoản; hàng 2 bộ lọc.
-  .topbar { gap: 8px 12px; padding-top: 8px; padding-bottom: 8px; }
+  // Trên thanh đáy (z 20) để menu tài khoản thả xuống không bị thanh đáy che.
+  .topbar { z-index: 25; gap: 8px 12px; padding-top: 8px; padding-bottom: 8px; }
   .topbar__brand {
     display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px;
     color: var(--text-1); font-size: 15px; font-weight: 650; text-decoration: none;
@@ -123,8 +124,8 @@
   .scope__name { display: none; }
   .scope__code { display: inline; }
 }
-// Điện thoại: một hàng duy nhất (logo · nút tóm tắt kỳ · tài khoản) để số liệu lên sớm.
-@media (max-width: 600px) {
+// ≤1100px (điện thoại, máy tính bảng, laptop hẹp): một hàng duy nhất (logo · nút tóm tắt kỳ · tài khoản).
+@media (max-width: 1100px) {
   .topbar { flex-wrap: nowrap; gap: 8px; padding-top: 6px; padding-bottom: 6px; }
   .topbar__filters { order: 0; flex: 1 1 0; }
   .topbar__right { flex: none; }

@@ -16,6 +16,9 @@ const COMPARE_TITLE: Record<CompareMode, string> = { prev: 'So với kỳ liền
  * Điện thoại (≤600px): một nút tóm tắt kỳ ở thanh trên, bấm mở bảng chọn trượt từ đáy (PeriodSheet), áp khi bấm
  * "Áp dụng". Số liệu vẫn hiện ngay trong màn hình đầu.
  */
+/** Ngưỡng thu bộ lọc về nút tóm tắt: dưới mức này bộ lọc đầy đủ + tài khoản không vừa một hàng (khoảng 1100px có sidebar). */
+const COMPACT_QUERY = '(max-width: 1100px)';
+
 @Component({
   selector: 'app-filter-bar',
   imports: [NgTemplateOutlet, PeriodPicker, PeriodSheet, Icon],
@@ -79,7 +82,9 @@ const COMPARE_TITLE: Record<CompareMode, string> = { prev: 'So với kỳ liền
     .sum__cmp { font-size: 12px; font-weight: 500; color: var(--text-2); }
     .sum__chev { margin-left: auto; }
     @media (max-width: 420px) { .sum__icon { display: none; } }
-    @media (max-width: 600px) { :host { display: block; min-width: 0; } }
+    @media (max-width: 1100px) { :host { display: block; min-width: 0; } }
+    /* Máy tính bảng, laptop hẹp: nút gọn theo nội dung, không kéo hết hàng. */
+    @media (min-width: 601px) and (max-width: 1100px) { .sum { width: auto; max-width: 340px; } }
   `,
 })
 export class FilterBar {
@@ -89,7 +94,7 @@ export class FilterBar {
   protected readonly compareLabel = COMPARE_LABEL;
   protected readonly compareTitle = COMPARE_TITLE;
 
-  /** Màn hẹp (điện thoại): bộ lọc thu về một nút tóm tắt kỳ. */
+  /** Màn hẹp (điện thoại, máy tính bảng, laptop ≤1100px): bộ lọc đầy đủ không vừa một hàng nên thu về một nút tóm tắt kỳ. */
   protected readonly compact = signal(false);
   protected readonly open = signal(false);
 
@@ -103,7 +108,7 @@ export class FilterBar {
 
   constructor() {
     const destroy = inject(DestroyRef);
-    const query = matchMedia('(max-width: 600px)');
+    const query = matchMedia(COMPACT_QUERY);
     const update = () => {
       this.compact.set(query.matches);
       if (!query.matches) this.open.set(false);

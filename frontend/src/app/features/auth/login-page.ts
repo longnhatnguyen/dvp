@@ -29,6 +29,7 @@ const REMEMBER_KEY = 'dvp.rememberedUser';
         <h1 id="login-title">Đăng nhập</h1>
         <p class="auth-lead">Dùng tài khoản do quản trị hệ thống cấp.</p>
 
+        <div class="auth-main">
         <div role="alert">
           @if (error(); as e) {
             <div class="form-alert form-alert--critical">
@@ -68,6 +69,7 @@ const REMEMBER_KEY = 'dvp.rememberedUser';
           <!-- Không đọc từng giây: chỉ báo một lần khi hết thời gian chờ. -->
           <span class="sr-only" aria-live="polite">{{ unlockedNote() }}</span>
         </form>
+        </div>
 
         <p class="auth-foot">Quên mật khẩu? Liên hệ quản trị hệ thống để được cấp mật khẩu tạm.</p>
       </section>

@@ -38,11 +38,8 @@ const DRAG_CLOSE = 80;
                 @for (t of state.periodTypes(); track t) {
                   <label class="chip"><input type="radio" name="ps-type" [checked]="s.type === t" (change)="setType(t)" />{{ label[t] }}</label>
                 }
-                @for (t of dev; track t.id) {
-                  <label class="chip chip--soon"><input type="radio" name="ps-type" disabled />{{ t.label }}<span class="sr-only">, đang phát triển</span></label>
-                }
               </div>
-              <p class="note" aria-hidden="true">{{ devNote }}: đang phát triển</p>
+              <p class="note">{{ devNote }}: đang phát triển</p>
             </fieldset>
 
             <div class="grp">
@@ -121,7 +118,6 @@ export class PeriodSheet {
 
   protected readonly state = inject(DashboardState);
   protected readonly label = PERIOD_LABEL;
-  protected readonly dev = DEV_PERIODS;
   protected readonly devNote = DEV_PERIODS.map(d => d.label).join(', ');
   protected readonly compareLabel = COMPARE_LABEL;
   protected readonly range = this.state.range;

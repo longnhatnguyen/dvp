@@ -74,6 +74,8 @@ export interface MenuLink {
       position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: min(300px, calc(100vw - 24px));
       padding: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
       box-shadow: var(--shadow-hover);
+      /* Không bao giờ dài quá màn: màn thấp (xoay ngang) thì cuộn trong menu. */
+      max-height: calc(100dvh - 72px); overflow-y: auto; overscroll-behavior: contain;
     }
     .who { display: grid; gap: 2px; padding: 10px 10px 12px; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
     .who b { font-size: 14px; color: var(--text-1); }
@@ -88,6 +90,8 @@ export interface MenuLink {
     @media (pointer: coarse) { .trigger { min-height: 44px; } .avatar { width: 40px; height: 40px; } }
     @media (max-width: 900px) { .item--mobile { display: flex; } }
     @media (max-width: 600px) { .trigger { padding-right: 2px; } .trigger__chev { display: none; } }
+    /* Xoay ngang (thấp): mục gọn hơn để thấy hết menu. */
+    @media (max-height: 500px) { .who { padding: 6px 10px 8px; } .item { min-height: 38px; } }
   `,
 })
 export class ShellMenu {
