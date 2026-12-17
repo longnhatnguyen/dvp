@@ -1,6 +1,9 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.1)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.2)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.2 (17/12/2026), sau review VAN_DIJK I1.** Chỉ thêm 1 mã lỗi:
+- 409 `temporary_password`: không cấp quyền `admin:*` cho tài khoản còn dùng mật khẩu tạm, qua gán vai trò hay qua thêm quyền vào vai trò (mục 1, 6).
 
 **v1.1 (16/12/2026), sau báo cáo UX.** Chỉ thêm, không đổi hay bỏ trường nào của v1:
 - `retryAfterSeconds` cho `locked_out` và `rate_limited`; 429 có header `Retry-After` (mục 1, 5).
@@ -34,7 +37,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 | 403 | `forbidden` | Thiếu quyền quản trị |
 | 403 | `forbidden_tab` | Không có quyền xem màn này |
 | 404 | `not_found` | |
-| 409 | `username_taken`, `role_name_taken`, `role_in_use`, `system_role`, `last_admin`, `self_action`, `concurrency_conflict` | Xem mục 6 |
+| 409 | `username_taken`, `role_name_taken`, `role_in_use`, `system_role`, `last_admin`, `self_action`, `concurrency_conflict`, `temporary_password` | Xem mục 6 |
 | 415 | `unsupported_media_type` | Body không phải `application/json` |
 | 429 | `rate_limited` | Một IP gửi quá nhiều lần đăng nhập trong 1 phút, hoặc một người dùng gọi `/api/dashboard/*` và `/api/meta` quá `RateLimit:ApiPerMinute` (mặc định 300) trong 1 phút. Có `retryAfterSeconds` và header `Retry-After`. |
 
@@ -212,6 +215,7 @@ Nếu tài khoản có vai trò chứa `tab:workforce:own` mà `departmentCode` 
 | `role_in_use` | Xoá vai trò vẫn còn người dùng |
 | `system_role` | Xoá vai trò hệ thống, hoặc bỏ `admin:users` hay `admin:roles` khỏi nó |
 | `last_admin` | Thao tác làm hệ thống không còn tài khoản đang hoạt động nào giữ vai trò hệ thống, như khoá tài khoản hoặc gỡ vai trò |
+| `temporary_password` | (v1.2) Cấp quyền `admin:*` cho tài khoản còn phải đổi mật khẩu (`mustChangePassword = true`): gán vai trò có quyền `admin:*` cho tài khoản đó (PUT tài khoản), hoặc thêm quyền `admin:*` mới vào vai trò mà ít nhất 1 tài khoản đang giữ còn mật khẩu tạm, tính cả tài khoản bị khoá (PUT vai trò). Lý do: người cấp mật khẩu tạm (tạo tài khoản hoặc đặt lại mật khẩu) biết mật khẩu đó; cấp quyền quản trị trước khi người dùng tự đổi thì người cấp đăng nhập thay được (VAN_DIJK I1). Không chặn khi tạo tài khoản kèm vai trò quản trị: đường đó chỉ người giữ vai trò hệ thống làm được, và chỉ người đó biết mật khẩu tạm. FE báo title, người dùng đăng nhập và tự đổi mật khẩu rồi làm lại. |
 | `self_action` | Admin tự khoá mình, tự mở khoá mình, hoặc tự đặt lại mật khẩu của mình. Đổi mật khẩu của mình thì dùng change-password. |
 | `concurrency_conflict` | `concurrencyStamp` gửi lên khác bản đang lưu, tức tài khoản hoặc vai trò đã bị người khác sửa sau khi form được mở; hoặc hai lần lưu chồng nhau. PUT thiếu `concurrencyStamp` trả 400 `validation`. Lý do: không có trường này, admin A lưu form cũ sẽ âm thầm cấp lại quyền mà admin B vừa gỡ. FE báo "Tài khoản vừa được người khác sửa", tải lại dữ liệu rồi cho làm lại. |
 

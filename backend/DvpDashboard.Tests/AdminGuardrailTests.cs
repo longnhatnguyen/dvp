@@ -62,7 +62,7 @@ public sealed class AdminGuardrailTests
         using var _ = admin.Session;
         await admin.CreateRoleAsync("Trợ lý tài khoản", "admin:users");
         var (_, temporary, _) = await admin.CreateUserAsync("tro.ly2", null, "Trợ lý tài khoản");
-        await admin.CreateUserAsync("nguoi.thuong", null, "Khai thác");
+        var (_, ordinaryTemp, _) = await admin.CreateUserAsync("nguoi.thuong", null, "Khai thác");
         // Có admin hệ thống thứ hai: gỡ vai trò của admin không chạm last_admin, chỉ còn luật quyền quyết định.
         await admin.CreateUserAsync("quan.tri.phu", null, Demo.SystemRole);
         var (assistantSession, _) = await AdminApi.ActivateAsync(factory, "tro.ly2", temporary);
@@ -91,7 +91,8 @@ public sealed class AdminGuardrailTests
         Assert.Equal(["Trợ lý tài khoản"], Json.Objects((await admin.UserAsync("tro.ly2"))["roles"]).Select(r => (string)r["name"]!));
         Assert.DoesNotContain(Demo.SystemRole, Json.Objects((await admin.UserAsync("nguoi.thuong"))["roles"]).Select(r => (string)r["name"]!));
 
-        // Người giữ vai trò hệ thống gán được cả hai loại.
+        // Người giữ vai trò hệ thống gán được cả hai loại, sau khi người dùng tự đổi mật khẩu tạm (409 temporary_password, I1).
+        (await AdminApi.ActivateAsync(factory, "nguoi.thuong", ordinaryTemp)).Session.Dispose();
         using (var bySystem = await admin.UpdateUserAsync("nguoi.thuong", roleNames: ["Khai thác", Demo.SystemRole]))
             await Expect.Status(bySystem, HttpStatusCode.OK);
         using (var assistantRole = await admin.UpdateUserAsync(Demo.Bgd, roleNames: ["Ban Giám đốc", "Trợ lý tài khoản"]))

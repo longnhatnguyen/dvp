@@ -118,6 +118,12 @@ internal static class AdminProblems
     public static IResult AdminRoleNeedsSystem() => ApiProblem.Forbidden(
         "Chỉ tài khoản giữ vai trò hệ thống mới được gán, gỡ hoặc đổi quyền quản trị của vai trò.");
 
+    /// <summary>
+    /// Cấp quyền admin:* cho tài khoản còn mật khẩu tạm (VAN_DIJK I1). Khác <see cref="AdminRoleNeedsSystem"/> (403, lỗi của người
+    /// thao tác): đây là 409 vì trạng thái của tài khoản đích, người giữ vai trò hệ thống cũng bị chặn cho tới khi người dùng tự đổi mật khẩu.
+    /// </summary>
+    public static IResult TemporaryPassword(string title) => ApiProblem.Conflict("temporary_password", title);
+
     public static IResult PrivilegedTargetNeedsSystem() => ApiProblem.Forbidden(
         "Tài khoản này có quyền quản trị. Chỉ tài khoản giữ vai trò hệ thống mới được thao tác.");
 

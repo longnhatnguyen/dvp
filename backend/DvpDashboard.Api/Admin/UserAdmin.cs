@@ -150,6 +150,13 @@ internal static partial class UserAdmin
             if (await AdminProblems.AnyRoleHasAdminPermissionAsync(db, toRemove.Concat(toAdd))
                 && !await AdminProblems.HoldsSystemRoleAsync(db, users.GetUserId(http.User) ?? ""))
                 return AdminProblems.AdminRoleNeedsSystem();
+            // Mật khẩu tạm đã lộ cho người cấp (tạo hoặc đặt lại, có thể chỉ có admin:users): cấp quyền quản trị lúc này thì người đó
+            // đăng nhập thay được. Đọc lại trong transaction; lần ghi dưới còn so ConcurrencyStamp nên reset chen ngang cũng bị 409.
+            if (toAdd.Count > 0
+                && await db.Users.AsNoTracking().AnyAsync(u => u.Id == user.Id && u.MustChangePassword)
+                && await AdminProblems.AnyRoleHasAdminPermissionAsync(db, toAdd))
+                return AdminProblems.TemporaryPassword(
+                    "Tài khoản đang dùng mật khẩu tạm. Người dùng cần đăng nhập và tự đổi mật khẩu trước khi được cấp quyền quản trị.");
 
             user.FullName = profile.FullName;
             user.DepartmentCode = profile.DepartmentCode;
@@ -179,21 +186,32 @@ internal static partial class UserAdmin
     }
 
     /// <summary>Cấp mật khẩu tạm, bắt đổi ở lần đăng nhập sau, gỡ khoá tạm, huỷ mọi phiên cũ trong ≤ 1 phút.</summary>
-    private static async Task<IResult> ResetPassword(string id, HttpContext http, UserManager<AppUser> users, AuditLog audit)
+    private static async Task<IResult> ResetPassword(string id, HttpContext http, UserManager<AppUser> users, AuthDbContext db, AuditLog audit)
     {
-        if (id == users.GetUserId(http.User))
+        var actorId = users.GetUserId(http.User) ?? "";
+        if (id == actorId)
             return ApiProblem.Conflict("self_action", "Không tự đặt lại mật khẩu của mình. Dùng chức năng Đổi mật khẩu.");
-        var user = await users.FindByIdAsync(id);
-        if (user is null) return UserNotFound();
 
         var temporaryPassword = PasswordGenerator.Generate();
-        user.PasswordHash = users.PasswordHasher.HashPassword(user, temporaryPassword);
-        user.MustChangePassword = true;
-        user.LockoutEnd = null;
-        user.AccessFailedCount = 0;
-        // Đổi security stamp và lưu mọi thay đổi trên trong 1 lần ghi.
-        var result = await users.UpdateSecurityStampAsync(user);
-        if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject);
+        AppUser? user;
+        await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        {
+            user = await users.FindByIdAsync(id);
+            if (user is null) return UserNotFound();
+            // Kiểm lại GuardPrivilegedTarget trong transaction: filter chạy trước, tài khoản có thể vừa được cấp admin:* ở giữa,
+            // khi đó người chỉ có admin:users lại cầm mật khẩu tạm của tài khoản quản trị.
+            if (await AdminProblems.UserHasAdminPermissionAsync(db, user.Id) && !await AdminProblems.HoldsSystemRoleAsync(db, actorId))
+                return AdminProblems.PrivilegedTargetNeedsSystem();
+
+            user.PasswordHash = users.PasswordHasher.HashPassword(user, temporaryPassword);
+            user.MustChangePassword = true;
+            user.LockoutEnd = null;
+            user.AccessFailedCount = 0;
+            // Đổi security stamp và lưu mọi thay đổi trên trong 1 lần ghi.
+            var result = await users.UpdateSecurityStampAsync(user);
+            if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject);
+            await tx.CommitAsync();
+        }
 
         await audit.WriteAsync(http, "user.reset_password", AuditLog.Actor(http), $"Đặt lại mật khẩu cho {user.UserName}.");
         return Results.Ok(new TemporaryPasswordDto(temporaryPassword));
