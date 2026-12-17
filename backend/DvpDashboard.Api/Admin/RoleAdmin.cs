@@ -42,7 +42,7 @@ internal static class RoleAdmin
         if (Validate(body) is not { } input) return ValidationOf(body);
         // Vai trò mang quyền admin:* chỉ người giữ vai trò hệ thống được tạo, sửa, xoá.
         if (input.Permissions.Any(IsAdminPermission) && !await ActorIsSystemAsync(http, users, db))
-            return AdminProblems.AdminRoleNeedsSystem();
+            return AdminProblems.AdminRoleNeedsSystem().ToResult();
         if (await roles.FindByNameAsync(input.Name) is not null) return NameTaken(input.Name);
 
         var role = new AppRole { Name = input.Name, Description = input.Description };
@@ -57,7 +57,7 @@ internal static class RoleAdmin
             {
                 return NameTaken(input.Name); // Tạo trùng tên cùng lúc: chỉ mục unique chặn người đến sau.
             }
-            if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject);
+            if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject).ToResult();
             db.RoleClaims.AddRange(input.Permissions.Select(p => NewClaim(role.Id, p)));
             await db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -89,7 +89,7 @@ internal static class RoleAdmin
             oldPermissions = claims.Select(c => c.ClaimValue ?? "").ToList();
             // Vai trò có quyền admin:* trước hoặc sau khi sửa: chỉ người giữ vai trò hệ thống được sửa.
             if ((oldPermissions.Any(IsAdminPermission) || input.Permissions.Any(IsAdminPermission)) && !await ActorIsSystemAsync(http, users, db))
-                return AdminProblems.AdminRoleNeedsSystem();
+                return AdminProblems.AdminRoleNeedsSystem().ToResult();
             // Vai trò nhận thêm quyền admin:* thì mọi tài khoản đang giữ nó cũng nhận: không cho khi có tài khoản mà mật khẩu do người
             // không giữ vai trò hệ thống cấp (người đó đăng nhập thay được, I1-bis). Tính cả tài khoản bị khoá, vì mở khoá không đi qua bước kiểm này.
             if (input.Permissions.Any(p => IsAdminPermission(p) && !oldPermissions.Contains(p)))
@@ -100,13 +100,13 @@ internal static class RoleAdmin
                                      select u.Id).CountAsync();
                 if (pending > 0)
                     return AdminProblems.TemporaryPassword(
-                        $"Có {pending} tài khoản giữ vai trò này có mật khẩu do người không giữ vai trò hệ thống cấp. Quản trị hệ thống cần đặt lại mật khẩu các tài khoản đó trước khi thêm quyền quản trị cho vai trò.");
+                        $"Có {pending} tài khoản giữ vai trò này có mật khẩu do người không giữ vai trò hệ thống cấp. Quản trị hệ thống cần đặt lại mật khẩu các tài khoản đó trước khi thêm quyền quản trị cho vai trò.").ToResult();
             }
 
             role.Name = input.Name;
             role.Description = input.Description;
             var result = await roles.UpdateAsync(role);
-            if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject);
+            if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject).ToResult();
 
             db.RoleClaims.RemoveRange(claims.Where(c => !input.Permissions.Contains(c.ClaimValue ?? "")));
             db.RoleClaims.AddRange(input.Permissions.Where(p => !oldPermissions.Contains(p)).Select(p => NewClaim(role.Id, p)));
@@ -131,7 +131,7 @@ internal static class RoleAdmin
         if (role is null) return RoleNotFound();
         if (role.IsSystem) return ApiProblem.Conflict("system_role", "Không xoá được vai trò hệ thống.");
         if (await AdminProblems.RoleHasAdminPermissionAsync(db, role.Id) && !await ActorIsSystemAsync(http, users, db))
-            return AdminProblems.AdminRoleNeedsSystem();
+            return AdminProblems.AdminRoleNeedsSystem().ToResult();
 
         // Serializable để không ai kịp gán vai trò này cho tài khoản giữa lúc kiểm tra và lúc xoá.
         await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
@@ -140,7 +140,7 @@ internal static class RoleAdmin
             if (userCount > 0)
                 return ApiProblem.Conflict("role_in_use", $"Vai trò đang được gán cho {userCount} tài khoản. Gỡ vai trò khỏi các tài khoản đó trước.");
             var result = await roles.DeleteAsync(role);
-            if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject);
+            if (!result.Succeeded) return AdminProblems.FromIdentity(result, Subject).ToResult();
             await tx.CommitAsync();
         }
 

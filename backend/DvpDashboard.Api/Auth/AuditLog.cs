@@ -19,7 +19,11 @@ public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time)
 
     private readonly ConcurrentDictionary<string, DateTimeOffset> _lastViews = new(StringComparer.Ordinal);
 
-    public async Task WriteAsync(HttpContext http, string action, string? userName, string detail)
+    public Task WriteAsync(HttpContext http, string action, string? userName, string detail) =>
+        WriteAsync(http.Connection.RemoteIpAddress?.ToString(), action, userName, detail);
+
+    /// <summary>Cho handler không cầm HttpContext: IP lấy sẵn ở endpoint (<see cref="Admin.AdminActor"/>).</summary>
+    public async Task WriteAsync(string? ip, string action, string? userName, string detail)
     {
         var entry = new AuditEntry
         {
@@ -27,7 +31,7 @@ public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time)
             UserName = Clean(userName ?? "", UserNameMaxLength),
             Action = action,
             Detail = Clean(detail, DetailMaxLength),
-            Ip = http.Connection.RemoteIpAddress?.ToString(),
+            Ip = ip,
         };
 
         await using var scope = scopes.CreateAsyncScope();
