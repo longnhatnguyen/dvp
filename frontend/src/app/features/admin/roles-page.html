@@ -48,10 +48,9 @@
         <thead>
           <tr class="groups">
             <th scope="col" rowspan="2" class="role-col">Vai trò</th>
-            @if (modules().length) { <th scope="colgroup" [attr.colspan]="modules().length">Báo cáo được xem / tổng số</th> }
+            @if (modules().length) { <th scope="colgroup" [attr.colspan]="modules().length">Báo cáo</th> }
             @if (dataPerms().length) { <th scope="col" rowspan="2" class="perm">Đồng bộ</th> }
             @if (admins().length) { <th scope="colgroup" [attr.colspan]="admins().length">Quản trị</th> }
-            <th scope="col" rowspan="2" class="num">Tài khoản</th>
             <th scope="col" rowspan="2"><span class="sr-only">Thao tác</span></th>
           </tr>
           <tr>
@@ -89,7 +88,6 @@
                   @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
                 </td>
               }
-              <td class="num">{{ r.userCount }}</td>
               <td class="actions">
                 <div class="actions__in">
                   <button type="button" class="icon-btn" (click)="open({ kind: 'form', roleId: r.id })" [attr.aria-label]="'Sửa vai trò ' + r.name">
@@ -116,7 +114,6 @@
               @if (r.system) { <span class="tag"><app-icon name="lock" [size]="12" />Hệ thống</span> }
             </span>
             <span class="compact__perms">{{ summary(r) }}</span>
-            <span class="desc">{{ r.userCount }} tài khoản</span>
           </div>
           <div class="actions__in">
             <button type="button" class="icon-btn" (click)="open({ kind: 'form', roleId: r.id })" [attr.aria-label]="'Sửa vai trò ' + r.name">
