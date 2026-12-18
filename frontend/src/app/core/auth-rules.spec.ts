@@ -248,8 +248,8 @@ describe('quyền data.sync (contract v1.9): trang đồng bộ và kỳ ghi nh�
 
 describe('menu theo module (contract v1.9 mục 10)', () => {
   const keys = (tabs: Me['tabs'], modules?: string[]) => visibleModules(tabs, modules).map(m => m.key);
-  test('dựng từ me.modules; Tổng quan theo tab overview; Hàng rời đi theo container', () => {
-    assert.deepEqual(keys(['overview', 'throughput', 'roro'], ['container', 'roro']), ['overview', 'container', 'roro', 'bulk']);
+  test('dựng từ me.modules; Tổng quan theo tab overview; Hàng rời không hiện', () => {
+    assert.deepEqual(keys(['overview', 'throughput', 'roro'], ['container', 'roro']), ['overview', 'container', 'roro']);
     assert.deepEqual(keys(['overview', 'roro'], ['roro']), ['overview', 'roro']);
     assert.deepEqual(keys(['overview', 'workforce', 'finance'], ['finance', 'hr']), ['overview', 'finance', 'workforce']);
   });
@@ -261,6 +261,6 @@ describe('menu theo module (contract v1.9 mục 10)', () => {
     assert.deepEqual(keys([], []), []);
   });
   test('API cũ chưa có modules: theo tabs như trước', () => {
-    assert.deepEqual(keys(['overview', 'operations']), ['overview', 'container', 'bulk']);
+    assert.deepEqual(keys(['overview', 'operations']), ['overview', 'container']);
   });
 });

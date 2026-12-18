@@ -50,10 +50,8 @@ export const routes: Routes = [
       { path: 'roro', title: 'RoRo · Cảng Đình Vũ', data: { tab: 'roro' }, canActivate: [tabGuard('roro')], loadComponent: tabPage },
       { path: 'ro-ro', redirectTo: 'roro' },
       // Module chưa có dữ liệu: "Đang phát triển".
-      {
-        path: 'hang-roi', title: 'Hàng rời · Cảng Đình Vũ', canActivate: [anyTabGuard(['throughput', 'operations'])], loadComponent: comingSoon,
-        data: { heading: 'Hàng rời' },
-      },
+      // Hàng rời ẩn với mọi người cho tới khi có mã `bulk.*` (contract v1.15 mục 10): link cũ về trang đầu.
+      { path: 'hang-roi', redirectTo: '/' },
       {
         path: 'tai-chinh', title: 'Tài chính · Cảng Đình Vũ', canActivate: [tabGuard('finance')], loadComponent: comingSoon,
         data: { heading: 'Tài chính' },

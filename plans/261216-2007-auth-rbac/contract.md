@@ -7,6 +7,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 - Route `/yeu-thich` (mục 10, 17.3).
 - In/PDF dùng in của trình duyệt, không có endpoint (mục 17.4). Thao tác `.export` đổi tên hiển thị "Xuất Excel/PDF" (mục 4.3), mã giữ nguyên.
 - Luật mật khẩu mới: ≥ 6 ký tự, có chữ hoa và ký tự đặc biệt (mục 5).
+- Mục Hàng rời ẩn khỏi menu với mọi người; `/hang-roi` chuyển về trang đầu (mục 10). Hiện lại khi có mã `bulk.*` (phase 5).
 
 **v1.13 (18/12/2026): chọn số ngày lấy lại khi đồng bộ.** Chỉ thêm:
 - `SyncScheduleRequest`, `SyncScheduleDto` thêm `lookbackDays` (mục 12.5): `null` = từ đầu tháng trước (như cũ, mặc định), hoặc số ngày ∈ {1, 3, 7, 15, 30, 45, 60, 90}.
@@ -627,7 +628,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 | `/container` | Module Container | Chuyển sang màn con đầu tiên xem được (`throughput` rồi `operations`), giữ query của bộ lọc kỳ |
 | `/container/san-luong`, `/container/khai-thac` | Sản lượng, Hiệu suất khai thác | Lần lượt tab `throughput`, `operations` |
 | `/roro` (v1.7) | Màn RoRo | Tab `roro` |
-| `/hang-roi` | Hàng rời, "Đang phát triển" | Tab `throughput` hoặc `operations` (tức `me.modules` có `container`) |
+| `/hang-roi` | (v1.15) Chuyển về trang đầu; không hiện trên menu | Không ai (chưa có mã `bulk.*`) |
 | `/tai-chinh`, `/nhan-su` | Tài chính, Nhân sự: hiện là trang "Đang phát triển" (endpoint vẫn chạy) | Lần lượt tab `finance`, `workforce` |
 | `/san-luong`, `/khai-thac`, `/ro-ro` | Đường dẫn cũ | Chuyển sang `/container/san-luong`, `/container/khai-thac`, `/roro`, để link đã chia sẻ còn dùng được |
 | `/quan-tri/tai-khoan`, `/quan-tri/vai-tro`, `/quan-tri/nhat-ky` | Quản trị | Lần lượt cần `admin` users, roles, audit |
@@ -636,7 +637,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 | `/khong-co-quyen` | "Bạn không có quyền xem màn này" | |
 | `''` và `**` | Chuyển về trang đầu | |
 
-- (v1.9) Route màn số liệu vẫn guard theo `me.tabs`. Menu theo module (Tổng quan · Container · RoRo · Hàng rời · Tài chính · Nhân sự) dựng từ `me.modules`; mục Hàng rời hiện khi có `container`.
+- (v1.9) Route màn số liệu vẫn guard theo `me.tabs`. Menu theo module (Tổng quan · Container · RoRo · Tài chính · Nhân sự) dựng từ `me.modules`. (v1.15) Hàng rời không hiện với ai cho tới khi có mã `bulk.*`.
 
 **Trang đầu** chọn theo thứ tự sau:
 1. Tab đầu tiên trong `me.tabs`.

@@ -47,13 +47,11 @@ export interface ModuleInfo {
   soon?: true;
 }
 
-/** Thứ tự menu: Tổng quan · Container · RoRo · Hàng rời · Tài chính · Nhân sự. */
+/** Thứ tự menu: Tổng quan · Container · RoRo · Tài chính · Nhân sự. Hàng rời ẩn cho tới khi có mã `bulk.*` (contract v1.15 mục 10). */
 export const MODULES: readonly ModuleInfo[] = [
   { key: 'overview', path: 'tong-quan', label: 'Tổng quan', shortLabel: 'Tổng quan', icon: 'dashboard', tabs: ['overview'] },
   { key: 'container', module: 'container', path: 'container', label: 'Container', shortLabel: 'Container', icon: 'container', tabs: ['throughput', 'operations'] },
   { key: 'roro', module: 'roro', path: 'roro', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['roro'] },
-  // Contract v1.9 mục 10: Hàng rời chưa có mã quyền (chưa có báo cáo), hiện khi có module `container`.
-  { key: 'bulk', module: 'container', path: 'hang-roi', label: 'Hàng rời', shortLabel: 'Hàng rời', icon: 'package', tabs: ['throughput', 'operations'], soon: true },
   { key: 'finance', module: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet', tabs: ['finance'], soon: true },
   { key: 'workforce', module: 'hr', path: 'nhan-su', label: 'Nhân sự', shortLabel: 'Nhân sự', icon: 'users', tabs: ['workforce'], soon: true },
 ];
