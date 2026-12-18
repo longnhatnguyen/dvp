@@ -72,9 +72,8 @@
               @for (m of modules(); track m.code) {
                 <td class="mod">
                   @if (cell(r, m); as c) {
-                    <span class="mod__view">{{ c.view }}</span>
-                    <span class="mod__sub">Xuất {{ c.export }}</span>
-                    @if (c.scope) { <span class="mod__sub">{{ c.scope }}</span> }
+                    <!-- Tạm ẩn số "12/12", "Xuất 10/10" (user 18/12: rối mắt); cell() vẫn tính để bật lại khi cần. -->
+                    <app-icon name="check" [size]="18" /><span class="sr-only">Có</span>
                   } @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
                 </td>
               }
