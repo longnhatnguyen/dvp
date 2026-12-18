@@ -1,39 +1,46 @@
+using System.Data.Common;
+
 namespace DvpDashboard.Api.Data.Tos;
 
 /// <summary>
-/// Đọc TOS (chỉ đọc). Mỗi hàm trả số đã gom nhóm trên TOS cho khoảng ngày tác nghiệp [<c>from</c>, <c>to</c>], hai đầu đều lấy.
+/// Đọc TOS (chỉ đọc), contract v1.14 mục 12.1: chỉ cột thô của các bảng trong <see cref="TosRawTables"/>, lọc theo ngày nghiệp vụ hoặc
+/// <c>update_time</c>. Không gom nhóm, không luật nghiệp vụ: mọi tính toán chạy trên bản chép ở DB dashboard (<see cref="LocalFacts"/>).
 /// Bản thật: <see cref="SqlTosSource"/>. Test dùng bản giả qua interface này, không bao giờ gọi TOS thật.
 /// </summary>
 public interface ITosSource
 {
-    Task<IReadOnlyList<TosContainerGroup>> GetContainerMovesAsync(DateOnly from, DateOnly to, CancellationToken ct);
+    /// <summary>Giờ hiện tại của TOS (giờ Việt Nam), cùng đồng hồ với <c>update_time</c>. Làm mốc cho bước lấy dòng sửa muộn lần sau.</summary>
+    Task<DateTime> NowAsync(CancellationToken ct);
 
-    Task<IReadOnlyList<TosRoroGroup>> GetRoroMovesAsync(DateOnly from, DateOnly to, CancellationToken ct);
-
-    /// <summary>Các chuyến có tác nghiệp container hoặc RoRo trong khoảng, kèm mốc thời gian để tính kỳ ghi nhận.</summary>
-    Task<IReadOnlyList<TosVessel>> GetVesselsAsync(DateOnly from, DateOnly to, CancellationToken ct);
-
-    /// <summary>Lượt xe qua cổng có thời gian hợp lệ, theo ngày vào cổng.</summary>
-    Task<IReadOnlyList<TosGateDay>> GetGateDaysAsync(DateOnly from, DateOnly to, CancellationToken ct);
-
-    /// <summary>Cont rời bãi có thời gian lưu hợp lệ, theo ngày ra.</summary>
-    Task<IReadOnlyList<TosDwellDay>> GetDwellDaysAsync(DateOnly from, DateOnly to, CancellationToken ct);
-
-    /// <summary>Doanh thu hoá đơn VAT hợp lệ, theo ngày hoá đơn.</summary>
-    Task<IReadOnlyList<TosRevenueDay>> GetRevenueDaysAsync(DateOnly from, DateOnly to, CancellationToken ct);
-
-    /// <summary>Số cán bộ có chấm công theo tháng. Người gọi truyền trọn tháng: số người khác nhau của nửa tháng không phải số của tháng.</summary>
-    Task<IReadOnlyList<TosStaffMonth>> GetStaffMonthsAsync(DateOnly from, DateOnly to, CancellationToken ct);
+    /// <summary>Mở reader các cột <see cref="TosRawTable.Columns"/> (đúng tên, đúng thứ tự). Người gọi đọc hết rồi dispose.</summary>
+    Task<TosRows> ReadAsync(TosRawQuery query, CancellationToken ct);
 }
 
-public sealed record TosGateDay(DateOnly Day, int Trucks, decimal Minutes);
+/// <summary>
+/// Bộ lọc 1 lần đọc. <see cref="From"/>/<see cref="ToExclusive"/>: ngày nghiệp vụ (<see cref="TosRawTable.BusinessDate"/>) trong
+/// [From, ToExclusive). <see cref="ChangedAfter"/>: <c>update_time</c> sau mốc này. Không có cả hai: cả bảng (chỉ cho bảng danh mục).
+/// </summary>
+public sealed record TosRawQuery(TosRawTable Table, DateTime? From = null, DateTime? ToExclusive = null, DateTime? ChangedAfter = null)
+{
+    public static TosRawQuery Window(TosRawTable table, DateOnly from, DateOnly to) =>
+        new(table, from.ToDateTime(TimeOnly.MinValue), to.AddDays(1).ToDateTime(TimeOnly.MinValue));
 
-public sealed record TosDwellDay(DateOnly Day, int Containers, decimal Days);
+    public static TosRawQuery Changes(TosRawTable table, DateTime after) => new(table, ChangedAfter: after);
 
-public sealed record TosRevenueDay(DateOnly Day, int Invoices, decimal Amount);
+    public static TosRawQuery Whole(TosRawTable table) => new(table);
+}
 
-/// <summary><paramref name="Month"/>: ngày đầu tháng.</summary>
-public sealed record TosStaffMonth(DateOnly Month, int Headcount);
+/// <summary>Reader của 1 lần đọc TOS, kèm các đối tượng phải đóng theo (lệnh, kết nối).</summary>
+public sealed class TosRows(DbDataReader reader, params IAsyncDisposable[] owners) : IAsyncDisposable
+{
+    public DbDataReader Reader => reader;
+
+    public async ValueTask DisposeAsync()
+    {
+        await reader.DisposeAsync();
+        foreach (var owner in owners) await owner.DisposeAsync();
+    }
+}
 
 /// <summary>Số container đã xong ở cầu tàu, gom theo ngày × chuyến × hãng × tác nghiệp × CntrClass × hàng/rỗng × cỡ. Chuỗi trống thay cho NULL.</summary>
 public sealed record TosContainerGroup(
@@ -58,3 +65,7 @@ public sealed record TosVessel(
     DateTime? BerthDate,
     DateTime? Atd,
     DateTime? LastWork);
+
+public sealed record TosGateDay(DateOnly Day, int Trucks, decimal Minutes);
+
+public sealed record TosDwellDay(DateOnly Day, int Containers, decimal Days);

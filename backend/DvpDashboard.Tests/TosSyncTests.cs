@@ -73,12 +73,14 @@ public sealed class TosSyncTests
         var first = await SyncAsync(admin, "2026-10-01", "2026-11-30");
         var second = await SyncAsync(admin, "2026-10-01", "2026-11-30");
         var overlapping = await SyncAsync(admin, "2026-11-05", "2026-11-20");
-        foreach (var rows in new[] { "containerRows", "gateRows", "dwellRows", "revenueRows", "staffRows" })
+        foreach (var rows in new[] { "containerRows", "gateRows", "dwellRows" })
             Assert.Equal((int)first[rows]!, (int)second[rows]!);
-        Assert.Equal(1, (int)first["revenueRows"]!);
-        Assert.Equal(1, (int)first["staffRows"]!);
-        // Chấm công thay trọn tháng: lần 05–20/11 vẫn đọc lại cả tháng 11.
-        Assert.Equal(1, (int)overlapping["staffRows"]!);
+        // v1.14: thôi đồng bộ doanh thu, chấm công. Số đã có trong DB (Invoice, Workers) vẫn còn sau mọi lần đồng bộ (vòng lặp dưới).
+        foreach (var run in new[] { first, second, overlapping })
+        {
+            Assert.Equal(0, (int)run["revenueRows"]!);
+            Assert.Equal(0, (int)run["staffRows"]!);
+        }
 
         foreach (var _ in new[] { first, second, overlapping })
         {

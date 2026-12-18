@@ -16,6 +16,7 @@ builder.Services.AddPortDatabase();
 builder.Services.AddSingleton<DashboardService>();
 // Đồng bộ TOS: nguồn đọc TOS chỉ đọc (test thay bằng bản giả) và bộ đồng bộ. Nguồn đọc số đã đồng bộ đăng ký trong AddPortDatabase.
 builder.Services.AddSingleton<ITosSource, SqlTosSource>();
+builder.Services.AddSingleton<TosRawCopy>();
 builder.Services.AddSingleton<TosSynchronizer>();
 // Đồng bộ tự động theo lịch (contract v1.11 mục 12.5): kiểm mỗi phút trong tiến trình API. Tắt được bằng SyncScheduler:Enabled=false (test).
 builder.Services.AddSingleton<SyncScheduler>();

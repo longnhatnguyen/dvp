@@ -1,5 +1,6 @@
 using DvpDashboard.Api.Data.Tos;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace DvpDashboard.Api.Data;
 
@@ -16,7 +17,10 @@ public static class PortDatabase
         services.AddPooledDbContextFactory<PortDbContext>((sp, o) =>
             o.UseSqlServer(DashboardConnection.Get(sp.GetRequiredService<IConfiguration>()),
                     sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", PortDbContext.Schema))
-             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
+             // Khoá ID của QUAYJOB, CNTR_DETAILS bản chép là numeric(18, 0) như TOS, khai đúng kiểu cột: cảnh báo "khoá decimal có thể bị
+             // cắt" không áp dụng. Bản chép ghi bằng SqlBulkCopy, không qua EF.
+             .ConfigureWarnings(w => w.Ignore(SqlServerEventId.DecimalTypeKeyWarning)));
         services.AddSingleton<DepartmentCatalog>();
         services.AddSingleton<SyncedFactSource>();
         return services;
