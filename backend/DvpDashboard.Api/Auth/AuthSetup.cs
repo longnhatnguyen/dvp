@@ -123,8 +123,9 @@ public static class AuthSetup
 
         services.AddIdentityCore<AppUser>(o =>
             {
-                o.Password.RequiredLength = 10;
-                o.Password.RequireDigit = true;
+                // Contract mục 5 (v1.15): ≥ 6 ký tự; chữ hoa và ký tự đặc biệt do PasswordPolicyValidator kiểm (hiểu Unicode).
+                o.Password.RequiredLength = 6;
+                o.Password.RequireDigit = false;
                 o.Password.RequireLowercase = false;
                 o.Password.RequireUppercase = false;
                 o.Password.RequireNonAlphanumeric = false;
@@ -139,7 +140,7 @@ public static class AuthSetup
             .AddSignInManager<AppSignInManager>()
             .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>()
             .AddErrorDescriber<VietnameseIdentityErrorDescriber>()
-            .AddPasswordValidator<LetterPasswordValidator>();
+            .AddPasswordValidator<PasswordPolicyValidator>();
 
         services.AddScoped<ISecurityStampValidator, AppSecurityStampValidator>();
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();

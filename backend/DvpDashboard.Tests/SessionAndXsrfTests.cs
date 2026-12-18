@@ -100,10 +100,12 @@ public sealed class SessionAndXsrfTests(DvpApiFactory factory) : IClassFixture<D
         Assert.True((bool)user["mustChangePassword"]!);
         Assert.Null(user["lastLoginAt"]);
         Assert.Equal("KTVT", (string?)user["department"]?["code"]);
-        // Mật khẩu tạm: 12 ký tự chữ và số, không dùng 0 O 1 l I (contract mục 5).
-        Assert.Matches("^[A-Za-z0-9]{12}$", temporary);
-        Assert.Matches("[A-Za-z]", temporary);
+        // Mật khẩu tạm: 12 ký tự, có hoa, thường, số và ký tự đặc biệt, không dùng 0 O 1 l I (contract mục 5).
+        Assert.Matches("^[A-Za-z0-9@#$%&*!?]{12}$", temporary);
+        Assert.Matches("[A-Z]", temporary);
+        Assert.Matches("[a-z]", temporary);
         Assert.Matches("[0-9]", temporary);
+        Assert.Matches("[@#$%&*!?]", temporary);
         Assert.DoesNotMatch("[0O1lI]", temporary);
 
         using var session = new ApiSession(factory);
@@ -212,10 +214,12 @@ public sealed class SessionAndXsrfTests(DvpApiFactory factory) : IClassFixture<D
 
     public static TheoryData<string, string, string> InvalidPasswordChanges => new()
     {
-        { "currentPassword", "sai-mat-khau-99", "MatKhauMoi2026" },
-        { "newPassword", "", "abc12" },             // ngắn hơn 10 ký tự
-        { "newPassword", "", "abcdefghijkl" },      // không có chữ số
-        { "newPassword", "", "123456789012" },      // không có chữ cái
+        { "currentPassword", "sai-mat-khau-99", "MatKhauMoi@2026" },
+        { "newPassword", "", "Ab@cd" },             // ngắn hơn 6 ký tự
+        { "newPassword", "", "abcdef@gh" },         // không có chữ hoa
+        { "newPassword", "", "Abcdefghij" },        // không có ký tự đặc biệt
+        { "newPassword", "", "ABCDEFăê" },          // chữ có dấu không tính là ký tự đặc biệt
+        { "newPassword", "", "Abc def" },           // khoảng trắng không tính là ký tự đặc biệt
         { "newPassword", "", "" },                  // trùng mật khẩu hiện tại (điền ở dưới)
     };
 

@@ -3,28 +3,41 @@ using Microsoft.AspNetCore.Identity;
 
 namespace DvpDashboard.Api.Auth;
 
-/// <summary>Mật khẩu phải có ít nhất 1 chữ cái. Độ dài và chữ số do IdentityOptions.Password lo.</summary>
-public sealed class LetterPasswordValidator : IPasswordValidator<AppUser>
+/// <summary>
+/// Luật mật khẩu (contract mục 5, v1.15): có ít nhất 1 chữ viết hoa và 1 ký tự đặc biệt. Độ dài (≥ 6) do IdentityOptions.Password lo.
+/// Không dùng <c>RequireUppercase</c>/<c>RequireNonAlphanumeric</c> của Identity vì chúng chỉ hiểu ASCII: "Đ" không được tính là chữ hoa,
+/// còn "ă" lại bị tính là ký tự đặc biệt.
+/// </summary>
+public sealed class PasswordPolicyValidator : IPasswordValidator<AppUser>
 {
-    public const string Code = "PasswordRequiresLetter";
+    public static bool HasUpper(string password) => password.Any(char.IsUpper);
 
-    public Task<IdentityResult> ValidateAsync(UserManager<AppUser> manager, AppUser user, string? password) =>
-        Task.FromResult(password is not null && password.Any(char.IsLetter)
-            ? IdentityResult.Success
-            : IdentityResult.Failed(new IdentityError { Code = Code, Description = "Mật khẩu phải có ít nhất 1 chữ cái." }));
+    /// <summary>Ký tự đặc biệt: không phải chữ, số, khoảng trắng (vd @ # ! .).</summary>
+    public static bool HasSpecial(string password) => password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c));
+
+    public Task<IdentityResult> ValidateAsync(UserManager<AppUser> manager, AppUser user, string? password)
+    {
+        var errors = new List<IdentityError>();
+        if (password is null || !HasUpper(password)) errors.Add(manager.ErrorDescriber.PasswordRequiresUpper());
+        if (password is null || !HasSpecial(password)) errors.Add(manager.ErrorDescriber.PasswordRequiresNonAlphanumeric());
+        return Task.FromResult(errors.Count == 0 ? IdentityResult.Success : IdentityResult.Failed([.. errors]));
+    }
 }
 
-/// <summary>Mật khẩu tạm (contract mục 5): 12 ký tự, có chữ và số, bỏ các ký tự dễ nhầm 0 O 1 l I.</summary>
+/// <summary>Mật khẩu tạm (contract mục 5): 12 ký tự, có chữ hoa, chữ thường, chữ số và ký tự đặc biệt; bỏ các ký tự dễ nhầm 0 O 1 l I.</summary>
 public static class PasswordGenerator
 {
-    private const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    private const string Specials = "@#$%&*!?";
+    private const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789" + Specials;
 
     public static string Generate(int length = 12)
     {
         while (true)
         {
             var password = new string(RandomNumberGenerator.GetItems<char>(Alphabet, length));
-            if (password.Any(char.IsAsciiLetter) && password.Any(char.IsAsciiDigit)) return password;
+            if (password.Any(char.IsAsciiLetterUpper) && password.Any(char.IsAsciiLetterLower) && password.Any(char.IsAsciiDigit)
+                && password.Any(c => Specials.Contains(c)))
+                return password;
         }
     }
 }
@@ -50,8 +63,8 @@ public sealed class VietnameseIdentityErrorDescriber : IdentityErrorDescriber
     public override IdentityError PasswordTooShort(int length) => Error(nameof(PasswordTooShort), $"Mật khẩu phải dài ít nhất {length} ký tự.");
     public override IdentityError PasswordRequiresDigit() => Error(nameof(PasswordRequiresDigit), "Mật khẩu phải có ít nhất 1 chữ số.");
     public override IdentityError PasswordRequiresLower() => Error(nameof(PasswordRequiresLower), "Mật khẩu phải có ít nhất 1 chữ thường.");
-    public override IdentityError PasswordRequiresUpper() => Error(nameof(PasswordRequiresUpper), "Mật khẩu phải có ít nhất 1 chữ hoa.");
-    public override IdentityError PasswordRequiresNonAlphanumeric() => Error(nameof(PasswordRequiresNonAlphanumeric), "Mật khẩu phải có ít nhất 1 ký tự đặc biệt.");
+    public override IdentityError PasswordRequiresUpper() => Error(nameof(PasswordRequiresUpper), "Mật khẩu phải có ít nhất 1 chữ viết hoa.");
+    public override IdentityError PasswordRequiresNonAlphanumeric() => Error(nameof(PasswordRequiresNonAlphanumeric), "Mật khẩu phải có ít nhất 1 ký tự đặc biệt (vd @ # ! .).");
     public override IdentityError PasswordRequiresUniqueChars(int uniqueChars) =>
         Error(nameof(PasswordRequiresUniqueChars), $"Mật khẩu phải có ít nhất {uniqueChars} ký tự khác nhau.");
 }

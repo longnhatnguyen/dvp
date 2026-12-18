@@ -6,6 +6,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 - `GET/POST /api/me/filters`, `PUT/DELETE /api/me/filters/{id}`; `GET/PUT /api/me/favorites` (mục 17). Lưu theo tài khoản trong DB auth.
 - Route `/yeu-thich` (mục 10, 17.3).
 - In/PDF dùng in của trình duyệt, không có endpoint (mục 17.4). Thao tác `.export` đổi tên hiển thị "Xuất Excel/PDF" (mục 4.3), mã giữ nguyên.
+- Luật mật khẩu mới: ≥ 6 ký tự, có chữ hoa và ký tự đặc biệt (mục 5).
 
 **v1.13 (18/12/2026): chọn số ngày lấy lại khi đồng bộ.** Chỉ thêm:
 - `SyncScheduleRequest`, `SyncScheduleDto` thêm `lookbackDays` (mục 12.5): `null` = từ đầu tháng trước (như cũ, mặc định), hoặc số ngày ∈ {1, 3, 7, 15, 30, 45, 60, 90}.
@@ -325,11 +326,12 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
 - `permissions` (v1.9): mọi mã hiệu lực (hợp các vai trò), chỉ mã có trong danh mục (mục 4), theo thứ tự danh mục, không trùng. Có cả `admin:*`, `data.sync`. Nút tải Excel thì dùng `ReportDto.actions` (mục 8), không tự suy từ đây.
 - `modules` (v1.9): mục 4.2. FE dựng menu module từ đây.
 - `tabs`, `workforceScope`, `admin`: giữ, không bỏ. `tabs` là đơn vị route (mục 10); `workforceScope` phụ thuộc cả phòng ban nên không suy được từ `permissions`.
-- **Mật khẩu**
-  - Dài ≥ 10 ký tự, có ít nhất 1 chữ cái và 1 chữ số.
+- **Mật khẩu** (v1.15, user 18/12: đơn giản hơn)
+  - Dài ≥ 6 ký tự, có ít nhất 1 chữ viết hoa (kể cả có dấu, vd `Đ`) và 1 ký tự đặc biệt (không phải chữ, số, khoảng trắng; vd `@ # ! .`). Không bắt buộc chữ số.
+  - Chỉ áp khi đặt mật khẩu mới; mật khẩu đang dùng theo luật cũ vẫn đăng nhập được.
   - Mật khẩu mới phải khác mật khẩu hiện tại.
   - Thông báo lỗi bằng tiếng Việt.
-- **Mật khẩu tạm:** server sinh, dài 12 ký tự, có chữ và số, không dùng các ký tự dễ nhầm `0 O 1 l I`.
+- **Mật khẩu tạm:** server sinh, dài 12 ký tự, có chữ hoa, chữ thường, chữ số và ít nhất 1 ký tự đặc biệt trong `@ # $ % & * ! ?`, không dùng các ký tự dễ nhầm `0 O 1 l I`.
 
 ## 6. Endpoints quản trị
 | Method, path | Quyền | Request | Response |

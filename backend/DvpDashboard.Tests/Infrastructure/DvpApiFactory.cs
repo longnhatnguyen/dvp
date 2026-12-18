@@ -142,6 +142,6 @@ public static class TestPaths
 
 public static class Secrets
 {
-    /// <summary>Đủ luật mật khẩu (≥ 10 ký tự, có chữ và số), khác nhau ở mỗi lần chạy.</summary>
-    public static string NewPassword() => "Kt" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)) + "9x";
+    /// <summary>Đủ luật mật khẩu (≥ 6 ký tự, có chữ hoa và ký tự đặc biệt), khác nhau ở mỗi lần chạy.</summary>
+    public static string NewPassword() => "Kt" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)) + "9x!";
 }

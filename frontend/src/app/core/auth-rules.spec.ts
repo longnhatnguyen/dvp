@@ -204,11 +204,14 @@ describe('loginError: mỗi mã có thông báo tiếng Việt', () => {
 describe('passwordChecks (contract mục 5)', () => {
   const ok = (cur: string, next: string) => Object.fromEntries(passwordChecks(cur, next).map(c => [c.id, c.ok]));
   test('từng quy tắc', () => {
-    assert.deepEqual(ok('', ''), { length: false, letter: false, digit: false, different: false });
-    assert.deepEqual(ok('cu', 'abc'), { length: false, letter: true, digit: false, different: true });
-    assert.deepEqual(ok('cu', 'mậtkhẩu2026'), { length: true, letter: true, digit: true, different: true });
-    assert.deepEqual(ok('Abcdefgh12', 'Abcdefgh12'), { length: true, letter: true, digit: true, different: false });
-    assert.deepEqual(ok('x', '1234567890'), { length: true, letter: false, digit: true, different: true });
+    assert.deepEqual(ok('', ''), { length: false, upper: false, special: false, different: false });
+    assert.deepEqual(ok('cu', 'Ab@'), { length: false, upper: true, special: true, different: true });
+    assert.deepEqual(ok('cu', 'Đăng@1'), { length: true, upper: true, special: true, different: true });
+    assert.deepEqual(ok('Abc#12', 'Abc#12'), { length: true, upper: true, special: true, different: false });
+    assert.deepEqual(ok('x', 'abcdef!'), { length: true, upper: false, special: true, different: true });
+    // Chữ có dấu và khoảng trắng không phải ký tự đặc biệt (khớp backend).
+    assert.deepEqual(ok('x', 'ABCDEFăê'), { length: true, upper: true, special: false, different: true });
+    assert.deepEqual(ok('x', 'Abc def'), { length: true, upper: true, special: false, different: true });
   });
 });
 
