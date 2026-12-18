@@ -1,8 +1,87 @@
-// Kiểu dữ liệu trang quản trị, theo contract mục 4, 6 và 7 (quyền: v1.9).
+// Kiểu dữ liệu trang quản trị, theo contract mục 4, 6 và 7 (quyền: v1.9; phòng ban, chức vụ, nhóm, cài đặt: v1.16 mục 18).
 
 export interface Department {
   code: string;
   name: string;
+  /** v1.16 mục 18.3: GET có cả phòng ngừng dùng. Thiếu (API cũ) coi như đang dùng. */
+  active?: boolean;
+  userCount?: number;
+}
+
+/** Chức vụ (v1.16 mục 18.4): cùng hình dạng với phòng ban, không mang quyền. */
+export type Position = Department;
+
+/** Phòng ban hoặc chức vụ trong danh mục (màn Phòng ban và chức vụ). */
+export interface OrgItem {
+  code: string;
+  name: string;
+  active: boolean;
+  userCount: number;
+}
+
+export interface GroupMember {
+  id: string;
+  userName: string;
+  fullName: string;
+  status: UserStatus;
+}
+
+/** GroupDto, v1.16 mục 18.5. */
+export interface Group {
+  id: string;
+  name: string;
+  description: string | null;
+  roles: RoleRef[];
+  members: GroupMember[];
+  concurrencyStamp?: string;
+}
+
+export interface GroupRequest {
+  name: string;
+  description: string;
+  roleIds: string[];
+  userIds: string[];
+  concurrencyStamp?: string;
+}
+
+/** SecuritySettingsDto, v1.16 mục 18.1. */
+export interface SecuritySettings {
+  sessionMinutes: number;
+  slidingSession: boolean;
+  lockoutAttempts: number;
+  lockoutMinutes: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  concurrencyStamp?: string;
+}
+
+export type LoginResult = 'success' | 'failure' | 'locked' | 'logout';
+
+/** LoginHistoryDto, v1.16 mục 18.2. */
+export interface LoginHistoryEntry {
+  at: string;
+  userName: string;
+  result: LoginResult;
+  ip: string | null;
+  userAgent: string | null;
+  detail: string | null;
+}
+
+export interface LoginHistoryPage {
+  items: LoginHistoryEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface LoginHistoryQuery {
+  from: string;
+  to: string;
+  user: string;
+  /** `success,failure`; rỗng = mọi kết quả. */
+  result: string;
+  page: number;
+  pageSize: number;
 }
 
 export type UserStatus = 'active' | 'disabled' | 'locked';
@@ -23,6 +102,10 @@ export interface UserSummary {
   lastLoginAt: string | null;
   /** Contract mục 6: gửi lại khi PUT để server phát hiện người khác vừa sửa. Backend cũ chưa có. */
   concurrencyStamp?: string;
+  /** v1.16 mục 18.4. Thiếu (API cũ) coi như null. */
+  position?: Department | null;
+  /** v1.16 mục 18.5: chỉ đọc, thành viên sửa ở form nhóm. */
+  groups?: RoleRef[];
 }
 
 export interface CreateUserRequest {
@@ -30,6 +113,8 @@ export interface CreateUserRequest {
   fullName: string;
   departmentCode: string | null;
   roleIds: string[];
+  /** v1.16 mục 18.4: không gửi ở PUT là giữ nguyên chức vụ. */
+  positionCode?: string | null;
 }
 
 export type UpdateUserRequest = Omit<CreateUserRequest, 'userName'> & { concurrencyStamp?: string };
@@ -47,6 +132,8 @@ export interface Role {
   userCount: number;
   system: boolean;
   concurrencyStamp?: string;
+  /** v1.16 mục 18.5: số nhóm đang gắn vai trò này. Thiếu (API cũ) coi như 0. */
+  groupCount?: number;
 }
 
 export interface RoleRequest {
@@ -62,6 +149,8 @@ export interface AuditEntry {
   action: string;
   detail: string;
   ip: string | null;
+  /** v1.16 mục 18.2; dòng cũ null. */
+  userAgent?: string | null;
 }
 
 export interface AuditPage {
@@ -78,7 +167,7 @@ export interface AuditQuery {
   pageSize: number;
 }
 
-export type AdminArea = 'users' | 'roles' | 'audit';
+export type AdminArea = 'users' | 'groups' | 'roles' | 'org' | 'audit' | 'settings';
 
 /** Phần của MeDto mà trang quản trị cần. */
 export interface MeLite {
@@ -110,6 +199,9 @@ export const PERM = {
   adminUsers: 'admin:users',
   adminRoles: 'admin:roles',
   adminAudit: 'admin:audit',
+  adminSettings: 'admin:settings',
+  adminOrg: 'admin:org',
+  adminGroups: 'admin:groups',
 } as const;
 
 /** Quyền mà vai trò hệ thống luôn phải giữ (contract mục 6, `system_role`). */
@@ -124,6 +216,9 @@ const ADMIN_NAMES: Record<string, string> = {
   [PERM.adminUsers]: 'quản lý tài khoản',
   [PERM.adminRoles]: 'quản lý vai trò',
   [PERM.adminAudit]: 'xem nhật ký',
+  [PERM.adminSettings]: 'cài đặt bảo mật',
+  [PERM.adminOrg]: 'phòng ban và chức vụ',
+  [PERM.adminGroups]: 'nhóm người dùng',
 };
 
 /** Mã lá báo cáo `<module>.<báo cáo>.<view|export>`; mã khác (phạm vi, đồng bộ, quản trị) trả null. */
@@ -175,4 +270,21 @@ export const AUDIT_LABELS: Record<string, string> = {
   'sync.tos': 'Đồng bộ TOS',
   'vessel.period': 'Sửa kỳ ghi nhận chuyến tàu',
   'sync.schedule': 'Sửa lịch đồng bộ tự động',
+  // v1.16 mục 18.6
+  'settings.update': 'Sửa cài đặt bảo mật',
+  'department.create': 'Thêm phòng ban',
+  'department.update': 'Sửa phòng ban',
+  'position.create': 'Thêm chức vụ',
+  'position.update': 'Sửa chức vụ',
+  'group.create': 'Thêm nhóm',
+  'group.update': 'Sửa nhóm',
+  'group.delete': 'Xoá nhóm',
+};
+
+/** `result` của lịch sử đăng nhập (v1.16 mục 18.2), cùng nhãn với nhật ký. */
+export const LOGIN_RESULT_LABELS: Record<LoginResult, string> = {
+  success: 'Đăng nhập',
+  failure: 'Đăng nhập thất bại',
+  locked: 'Tạm khoá do nhập sai',
+  logout: 'Đăng xuất',
 };

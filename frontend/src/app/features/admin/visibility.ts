@@ -2,7 +2,7 @@
 // Không import Angular, để chạy spec bằng esbuild + node:test.
 
 export type DataTab = 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance';
-export type AdminPage = 'users' | 'roles' | 'audit';
+export type AdminPage = 'users' | 'groups' | 'roles' | 'org' | 'audit' | 'settings';
 export type DataModule = 'container' | 'roro' | 'finance' | 'hr';
 
 export interface Visibility {
@@ -48,7 +48,8 @@ export function computeVisibility(perms: ReadonlySet<string>, departmentCode: st
   if (others.includes('roro')) modules.push('roro');
   if (others.includes('finance')) modules.push('finance');
   if (others.includes('workforce')) modules.push('hr');
-  const admin = (['users', 'roles', 'audit'] as const).filter(a => perms.has(`admin:${a}`));
+  // Thứ tự trang quản trị của contract v1.16 mục 18.6.
+  const admin = (['users', 'groups', 'roles', 'org', 'audit', 'settings'] as const).filter(a => perms.has(`admin:${a}`));
   return {
     tabs: others.length ? ['overview', ...others] : [],
     modules,

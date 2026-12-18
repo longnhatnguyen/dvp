@@ -1,0 +1,90 @@
+<div class="page-head">
+  <h1>Cài đặt bảo mật</h1>
+  @if (loaded()) { <span class="page-head__period">{{ lastChange() }}</span> }
+  @if (settings.isLoading()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>{{ loaded() ? 'Đang cập nhật…' : 'Đang tải…' }}</span> }
+</div>
+
+<p class="notice" role="status">
+  @if (notice()) { <app-icon name="good" [size]="16" />{{ notice() }} }
+</p>
+
+@if (!loaded() && loadFailure(); as f) {
+  <div class="card error-box" role="alert">
+    <app-icon [name]="f.forbidden ? 'lock' : 'critical'" [size]="22" />
+    <div>
+      <b>{{ f.forbidden ? 'Không có quyền sửa cài đặt bảo mật' : 'Không tải được cài đặt bảo mật' }}</b>
+      <p>{{ f.message }}</p>
+    </div>
+    @if (f.forbidden) {
+      <a class="btn" routerLink="/">Về trang đầu</a>
+    } @else if (f.retry) {
+      <button type="button" class="btn" (click)="settings.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+    }
+  </div>
+} @else if (!loaded()) {
+  <div class="card settings" aria-busy="true" aria-label="Đang tải cài đặt bảo mật">
+    @for (i of [1, 2, 3, 4]; track i) { <div class="skel skel-block"></div> }
+  </div>
+} @else {
+  <form class="card settings" novalidate (submit)="$event.preventDefault(); submit()">
+    <fieldset class="group">
+      <legend>Phiên đăng nhập</legend>
+      <div class="field">
+        <label for="st-sessionMinutes">Hết phiên sau</label>
+        <div class="unit">
+          <input id="st-sessionMinutes" class="input" inputmode="numeric" autocomplete="off" maxlength="3" [value]="raw().sessionMinutes"
+            (input)="setRaw('sessionMinutes', $any($event.target).value)" [attr.aria-invalid]="!!shownErrors().sessionMinutes"
+            aria-describedby="st-sessionMinutes-hint st-sessionMinutes-err" />
+          <span>phút</span>
+        </div>
+        <p class="field__hint" id="st-sessionMinutes-hint">{{ ranges.sessionMinutes.min }}–{{ ranges.sessionMinutes.max }} phút</p>
+        @if (shownErrors().sessionMinutes; as e) { <p class="field__error" id="st-sessionMinutes-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+      </div>
+      <label class="opt">
+        <input type="checkbox" [checked]="sliding()" (change)="setSliding($any($event.target).checked)" aria-describedby="st-sliding-hint" />
+        <span>
+          <span class="opt__name">Tự gia hạn khi đang dùng</span>
+          <span class="opt__hint" id="st-sliding-hint">{{ sliding() ? 'Phiên tính lại từ lần thao tác gần nhất.' : 'Phiên hết hạn đúng thời gian trên, kể cả khi đang dùng.' }}</span>
+        </span>
+      </label>
+      @if (shownErrors().slidingSession; as e) { <p class="field__error"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+    </fieldset>
+
+    <fieldset class="group">
+      <legend>Khoá tạm khi nhập sai mật khẩu</legend>
+      <div class="pair">
+        <div class="field">
+          <label for="st-lockoutAttempts">Khoá sau</label>
+          <div class="unit">
+            <input id="st-lockoutAttempts" class="input" inputmode="numeric" autocomplete="off" maxlength="2" [value]="raw().lockoutAttempts"
+              (input)="setRaw('lockoutAttempts', $any($event.target).value)" [attr.aria-invalid]="!!shownErrors().lockoutAttempts"
+              aria-describedby="st-lockoutAttempts-hint st-lockoutAttempts-err" />
+            <span>lần sai</span>
+          </div>
+          <p class="field__hint" id="st-lockoutAttempts-hint">{{ ranges.lockoutAttempts.min }}–{{ ranges.lockoutAttempts.max }} lần</p>
+          @if (shownErrors().lockoutAttempts; as e) { <p class="field__error" id="st-lockoutAttempts-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+        </div>
+        <div class="field">
+          <label for="st-lockoutMinutes">Thời gian khoá</label>
+          <div class="unit">
+            <input id="st-lockoutMinutes" class="input" inputmode="numeric" autocomplete="off" maxlength="2" [value]="raw().lockoutMinutes"
+              (input)="setRaw('lockoutMinutes', $any($event.target).value)" [attr.aria-invalid]="!!shownErrors().lockoutMinutes"
+              aria-describedby="st-lockoutMinutes-hint st-lockoutMinutes-err" />
+            <span>phút</span>
+          </div>
+          <p class="field__hint" id="st-lockoutMinutes-hint">{{ ranges.lockoutMinutes.min }}–{{ ranges.lockoutMinutes.max }} phút</p>
+          @if (shownErrors().lockoutMinutes; as e) { <p class="field__error" id="st-lockoutMinutes-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+        </div>
+      </div>
+    </fieldset>
+
+    <div aria-live="assertive">
+      @if (formError(); as e) { <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ e }}</p></div> }
+    </div>
+
+    <div class="foot">
+      <button type="button" class="btn" (click)="reset()" [disabled]="busy() || !dirty()">Huỷ thay đổi</button>
+      <button type="submit" class="btn btn--primary" [disabled]="busy() || !dirty()">{{ busy() ? 'Đang lưu…' : 'Lưu cài đặt' }}</button>
+    </div>
+  </form>
+}

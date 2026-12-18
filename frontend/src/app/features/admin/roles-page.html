@@ -146,7 +146,7 @@
     <app-admin-dialog #dd [heading]="'Xoá vai trò ' + d.role.name + '?'" [busy]="busy()" (closed)="dialog.set(null)">
       <ul class="consequences">
         <li>Vai trò bị xoá hẳn, không khôi phục được. Muốn dùng lại phải tạo lại từ đầu.</li>
-        <li>Hiện không có tài khoản nào mang vai trò này.</li>
+        <li>Hiện không có tài khoản hay nhóm nào mang vai trò này.</li>
       </ul>
       <div aria-live="assertive">
         @if (d.error) { <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ d.error }}</p></div> }

@@ -54,7 +54,8 @@ describe('homePath (contract mục 10)', () => {
     assert.equal(homePath(ACCOUNTS['admin']), '/quan-tri/tai-khoan');
     assert.equal(homePath(ACCOUNTS['bgd']), '/tong-quan');
     assert.equal(homePath(ACCOUNTS['nhansu']), '/tong-quan');
-    assert.equal(homePath({ ...ACCOUNTS['admin'], admin: ['audit'] }), '/quan-tri/nhat-ky');
+    // v1.16 mục 18.6: quyền audit mở cả Lịch sử đăng nhập lẫn Nhật ký; Lịch sử đăng nhập đứng trước.
+    assert.equal(homePath({ ...ACCOUNTS['admin'], admin: ['audit'] }), '/quan-tri/lich-su-dang-nhap');
     assert.equal(homePath({ ...ACCOUNTS['admin'], admin: [] }), '/khong-co-quyen');
     assert.equal(homePath(null), '/dang-nhap');
   });
@@ -62,7 +63,7 @@ describe('homePath (contract mục 10)', () => {
 
 describe('openableScreens khớp cột "Thấy" ở contract mục 9', () => {
   const expected: Record<string, string[]> = {
-    admin: ['Quản lý tài khoản', 'Quản lý vai trò', 'Xem nhật ký'],
+    admin: ['Quản lý tài khoản', 'Quản lý vai trò', 'Lịch sử đăng nhập', 'Xem nhật ký'],
     bgd: ['Tổng quan', 'Sản lượng', 'Hiệu suất khai thác', 'Nhân sự & Lương', 'Tài chính'],
     'tp.khaithac': ['Tổng quan', 'Sản lượng', 'Hiệu suất khai thác', 'Nhân sự & Lương'],
     'tp.kythuat': ['Tổng quan', 'Hiệu suất khai thác', 'Nhân sự & Lương'],
@@ -83,7 +84,7 @@ describe('canOpen / requirementOf', () => {
     assert.equal(canOpen(kt, '/khong-co-quyen'), true);
     assert.equal(canOpen(ACCOUNTS['admin'], '/quan-tri/nhat-ky'), true);
     assert.equal(canOpen(null, '/tong-quan'), false);
-    assert.deepEqual(requirementOf('/quan-tri/tai-khoan/'), { kind: 'admin', area: 'users' });
+    assert.deepEqual(requirementOf('/quan-tri/tai-khoan/'), { kind: 'admin', area: 'users', label: 'Quản lý tài khoản' });
     assert.equal(requirementOf('/doi-mat-khau'), null);
   });
   test('v1.15 /yeu-thich: cần ít nhất 1 tab số liệu (contract mục 10)', () => {
@@ -266,5 +267,53 @@ describe('menu theo module (contract v1.9 mục 10)', () => {
   });
   test('API cũ chưa có modules: theo tabs như trước', () => {
     assert.deepEqual(keys(['overview', 'operations']), ['overview', 'container']);
+  });
+});
+
+describe('v1.16 mục 18.6: quyền quản trị mới, thứ tự trang quản trị', () => {
+  const all: Me = { ...ACCOUNTS['admin'], admin: ['settings', 'audit', 'org', 'roles', 'groups', 'users'], permissions: ['data.sync'] };
+
+  test('thứ tự menu và trang đầu: tài khoản, nhóm, vai trò, phòng ban và chức vụ, lịch sử đăng nhập, nhật ký, cài đặt, rồi đồng bộ', () => {
+    assert.deepEqual(openableScreens(all).map(s => s.path), [
+      '/quan-tri/tai-khoan', '/quan-tri/nhom', '/quan-tri/vai-tro', '/quan-tri/to-chuc', '/quan-tri/lich-su-dang-nhap',
+      '/quan-tri/nhat-ky', '/quan-tri/cai-dat', '/quan-tri/dong-bo', '/quan-tri/ky-ghi-nhan',
+    ]);
+  });
+
+  test('trang đầu là trang quản trị đầu tiên được phép, không phụ thuộc thứ tự của me.admin', () => {
+    const only = (admin: Me['admin']) => homePath({ ...ACCOUNTS['admin'], admin });
+    assert.equal(only(['settings', 'groups']), '/quan-tri/nhom');
+    assert.equal(only(['settings', 'org']), '/quan-tri/to-chuc');
+    assert.equal(only(['settings']), '/quan-tri/cai-dat');
+    assert.equal(only(['audit', 'roles']), '/quan-tri/vai-tro');
+    // Có màn số liệu thì vẫn về màn số liệu đầu tiên.
+    assert.equal(homePath({ ...ACCOUNTS['bgd'], admin: ['groups', 'org', 'settings'] }), '/tong-quan');
+    // Chỉ có data.sync sau các trang quản trị: settings đứng trước đồng bộ.
+    assert.equal(homePath({ ...ACCOUNTS['admin'], admin: ['settings'], permissions: ['data.sync'] }), '/quan-tri/cai-dat');
+  });
+
+  test('guard: mỗi màn mới cần đúng quyền của nó (adminGuard dùng canOpen/requirementOf)', () => {
+    const cases: [string, Me['admin'][number]][] = [
+      ['/quan-tri/nhom', 'groups'],
+      ['/quan-tri/to-chuc', 'org'],
+      ['/quan-tri/cai-dat', 'settings'],
+      ['/quan-tri/lich-su-dang-nhap', 'audit'],
+    ];
+    for (const [path, area] of cases) {
+      assert.equal(requirementOf(path)?.kind, 'admin', path);
+      assert.equal(canOpen({ ...ACCOUNTS['admin'], admin: [area] }, path), true, `${path} với ${area}`);
+      const others = (['users', 'groups', 'roles', 'org', 'audit', 'settings'] as const).filter(a => a !== area);
+      assert.equal(canOpen({ ...ACCOUNTS['admin'], admin: [...others] }, path), false, `${path} thiếu ${area}`);
+    }
+    // Quyền mới không mở trang cũ.
+    assert.equal(canOpen({ ...ACCOUNTS['admin'], admin: ['groups', 'org', 'settings'] }, '/quan-tri/tai-khoan'), false);
+    assert.equal(canOpen({ ...ACCOUNTS['admin'], admin: ['groups', 'org', 'settings'] }, '/quan-tri/nhat-ky'), false);
+  });
+
+  test('nhãn màn cho trang "không có quyền": hai trang chung quyền audit vẫn đúng tên', () => {
+    assert.equal(requirementLabel(requirementOf('/quan-tri/lich-su-dang-nhap')), 'Lịch sử đăng nhập');
+    assert.equal(requirementLabel(requirementOf('/quan-tri/nhat-ky')), 'Xem nhật ký');
+    assert.equal(requirementLabel(requirementOf('/quan-tri/to-chuc')), 'Phòng ban và chức vụ');
+    assert.equal(safeReturnUrl('/quan-tri/cai-dat'), '/quan-tri/cai-dat');
   });
 });

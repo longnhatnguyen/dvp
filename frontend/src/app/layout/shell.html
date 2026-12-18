@@ -33,7 +33,8 @@
       }
       <!-- Contract 17.3: "Yêu thích" ngay dưới Tổng quan; tài khoản không có Tổng quan thì đứng đầu (xem order). -->
       @if (favorites() && !hasOverview()) { <ng-container *ngTemplateOutlet="favLink" /> }
-      @for (g of [{ id: 'nav-data', label: 'Dữ liệu', pages: dataPages() }, { id: 'nav-admin', label: 'Quản trị', pages: adminPages() }]; track g.id) {
+      <!-- Contract v1.16 mục 18.6: trang quản trị trước, đồng bộ sau. -->
+      @for (g of [{ id: 'nav-admin', label: 'Quản trị', pages: adminPages() }, { id: 'nav-data', label: 'Dữ liệu', pages: dataPages() }]; track g.id) {
         @if (g.pages.length) {
           <div class="nav__group" role="group" [attr.aria-labelledby]="g.id" [class.nav__group--desktop]="modules().length > 0">
             <p class="nav__heading" [id]="g.id">{{ g.label }}</p>

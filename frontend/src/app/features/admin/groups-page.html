@@ -1,0 +1,108 @@
+<div class="page-head">
+  <h1>Nhóm người dùng</h1>
+  @if (groups.hasValue()) { <span class="page-head__period">{{ list().length }} nhóm</span> }
+  @if (groups.isLoading()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>{{ groups.hasValue() ? 'Đang cập nhật…' : 'Đang tải…' }}</span> }
+  <button type="button" class="btn btn--primary head-action" (click)="open({ kind: 'form', groupId: null })" [disabled]="!groups.hasValue()">
+    <app-icon name="adminPlus" [size]="16" />Thêm nhóm
+  </button>
+</div>
+
+<p class="notice" role="status">
+  @if (notice()) { <app-icon name="good" [size]="16" />{{ notice() }} }
+</p>
+
+@if (!groups.hasValue() && loadFailure(); as f) {
+  <div class="card error-box" role="alert">
+    <app-icon [name]="f.forbidden ? 'lock' : 'critical'" [size]="22" />
+    <div>
+      <b>{{ f.forbidden ? 'Không có quyền quản lý nhóm' : 'Không tải được danh sách nhóm' }}</b>
+      <p>{{ f.message }}</p>
+    </div>
+    @if (f.forbidden) {
+      <a class="btn" routerLink="/">Về trang đầu</a>
+    } @else if (f.retry) {
+      <button type="button" class="btn" (click)="groups.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+    }
+  </div>
+} @else if (!groups.hasValue()) {
+  <div class="card" aria-busy="true" aria-label="Đang tải danh sách nhóm">
+    @for (i of [1, 2, 3, 4, 5]; track i) { <div class="skel skel-block"></div> }
+  </div>
+} @else if (list().length === 0) {
+  <div class="card empty">
+    <p>Chưa có nhóm nào.</p>
+    <button type="button" class="btn btn--primary" (click)="open({ kind: 'form', groupId: null })"><app-icon name="adminPlus" [size]="16" />Thêm nhóm</button>
+  </div>
+} @else {
+  <section class="card" aria-labelledby="groups-title">
+    <h2 id="groups-title" class="sr-only">Danh sách nhóm</h2>
+    <table class="data-table groups">
+      <thead>
+        <tr>
+          <th scope="col">Nhóm</th>
+          <th scope="col">Vai trò</th>
+          <th scope="col">Thành viên</th>
+          <th scope="col"><span class="sr-only">Thao tác</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (g of list(); track g.id) {
+          <tr>
+            <th scope="row" class="who">
+              <button type="button" class="name" (click)="open({ kind: 'form', groupId: g.id })" [attr.aria-label]="'Sửa nhóm ' + g.name">{{ g.name }}</button>
+              @if (g.description) { <span class="desc">{{ g.description }}</span> }
+            </th>
+            <td data-label="Vai trò" class="wrap">
+              @if (g.roles.length) { {{ roleNames(g) }} } @else { <span class="muted">Chưa có</span> }
+            </td>
+            <td data-label="Thành viên" class="wrap">
+              @if (g.members.length) {
+                <b class="n">{{ g.members.length }}</b> <span class="sub">{{ memberLine(g) }}</span>
+              } @else { <span class="muted">Chưa có</span> }
+            </td>
+            <td class="actions">
+              <div class="actions__in">
+                <button type="button" class="icon-btn" (click)="open({ kind: 'form', groupId: g.id })" [attr.aria-label]="'Sửa nhóm ' + g.name">
+                  <app-icon name="adminPencil" [size]="16" />
+                </button>
+                <button type="button" class="icon-btn" (click)="open({ kind: 'delete', group: g })" [attr.aria-label]="'Xoá nhóm ' + g.name">
+                  <app-icon name="adminTrash" [size]="16" />
+                </button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+}
+
+@if (dialog(); as d) {
+  @if (d.kind === 'form') {
+    @if (formReady()) {
+      <app-group-form [group]="formGroup()" [groups]="list()" [roles]="roles.hasValue() ? roles.value() : null"
+        [users]="users.hasValue() ? users.value() : null" [actorSystem]="actorSystem()" [listLoading]="groups.isLoading()"
+        (saved)="onSaved($event)" (stale)="groups.reload()" (closed)="dialog.set(null)" />
+    } @else {
+      <app-admin-dialog heading="Nhóm" (closed)="dialog.set(null)">
+        <p role="status">Đang tải danh sách vai trò và tài khoản…</p>
+      </app-admin-dialog>
+    }
+  } @else {
+    <app-admin-dialog #dd [heading]="'Xoá nhóm ' + d.group.name + '?'" [busy]="busy()" (closed)="dialog.set(null)">
+      <ul class="consequences">
+        <li>Nhóm bị xoá hẳn, không khôi phục được.</li>
+        @if (d.group.members.length) {
+          <li>{{ d.group.members.length }} thành viên mất quyền có từ nhóm này trong ≤ 1 phút; vai trò gán thẳng giữ nguyên.</li>
+        }
+      </ul>
+      <div aria-live="assertive">
+        @if (d.error) { <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ d.error }}</p></div> }
+      </div>
+      <div actions>
+        <button type="button" class="btn" (click)="dd.close()" [disabled]="busy()" autofocus>Huỷ</button>
+        <button type="button" class="btn btn--danger" (click)="remove()" [disabled]="busy() || !!d.error">{{ busy() ? 'Đang xoá…' : 'Xoá nhóm' }}</button>
+      </div>
+    </app-admin-dialog>
+  }
+}

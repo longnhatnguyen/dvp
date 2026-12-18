@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { Icon } from '../../shared/icon';
 import { ADMIN_PERM_REASON, AdminApi, CONFLICT_MESSAGES, ROLE_CONFLICT, loadError, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
-import { ADMIN_TARGET_REASON, adminTargetReadOnly, sameRoleContent } from './admin-rules';
+import { ADMIN_TARGET_REASON, adminTargetReadOnly, roleInGroupBlocked, sameRoleContent } from './admin-rules';
 import { Role, SYSTEM_LOCKED } from './admin.models';
 import { PermTreeField } from './perm-tree-field';
 import { PermissionTree, indexTree, missingScope, toPayload, treeChanges, unknownCodes } from './permission-tree';
@@ -77,6 +77,9 @@ export class RoleForm {
   protected readonly serverErrors = signal<Partial<Record<Field, string>>>({});
 
   protected readonly isSystem = computed(() => !!this.role()?.system);
+  /** Vai trò đang gắn với nhóm mà vừa thêm quyền quản trị: server sẽ trả 409 role_in_group (contract 18.5). */
+  protected readonly inGroupBlocked = computed(() => roleInGroupBlocked(this.role(), this.perms()));
+  protected readonly roleInGroupMessage = CONFLICT_MESSAGES['role_in_group'];
   protected readonly heading = computed(() => {
     const r = this.role();
     if (!r) return 'Thêm vai trò';
@@ -189,7 +192,7 @@ export class RoleForm {
   }
 
   protected async submit(): Promise<void> {
-    if (this.busy() || this.readOnly()) return;
+    if (this.busy() || this.readOnly() || this.inGroupBlocked()) return;
     this.submitted.set(true);
     this.formError.set(null);
     this.reloaded.set(null);
@@ -232,7 +235,7 @@ export class RoleForm {
             ? ADMIN_PERM_REASON
             : problemMessage(p, 'Vai trò này không còn tồn tại. Có thể người khác vừa xoá nó.'),
         );
-      // temporary_password không do bản cũ: không tải lại danh sách.
+      // temporary_password không do bản cũ: không tải lại danh sách. role_in_group: tải lại để biết số nhóm mới nhất.
       if (p.status === 404 || (p.status === 409 && p.code !== 'temporary_password')) this.stale.emit();
     } finally {
       this.busy.set(false);

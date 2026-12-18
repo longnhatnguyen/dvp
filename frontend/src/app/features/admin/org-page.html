@@ -1,0 +1,79 @@
+<div class="page-head">
+  <h1>Phòng ban và chức vụ</h1>
+  @if (busy()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>Đang tải…</span> }
+</div>
+
+<p class="notice" role="status">
+  @if (notice()) { <app-icon name="good" [size]="16" />{{ notice() }} }
+</p>
+
+<div class="grid">
+  @for (s of sections; track s.kind) {
+    <section class="card" [attr.aria-labelledby]="'org-' + s.kind">
+      <div class="sec-head">
+        <h2 [id]="'org-' + s.kind">{{ s.title }}</h2>
+        @if (s.res.hasValue()) { <span class="muted count">{{ countActive(s) }}</span> }
+        <button type="button" class="btn head-action" (click)="open(s.kind, null)" [disabled]="!s.res.hasValue()">
+          <app-icon name="adminPlus" [size]="16" />Thêm {{ s.noun }}
+        </button>
+      </div>
+
+      @if (!s.res.hasValue() && failure(s); as f) {
+        <div class="error-box error-box--inline" role="alert">
+          <app-icon [name]="f.forbidden ? 'lock' : 'critical'" [size]="22" />
+          <div>
+            <b>{{ f.forbidden ? 'Không có quyền xem ' + s.noun : 'Không tải được danh mục ' + s.noun }}</b>
+            <p>{{ f.message }}</p>
+          </div>
+          @if (f.forbidden) {
+            <a class="btn" routerLink="/">Về trang đầu</a>
+          } @else if (f.retry) {
+            <button type="button" class="btn" (click)="s.res.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+          }
+        </div>
+      } @else if (!s.res.hasValue()) {
+        <div aria-busy="true" [attr.aria-label]="'Đang tải danh mục ' + s.noun">
+          @for (i of [1, 2, 3, 4, 5]; track i) { <div class="skel skel-block"></div> }
+        </div>
+      } @else if (list(s).length === 0) {
+        <div class="empty">
+          <p>Chưa có {{ s.noun }} nào.</p>
+          <button type="button" class="btn btn--primary" (click)="open(s.kind, null)"><app-icon name="adminPlus" [size]="16" />Thêm {{ s.noun }}</button>
+        </div>
+      } @else {
+        <table class="data-table org">
+          <thead>
+            <tr>
+              <th scope="col" class="c-code">Mã</th>
+              <th scope="col">Tên</th>
+              <th scope="col" class="num">Tài khoản</th>
+              <th scope="col"><span class="sr-only">Thao tác</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (it of list(s); track it.code) {
+              <tr [class.off]="it.active === false">
+                <td class="c-code" translate="no">{{ it.code }}</td>
+                <th scope="row" class="name">
+                  {{ it.name }}
+                  @if (it.active === false) { <span class="badge badge--off">Ngừng dùng</span> }
+                </th>
+                <td class="num" data-label="Tài khoản">{{ it.userCount }}</td>
+                <td class="actions">
+                  <button type="button" class="icon-btn" (click)="open(s.kind, it)" [attr.aria-label]="'Sửa ' + s.noun + ' ' + it.name">
+                    <app-icon name="adminPencil" [size]="16" />
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
+</div>
+
+@if (dialog(); as d) {
+  <app-org-form [kind]="d.kind" [item]="d.item" [items]="list(sectionOf(d.kind))" (saved)="onSaved(d.kind, $event)"
+    (stale)="sectionOf(d.kind).res.reload()" (closed)="dialog.set(null)" />
+}

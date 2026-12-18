@@ -50,3 +50,5 @@
   .users .actions { position: absolute; top: 8px; right: 0; width: auto; padding: 0; }
   .actions__in { flex-direction: column-reverse; align-items: flex-end; }
 }
+.filter { flex: 0 1 200px; min-width: 0; }
+@container (max-width: 760px) { .filter { flex: 1 1 160px; } }

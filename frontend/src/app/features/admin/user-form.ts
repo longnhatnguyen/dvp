@@ -2,20 +2,22 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { Icon } from '../../shared/icon';
 import { ADMIN_PERM_REASON, AdminApi, CONFLICT_MESSAGES, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
-import { ADMIN_TARGET_REASON, adminTargetReadOnly, sameUserContent, savedUserPermissions } from './admin-rules';
-import { Department, PERM, Role, UserSummary, describePermissions, hasAdminPerm } from './admin.models';
+import { ADMIN_TARGET_REASON, adminTargetReadOnly, assignableOptions, sameUserContent, savedUserPermissions } from './admin-rules';
+import { Department, Group, PERM, Position, Role, UserSummary, describePermissions, hasAdminPerm } from './admin.models';
 import { TempPassword } from './temp-password';
 import { TABS } from '../../core/tabs';
 import { AdminPage, Visibility, computeVisibility, diffLabels, permissionsOf } from './visibility';
 import { AUTO_REQUESTER } from '../sync/sync-schedule-rules';
 
-const ADMIN_LABEL: Record<AdminPage, string> = { users: 'Tài khoản', roles: 'Vai trò', audit: 'Nhật ký' };
+const ADMIN_LABEL: Record<AdminPage, string> = {
+  users: 'Tài khoản', groups: 'Nhóm', roles: 'Vai trò', org: 'Phòng ban, chức vụ', audit: 'Lịch sử đăng nhập, Nhật ký', settings: 'Cài đặt',
+};
 /** Trang của quyền `data.sync` (contract v1.9), cùng tên với menu. */
 const SYNC_LABELS = ['Đồng bộ dữ liệu', 'Kỳ ghi nhận chuyến tàu'];
 
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 
-type Field = 'userName' | 'fullName' | 'departmentCode' | 'roleIds';
+type Field = 'userName' | 'fullName' | 'departmentCode' | 'positionCode' | 'roleIds';
 
 /**
  * Tạo hoặc sửa một tài khoản. Lỗi hiện ngay dưới ô sai; lỗi chung nằm trên nút lưu (role="alert").
@@ -34,6 +36,10 @@ export class UserForm {
   readonly users = input.required<UserSummary[]>();
   readonly roles = input.required<Role[]>();
   readonly departments = input.required<Department[]>();
+  /** v1.16 mục 18.4. null: không tải được danh mục chức vụ, ô chỉ đọc và không gửi `positionCode` (giữ nguyên). */
+  readonly positions = input<Position[] | null>(null);
+  /** v1.16 mục 18.5: để "Tài khoản này sẽ thấy" tính cả vai trò qua nhóm. null: không tải được, chỉ tính vai trò gán thẳng. */
+  readonly groups = input<Group[] | null>(null);
   readonly selfUserName = input<string | null>(null);
   /** Người thao tác giữ vai trò hệ thống: mới được gán, gỡ vai trò có quyền quản trị (contract mục 6). */
   readonly actorSystem = input(false);
@@ -50,6 +56,7 @@ export class UserForm {
   protected readonly userName = signal('');
   protected readonly fullName = signal('');
   protected readonly departmentCode = signal<string | null>(null);
+  protected readonly positionCode = signal<string | null>(null);
   protected readonly roleIds = signal<string[]>([]);
 
   protected readonly busy = signal(false);
@@ -85,6 +92,11 @@ export class UserForm {
   );
   protected readonly anyLocked = computed(() => this.roleOptions().some(r => r.locked));
 
+  /** Chỉ phòng / chức vụ đang dùng, cộng giá trị đang lưu của tài khoản dù đã ngừng dùng (contract 18.3, 18.4). */
+  protected readonly departmentOptions = computed(() => assignableOptions(this.departments(), this.user()?.department?.code ?? null));
+  protected readonly positionOptions = computed(() => assignableOptions(this.positions() ?? [], this.user()?.position?.code ?? null));
+  protected readonly groupNames = computed(() => (this.user()?.groups ?? []).map(g => g.name).join(', '));
+
   /** concurrencyStamp gửi lại khi PUT (contract mục 6): luôn đi cùng đúng bản đã nạp vào các ô. */
   private readonly stamp = signal<string | undefined>(undefined);
 
@@ -92,6 +104,15 @@ export class UserForm {
     const ids = new Set(this.roleIds());
     return new Set(this.roles().filter(r => ids.has(r.id)).flatMap(r => r.permissions));
   });
+
+  /** Quyền có từ nhóm của tài khoản (chỉ đọc ở form này, contract 18.5). */
+  private readonly groupPerms = computed(() => {
+    const mine = new Set((this.user()?.groups ?? []).map(g => g.id));
+    const roleIds = (this.groups() ?? []).filter(g => mine.has(g.id)).flatMap(g => g.roles.map(r => r.id));
+    return permissionsOf(roleIds, this.roles());
+  });
+  /** Quyền hiệu lực: vai trò gán thẳng cộng vai trò qua nhóm (contract 18.5 sửa 4.2). */
+  private readonly effectivePerms = computed(() => new Set([...this.selectedPerms(), ...this.groupPerms()]));
 
   /** Contract mục 6: có vai trò chứa `hr.scope.own` thì phải có phòng ban. */
   protected readonly needsDepartment = computed(() => this.selectedPerms().has(PERM.scopeOwn) && !this.departmentCode());
@@ -107,10 +128,12 @@ export class UserForm {
   });
 
   // ----- Xem trước "tài khoản này sẽ thấy" (P1-9), tính thuần theo contract mục 4 -----
-  protected readonly visibility = computed(() => computeVisibility(this.selectedPerms(), this.departmentCode()));
+  protected readonly visibility = computed(() => computeVisibility(this.effectivePerms(), this.departmentCode()));
   private readonly savedVisibility = computed(() => {
     const u = this.user();
-    return u ? computeVisibility(permissionsOf(u.roles.map(r => r.id), this.roles()), u.department?.code ?? null) : null;
+    if (!u) return null;
+    const saved = new Set([...permissionsOf(u.roles.map(r => r.id), this.roles()), ...this.groupPerms()]);
+    return computeVisibility(saved, u.department?.code ?? null);
   });
   protected readonly preview = computed(() => {
     const v = this.visibility();
@@ -210,6 +233,7 @@ export class UserForm {
     this.userName.set(u?.userName ?? '');
     this.fullName.set(u?.fullName ?? '');
     this.departmentCode.set(u?.department?.code ?? null);
+    this.positionCode.set(u?.position?.code ?? null);
     this.roleIds.set(u?.roles.map(r => r.id) ?? []);
   }
 
@@ -225,6 +249,10 @@ export class UserForm {
     this.departmentCode.set(v || null);
     this.clearServer('departmentCode');
   }
+  protected setPosition(v: string): void {
+    this.positionCode.set(v || null);
+    this.clearServer('positionCode');
+  }
   protected toggleRole(id: string, on: boolean): void {
     if (this.readOnly() || this.roleOptions().find(r => r.id === id)?.locked) return;
     this.roleIds.update(ids => (on ? [...ids, id] : ids.filter(x => x !== id)));
@@ -238,12 +266,18 @@ export class UserForm {
     this.reloaded.set(null);
     const errs = this.errors();
     if (Object.keys(errs).length) {
-      const first = (['userName', 'fullName', 'departmentCode', 'roleIds'] as Field[]).find(f => errs[f]);
+      const first = (['userName', 'fullName', 'departmentCode', 'positionCode', 'roleIds'] as Field[]).find(f => errs[f]);
       document.getElementById(`uf-${first}`)?.focus();
       return;
     }
     this.busy.set(true);
-    const body = { fullName: this.fullName().trim(), departmentCode: this.departmentCode(), roleIds: this.roleIds() };
+    // Không đọc được danh mục chức vụ: không gửi `positionCode`, server giữ nguyên (contract 18.4).
+    const body = {
+      fullName: this.fullName().trim(),
+      departmentCode: this.departmentCode(),
+      roleIds: this.roleIds(),
+      ...(this.positions() ? { positionCode: this.positionCode() } : {}),
+    };
     try {
       const u = this.user();
       if (u) {
@@ -258,7 +292,7 @@ export class UserForm {
     } catch (err) {
       const p = toProblem(err);
       const fieldErrors: Partial<Record<Field, string>> = {};
-      for (const f of ['userName', 'fullName', 'departmentCode', 'roleIds'] as Field[]) {
+      for (const f of ['userName', 'fullName', 'departmentCode', 'positionCode', 'roleIds'] as Field[]) {
         const msgs = p.errors[f];
         if (msgs?.length) fieldErrors[f] = msgs.join(' ');
       }
