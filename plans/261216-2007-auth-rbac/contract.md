@@ -530,6 +530,7 @@ Chấp nhận: người có `admin:users` gán được vai trò số liệu (k�
 | sync.tos | Đồng bộ TOS (v1.4) |
 | vessel.period | Sửa kỳ ghi nhận chuyến tàu (v1.4) |
 | sync.schedule | Sửa lịch đồng bộ tự động (v1.11). `detail`: `"Bật, mỗi 2 giờ"` hoặc `"Tắt"` |
+| (v1.16) | Thêm 8 action ở 18.6: `settings.update`, `department.*`, `position.*`, `group.*` |
 
 ## 8. Dashboard theo quyền
 - `GET /api/meta`: cần đăng nhập. `simulated` luôn `false` (v1.6).
@@ -658,7 +659,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 
 **Trang đầu** chọn theo thứ tự sau:
 1. Tab đầu tiên trong `me.tabs`.
-2. Nếu không có tab nào: trang quản trị đầu tiên được phép (thứ tự tài khoản, vai trò, nhật ký, rồi `/quan-tri/dong-bo` nếu có `data.sync`).
+2. Nếu không có tab nào: trang quản trị đầu tiên được phép (v1.16: thứ tự ở 18.6; trước đó: tài khoản, vai trò, nhật ký, rồi `/quan-tri/dong-bo` nếu có `data.sync`).
 3. Nếu cũng không có quyền quản trị: `/khong-co-quyen`.
 
 **Chuyển trang và giữ trạng thái**
@@ -1093,6 +1094,7 @@ Bảng `auth.Groups` (`Id`, `Name`, `Description`, `ConcurrencyStamp`), `auth.Gr
 | Method, path | Quyền | Request | Response |
 |---|---|---|---|
 | `GET /api/admin/groups` | admin:groups **hoặc** admin:users | | `GroupDto[]` theo tên |
+| `GET /api/admin/users`, `GET /api/admin/roles` | (mở rộng) thêm admin:groups | | Như mục 6, để form nhóm chọn được thành viên và vai trò. Chỉ đọc; ghi vẫn cần quyền như mục 6 |
 | `POST /api/admin/groups` | admin:groups | `{ "name", "description", "roleIds", "userIds" }` | 201 `GroupDto` |
 | `PUT /api/admin/groups/{id}` | admin:groups | như POST, thêm `concurrencyStamp` | 200 `GroupDto` |
 | `DELETE /api/admin/groups/{id}` | admin:groups | | 204 (thành viên mất quyền từ nhóm) |
