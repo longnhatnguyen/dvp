@@ -352,6 +352,278 @@ namespace DvpDashboard.Api.Migrations.Port
                         });
                 });
 
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosCntrDetailsRow", b =>
+                {
+                    b.Property<decimal>("Id")
+                        .HasColumnType("numeric(18, 0)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTime?>("DateIn")
+                        .HasColumnType("datetime")
+                        .HasColumnName("DateIn");
+
+                    b.Property<DateTime?>("DateOut")
+                        .HasColumnType("datetime")
+                        .HasColumnName("DateOut");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DateOut");
+
+                    b.ToTable("CNTR_DETAILS", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosGateMonitorRow", b =>
+                {
+                    b.Property<Guid>("RowGuid")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("rowguid");
+
+                    b.Property<DateTime?>("TimeIn")
+                        .HasColumnType("datetime")
+                        .HasColumnName("TimeIn");
+
+                    b.Property<DateTime?>("TimeOut")
+                        .HasColumnType("datetime")
+                        .HasColumnName("TimeOut");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("RowGuid");
+
+                    b.HasIndex("TimeIn");
+
+                    b.ToTable("GATE_MONITOR", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosQuayJobRow", b =>
+                {
+                    b.Property<decimal>("Id")
+                        .HasColumnType("numeric(18, 0)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("CntrClass")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)")
+                        .HasColumnName("CntrClass")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("Fdate")
+                        .HasColumnType("datetime")
+                        .HasColumnName("Fdate");
+
+                    b.Property<string>("IsoSztp")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)")
+                        .HasColumnName("ISO_SZTP")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("JobStatus")
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)")
+                        .HasColumnName("Job_Status")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("JobTypeRf")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)")
+                        .HasColumnName("Job_Type_RF")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("OprId")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("OprID")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("ShipKey")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("ShipKey")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)")
+                        .HasColumnName("Status")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Fdate");
+
+                    b.HasIndex("ShipKey", "Fdate");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ShipKey", "Fdate"), new[] { "JobStatus" });
+
+                    b.ToTable("QUAYJOB", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosRoroCargoRow", b =>
+                {
+                    b.Property<Guid>("RowGuid")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("rowguid");
+
+                    b.Property<string>("CargoClass")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)")
+                        .HasColumnName("CargoClass")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("OprId")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("OprID")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("ShipKey")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("ShipKey")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.Property<decimal>("Weight")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("decimal(18,8)")
+                        .HasColumnName("Weight");
+
+                    b.HasKey("RowGuid");
+
+                    b.HasIndex("ShipKey");
+
+                    b.ToTable("RORO_CARGO_DETAILS", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosRoroQuayJobRow", b =>
+                {
+                    b.Property<Guid>("RowGuid")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("rowguid");
+
+                    b.Property<DateTime?>("Fdate")
+                        .HasColumnType("datetime")
+                        .HasColumnName("Fdate");
+
+                    b.Property<string>("JobStatus")
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)")
+                        .HasColumnName("Job_Status")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("JobTypeRf")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)")
+                        .HasColumnName("Job_Type_RF")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("MasterRowGuid")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("MASTER_ROWGUID")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("RowGuid");
+
+                    b.HasIndex("Fdate");
+
+                    b.ToTable("RORO_QUAYJOB", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosSyncWatermark", b =>
+                {
+                    b.Property<string>("TableName")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("UpdateTime")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("TableName");
+
+                    b.ToTable("SyncWatermark", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosVesselScheduleRow", b =>
+                {
+                    b.Property<string>("ShipKey")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("ShipKey")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("Ata")
+                        .HasColumnType("datetime")
+                        .HasColumnName("ATA");
+
+                    b.Property<DateTime?>("Atd")
+                        .HasColumnType("datetime")
+                        .HasColumnName("ATD");
+
+                    b.Property<DateTime?>("BerthDate")
+                        .HasColumnType("datetime")
+                        .HasColumnName("BerthDate");
+
+                    b.Property<string>("BerthNo")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("BERTH_NO")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("OprCd")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("Opr_CD")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("ShipId")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("ShipID")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("ShipVoy")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)")
+                        .HasColumnName("ShipVoy")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("ShipYear")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)")
+                        .HasColumnName("ShipYear")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("ShipKey");
+
+                    b.ToTable("VESSEL_SCHEDULE", "tos");
+                });
+
             modelBuilder.Entity("DvpDashboard.Api.Data.Tos.VesselVisit", b =>
                 {
                     b.Property<string>("ShipKey")

@@ -3,7 +3,10 @@ using DvpDashboard.Tests.Infrastructure;
 
 namespace DvpDashboard.Tests;
 
-/// <summary>Test bắt buộc #12, hồi quy V2: so cùng kỳ tháng 2/2025 phải gồm cả ngày 29/02/2024.</summary>
+/// <summary>
+/// Test bắt buộc #12, hồi quy V2: so cùng kỳ tháng 2/2025 phải gồm cả ngày 29/02/2024. Từ v1.14 chỉ đồng bộ được từ 01/12/2024: số năm
+/// 2024 trước đó là số đã đồng bộ trước v1.14, test ghi thẳng vào DB (<see cref="LegacySync"/>) rồi đồng bộ phần từ 01/12/2024.
+/// </summary>
 public sealed class YoyRegressionTests
 {
     /// <summary>
@@ -21,7 +24,8 @@ public sealed class YoyRegressionTests
             .Invoice("2024-02-29", 234_000)
             .Invoice("2024-03-01", 9_000_000) // ngay sau kỳ: lùi kỳ lệch sang 01/03 cũng phải bị bắt
             .Invoice("2025-02-12", 500_000);
-        await SyncAsync(factory, "2024-01-01", "2025-02-28");
+        await LegacySync.SeedAsync(factory, "2024-01-01", "2024-11-30");
+        await SyncAsync(factory, "2024-12-01", "2025-02-28");
 
         using var viewer = new ApiSession(factory);
         await viewer.LoginAsync(Demo.Bgd, factory.DemoPassword);
@@ -39,13 +43,12 @@ public sealed class YoyRegressionTests
     {
         await using var factory = new TosSyncFactory();
         factory.Tos
-            .Move("2024-02-10", "FEB24A", "DS", "2", 100)
-            .Move("2024-02-29", "FEB24B", "LD", "4", 7)
-            .Ship("FEB24A", atd: "2024-02-11 06:00")
-            .Ship("FEB24B", atd: "2024-02-29 20:00")
             .Move("2025-02-12", "FEB25A", "DS", "2", 40)
             .Ship("FEB25A", atd: "2025-02-13 06:00");
-        await SyncAsync(factory, "2024-01-01", "2025-02-28");
+        await LegacySync.SeedAsync(factory, "2024-01-01", "2024-11-30",
+            LegacySync.Containers("2024-02-10", "FEB24A", "DS", "1", "2", boxes: 100, teu: 100),
+            LegacySync.Containers("2024-02-29", "FEB24B", "LD", "3", "4", boxes: 7, teu: 14));
+        await SyncAsync(factory, "2024-12-01", "2025-02-28");
 
         using var viewer = new ApiSession(factory);
         await viewer.LoginAsync(Demo.Bgd, factory.DemoPassword);

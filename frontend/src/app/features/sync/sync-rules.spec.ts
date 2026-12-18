@@ -22,8 +22,10 @@ describe('validateSyncRange (contract 12.1)', () => {
     assert.ok(validateSyncRange('', '2026-12-18', today).to);
     assert.equal(validateSyncRange('', '2026-12-18', today).from, undefined);
   });
-  test('trước 01/01/2015 báo ở ô "Từ ngày"', () => {
-    assert.match(validateSyncRange('2014-12-31', '', today).from ?? '', /01\/01\/2015/);
+  test('trước 01/12/2024 báo ở ô "Từ ngày"; chỉ nhập "Đến ngày" thì báo ở ô đó', () => {
+    assert.equal(validateSyncRange('2024-11-30', '', today).from, 'Dữ liệu chỉ đồng bộ từ 01/12/2024.');
+    assert.deepEqual(validateSyncRange('', '2024-11-15', today), { to: 'Dữ liệu chỉ đồng bộ từ 01/12/2024.' });
+    assert.deepEqual(validateSyncRange('2024-12-01', '2024-12-31', today), {});
   });
   test('từ ngày sau đến ngày; đến ngày trống thì so với hôm nay', () => {
     assert.ok(validateSyncRange('2026-12-10', '2026-12-01', today).from);
@@ -31,8 +33,10 @@ describe('validateSyncRange (contract 12.1)', () => {
     assert.deepEqual(validateSyncRange('2026-12-17', '', today), {});
   });
   test('khoảng dài hơn 1.096 ngày báo ở ô "Đến ngày"; đúng 1.096 ngày thì được', () => {
-    assert.ok(validateSyncRange('2023-01-01', '2026-01-01', today).to);
-    assert.deepEqual(validateSyncRange('2023-01-01', '2025-12-31', today), {});
+    // Từ mốc 01/12/2024 thì chỉ chạm được giới hạn từ 12/2027: giả lập "hôm nay" ở năm 2028.
+    const later = '2028-01-01';
+    assert.ok(validateSyncRange('2024-12-01', '2027-12-02', later).to);
+    assert.deepEqual(validateSyncRange('2024-12-01', '2027-12-01', later), {});
   });
   test('ngày không có thật bị từ chối', () => {
     assert.ok(validateSyncRange('2026-02-30', '', today).from);

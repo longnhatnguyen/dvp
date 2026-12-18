@@ -40,6 +40,7 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
             e.HasIndex(d => d.Code).IsUnique();
         });
         ConfigureTos(b);
+        TosRawModel.Configure(b);
     }
 
     private static void ConfigureTos(ModelBuilder b)

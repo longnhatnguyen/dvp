@@ -9,11 +9,20 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 - Luật mật khẩu mới: ≥ 6 ký tự, có chữ hoa và ký tự đặc biệt (mục 5).
 - Mục Hàng rời ẩn khỏi menu với mọi người; `/hang-roi` chuyển về trang đầu (mục 10). Hiện lại khi có mã `bulk.*` (phase 5).
 
+**v1.14 (18/12/2026, plan `plans/261218-0815-dong-bo-du-lieu-tho`): chép dòng thô TOS về DB dashboard, tính số ở DB dashboard.** Không đổi endpoint, DTO, quyền hay số trên màn. Đổi cách đồng bộ (mục 12.1, 12.2):
+- Câu đọc TOS chỉ còn `SELECT` cột thô, lọc theo ngày nghiệp vụ hoặc `update_time`. Không `GROUP BY`, `SUM`, `COUNT`, `CASE`, `JOIN`, không lọc `Job_Status` trên TOS. Chỉ 6 bảng phục vụ Container và RoRo, chỉ các cột cần cho số liệu, chép vào schema `tos` của DB dashboard (giữ tên bảng, tên cột gốc).
+- Mỗi lần chạy 2 bước, rồi tính lại số tổng hợp ở DB dashboard (mục 12.1 "Cách chép").
+- Thôi đồng bộ `INV_VAT`, `PR_TIMEKEEPING_DATA` (Tài chính, Nhân sự đang "Đang phát triển"): `revenueRows`, `staffRows` luôn `0`. Số doanh thu, lao động đã đồng bộ trước đó giữ nguyên, đồng bộ không xoá.
+- `POST /api/sync/tos` với `from` trước `2024-12-01`: 400 `validation`, `errors.from` "Dữ liệu chỉ đồng bộ từ 01/12/2024." (thay mốc `2015-01-01`); chỉ gửi `to` mà `to` trước `2024-12-01` thì báo ở `errors.to`, cùng câu. Bản chép thô là gương của TOS, đủ và liền mạch từ 01/12/2024; FE đổi ngày nhỏ nhất của ô "Từ ngày" cho khớp.
+- Không đồng bộ được ngày trước 12/2024, nên so cùng kỳ (`yoy`) của mọi kỳ trong năm 2025 không có số so sánh: kỳ năm 2024 không có số đủ (cả 12/2024 cũng không, vì tháng 12/2024 cần cả tháng 11/2024, mục 8 "Độ phủ"). Trừ khi DB còn số đã đồng bộ trước v1.14 của các ngày đó.
+- Hết hạn chế đã biết của v1.13: chuyến làm hàng xong trước khoảng lấy lại mà TOS nhập ATD muộn thì vẫn được tính lại kỳ ghi nhận (dòng `VESSEL_SCHEDULE` đổi là chuyến được tính lại).
+- Giới hạn đã biết: (1) TOS không có chỉ mục theo ngày hay `update_time`, nên mỗi lần chạy quét cả 4 bảng tác nghiệp (đo 18/12: tổng dưới 5 giây). (2) Dòng ngoài khoảng lấy lại mà TOS sửa không đổi `update_time` (script sửa hàng loạt, job nội bộ), hoặc TOS xoá hẳn, thì chỉ được bắt khi một lần chạy sau có khoảng chứa ngày của dòng đó.
+
 **v1.13 (18/12/2026): chọn số ngày lấy lại khi đồng bộ.** Chỉ thêm:
 - `SyncScheduleRequest`, `SyncScheduleDto` thêm `lookbackDays` (mục 12.5): `null` = từ đầu tháng trước (như cũ, mặc định), hoặc số ngày ∈ {1, 3, 7, 15, 30, 45, 60, 90}.
 - Khoảng mặc định của `POST /api/sync/tos` khi thiếu `from` theo `lookbackDays` (mục 12.1). Áp cho cả lần bấm tay không gửi `from` và lần chạy tự động.
 - Nhật ký `sync.schedule` ghi thêm cách lấy lại, ví dụ "Bật, mỗi 1 giờ, lấy lại 7 ngày".
-- Hạn chế đã biết (review 18/12): lấy lại ngắn thì chuyến làm hàng xong trước khoảng lấy lại mà TOS nhập ATD muộn sẽ không được tính lại kỳ ghi nhận. Khắc phục ở plan `261218-0815-dong-bo-du-lieu-tho` (kỳ ghi nhận tính từ `VESSEL_SCHEDULE` chép về local). Trong lúc chờ, nên giữ mặc định "từ đầu tháng trước".
+- Hạn chế đã biết (review 18/12) về chuyến có ATD nhập muộn: đã khắc phục ở v1.14.
 
 **v1.12 (17/12/2026): tên đăng nhập `auto` dành cho lần đồng bộ tự động.** Tạo tài khoản tên `auto` (không phân biệt hoa thường, tính sau khi trim) trả 400 `validation`, `errors.userName`: "Tên đăng nhập 'auto' dành cho đồng bộ tự động." (mục 6). Lý do: tài khoản thật tên `auto` có quyền `data.sync` sẽ giả được lần chạy theo lịch trong lịch sử và nhật ký.
 
@@ -673,7 +682,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 - Số đếm (TEU, lượt tàu, người) và số % không theo mục này; chúng dùng `decimals` của KPI.
 
 ## 12. Đồng bộ TOS (v1.4, mở rộng ở v1.6)
-(v1.6) Mọi số của dashboard lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng hợp trong DB dashboard. Chạy khi người có quyền bấm, hoặc (v1.11) tự động theo lịch ở mục 12.5. Mọi endpoint mục này cần `data.sync` (v1.9; trước là `data:sync`), 403 `forbidden` nếu thiếu.
+(v1.6) Mọi số của dashboard lấy từ TOS (`RTC_TEST`, chỉ đọc) về bảng tổng hợp trong DB dashboard. (v1.14) Đồng bộ chép dòng thô về schema `tos`, rồi tính bảng tổng hợp từ bản chép đó. Chạy khi người có quyền bấm, hoặc (v1.11) tự động theo lịch ở mục 12.5. Mọi endpoint mục này cần `data.sync` (v1.9; trước là `data:sync`), 403 `forbidden` nếu thiếu.
 
 ### 12.1 Endpoints
 | Method, path | Request | Response | Lỗi |
@@ -688,11 +697,35 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
   - Thiếu `from`: chưa có lần thành công nào thì `2024-12-01` (v1.6, trước là `2025-01-01`: tháng 1/2025 cần cả tháng 12/2024 mới đủ, xem mục 8 "Độ phủ"). Có rồi, gọi `lastTo` là `to` lớn nhất đã đồng bộ thành công:
     - `lookbackDays = null` (mục 12.5): ngày đầu của tháng **trước** tháng chứa `lastTo` (lấy lại 1 tháng để bắt số TOS sửa muộn).
     - (v1.13) `lookbackDays = N`: ngày sớm hơn trong hai ngày `hôm nay − N` và `lastTo`. Vế `lastTo` chống hở: lâu không đồng bộ thì vẫn lấy nối từ ngày cuối đã có.
+    - (v1.14) Kết quả trước `2024-12-01` thì lấy `2024-12-01`: `from` mặc định không tự gây lỗi 400.
   - Thiếu `to`: hôm nay.
   - (v1.5) `from` mặc định mà lớn hơn `to` (chỉ gửi `to`, ngày cũ hơn lần đồng bộ gần nhất) thì lấy ngày đầu tháng của `to`.
-  - Lỗi khi: sai định dạng; `from > to`; `to` sau hôm nay; `from` trước `2015-01-01`; khoảng dài hơn 1.096 ngày.
+  - Lỗi khi, theo thứ tự kiểm: sai định dạng; `to` sau hôm nay; (v1.14) chỉ gửi `to` mà `to` trước `2024-12-01` (`errors.to`); (v1.14) `from` trước `2024-12-01` (`errors.from`); `from > to`; khoảng dài hơn 1.096 ngày. Hai lỗi v1.14 cùng câu "Dữ liệu chỉ đồng bộ từ 01/12/2024." (trước v1.14 là `from` trước `2015-01-01`).
 - Chạy đồng bộ trong request (2 năm số liệu mất vài giây), trả kết quả khi xong.
-- **Idempotent:** mọi số tổng hợp có ngày tác nghiệp trong `[from, to]` bị thay bằng số mới đọc từ TOS, trong 1 transaction. (v1.6) Riêng số người chấm công gom theo tháng: đọc lại trọn các tháng từ tháng của `from` tới tháng của `to` và thay cả tháng. Chạy lại cùng khoảng không nhân đôi. Lỗi giữa chừng thì số cũ giữ nguyên, không có số dở dang.
+- **Idempotent:** mọi số tổng hợp có ngày tác nghiệp trong `[from, to]` bị thay bằng số mới tính lại, trong 1 transaction cùng với bản chép thô. Chạy lại cùng khoảng không nhân đôi. Lỗi giữa chừng thì cả bản chép thô lẫn số tổng hợp giữ nguyên, không có số dở dang. (v1.14) Doanh thu và số người chấm công không còn đồng bộ, không bị xoá.
+
+**Cách chép (v1.14).** Bản chép ở schema `tos` của DB dashboard, mỗi bảng TOS một bảng cùng tên, chỉ các cột dưới đây, khoá chính theo khoá của TOS. Mọi dòng được chép, kể cả `Job_Status` khác `'C'`; lọc theo định nghĩa ở mục 12.2 khi tính. Cột chuỗi giữ collation của TOS (`SQL_Latin1_General_CP1_CI_AS`) để gom nhóm và nối bảng ra cùng kết quả như trên TOS.
+
+| Bảng | Cột | Khoá | Ngày nghiệp vụ |
+|---|---|---|---|
+| `QUAYJOB` | `ID`, `Fdate`, `ShipKey`, `OprID`, `Job_Type_RF`, `CntrClass`, `Status`, `ISO_SZTP`, `Job_Status`, `update_time` | `ID` | `Fdate` |
+| `RORO_QUAYJOB` | `rowguid`, `Fdate`, `MASTER_ROWGUID`, `Job_Type_RF`, `Job_Status`, `update_time` | `rowguid` | `Fdate` |
+| `GATE_MONITOR` | `rowguid`, `TimeIn`, `TimeOut`, `update_time` | `rowguid` | `TimeIn` |
+| `CNTR_DETAILS` | `ID`, `DateIn`, `DateOut`, `update_time` | `ID` | `DateOut` |
+| `RORO_CARGO_DETAILS` | `rowguid`, `ShipKey`, `OprID`, `CargoClass`, `Weight`, `update_time` | `rowguid` | (danh mục, chép cả bảng) |
+| `VESSEL_SCHEDULE` | `ShipKey`, `ShipID`, `ShipYear`, `ShipVoy`, `Opr_CD`, `BERTH_NO`, `ATA`, `BerthDate`, `ATD`, `update_time` | `ShipKey` | (danh mục, chép cả bảng) |
+
+Mỗi lần chạy, đọc TOS xong mới mở transaction ghi:
+Bất biến: bản chép của 4 bảng tác nghiệp đủ và liền mạch từ `2024-12-01` tới `copiedThrough` (ngày cuối đã chép đủ, lưu ở `tos.SyncWatermark`, ghi trong cùng transaction với bản chép). `copiedThrough` không nhỏ hơn `to` lớn nhất đã đồng bộ thành công.
+1. **(a) Chép lại trọn khoảng** `[from', to']`: 4 bảng tác nghiệp, mọi dòng có ngày nghiệp vụ trong khoảng ở bản chép bị xoá rồi ghi lại từ TOS. Dòng TOS đã xoá thì mất khỏi bản chép.
+   - Đã có `copiedThrough`: `from'` = ngày sớm hơn trong `from` và `copiedThrough + 1` (lấp khoảng hở khi `from` sau `copiedThrough + 1`); `to'` = `to`. `copiedThrough` mới = ngày muộn hơn trong `copiedThrough` cũ và `to`.
+   - Lần đầu (chưa có `copiedThrough`, kể cả DB đã đồng bộ bằng bản trước v1.14): `from'` = `2024-12-01`; `to'` = ngày muộn hơn trong `to` và `to` lớn nhất đã đồng bộ thành công. `copiedThrough` = `to'`.
+2. **(b) Dòng sửa muộn.** 4 bảng tác nghiệp: thêm các dòng có `update_time` sau mốc của bảng (`tos.SyncWatermark`) trừ 15 phút, ghi đè theo khoá. Không phụ thuộc `to` của lần chạy: giữ mọi dòng có ngày nghiệp vụ từ `2024-12-01` (không chặn trên); dòng đã có trong bản chép mà ngày mới trước `2024-12-01` (hoặc trống) thì bị xoá khỏi bản chép. Dòng có ở cả (a) và (b) (TOS sửa giữa 2 lần đọc) lấy bản của (b), đọc sau. Mốc mới = giờ của TOS (`GETDATE()`) lúc bắt đầu đọc. 15 phút bù cho dòng ghi `update_time` sớm hơn lúc TOS commit.
+3. **Danh mục.** `VESSEL_SCHEDULE`, `RORO_CARGO_DETAILS` nhỏ (8.766 và 34.619 dòng ở 18/12/2026): chép cả bảng mỗi lần, so với bản chép để biết dòng nào thêm, sửa, xoá (không phụ thuộc `update_time`).
+4. **Khoảng chép rộng hơn `[from, to]`** (lần đầu, lấp hở) chỉ để giữ bất biến, cho bước (b) về sau luôn có bản chép đủ của mọi ngày nó chạm. Lịch sử vẫn ghi `from`, `to` như người gọi gửi; độ phủ (mục 8) chỉ theo `[from, to]`; ngày chỉ được chép mà không trong `[from, to]` thì chưa dựng số (trừ khi bị dòng đổi chạm, bước 5).
+5. **Tính lại**, trên bản chép, theo đúng định nghĩa mục 12.2: số container, RoRo, cổng, lưu bãi của mọi ngày trong `[from, to]` và mọi ngày cũ, ngày mới của dòng đổi (RoRo: cả ngày của dòng tác nghiệp nối tới chi tiết hàng vừa đổi), nếu ngày đó không sau `to` lớn nhất đã đồng bộ thành công (kể cả lần này). Theo bất biến, bản chép của các ngày đó đã đủ. Ngày sau đó chưa được phủ (mục 8), bản chép của nó chưa đủ: chưa dựng số, lần chạy có khoảng chứa ngày đó sẽ dựng. Chuyến tàu (12.3) của mọi `ShipKey` có trong số vừa tính lại, có dòng `VESSEL_SCHEDULE` đổi, hoặc có chi tiết hàng RoRo đổi, nếu chuyến có tác nghiệp xong trong bản chép. Tác nghiệp cuối (`lastWorkAt`) tính trên mọi ngày của bản chép.
+
+**Giả định (v1.14):** `update_time` của TOS ghi theo cùng đồng hồ với `GETDATE()` của TOS (giờ Việt Nam); lệch tới 15 phút được bù bằng phần chồng mốc. Lần chép đầu ghi khoảng 1,4 triệu dòng trong 1 transaction: file log của DB dashboard tăng khoảng 1 GB (đo 18/12 trên SQL Express; trần 10 GB của Express chỉ tính file dữ liệu).
 - **Không chạy song song:** đang có lần chạy thì 409 `sync_running`, kể cả từ máy chủ khác cùng DB.
 - Kỳ ghi nhận đã sửa tay (12.3) không bao giờ bị đồng bộ ghi đè.
 - Mỗi lần chạy, thành công hay lỗi, đều có 1 dòng lịch sử và 1 dòng nhật ký `sync.tos`.
@@ -708,7 +741,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 { "lastSuccessAt": "2026-12-17T08:00:04Z", "items": [ SyncRunDto, … ], "total": 31, "page": 1, "pageSize": 20 }
 ```
 - `status`: `running` | `succeeded` | `failed`. Lần chạy bị ngắt (máy chủ tắt giữa chừng) được đổi thành `failed` ở lần chạy sau.
-- `containerRows`, `roroRows`: số dòng tổng hợp đã ghi; `vesselRows`: số chuyến tàu đã cập nhật. (v1.6) `gateRows`, `dwellRows`, `revenueRows`: số ngày có số cổng, lưu bãi, doanh thu; `staffRows`: số tháng có số chấm công.
+- `containerRows`, `roroRows`: số dòng tổng hợp đã ghi; `vesselRows`: số chuyến tàu đã cập nhật. (v1.6) `gateRows`, `dwellRows`: số ngày có số cổng, lưu bãi. (v1.14) Đếm trên các ngày đã tính lại (khoảng `[from, to]` cộng ngày chạm ở bước (b)). `revenueRows`, `staffRows` luôn `0` (thôi đồng bộ doanh thu, chấm công); giữ trường để FE cũ không vỡ.
 - `error` (v1.5): khi `failed`, chỉ gồm loại lỗi và mã lỗi, ví dụ `"Lỗi SQL Server (mã 4060)."`, `"Quá thời gian chờ khi đồng bộ."`, `"Chưa cấu hình kết nối TOS."`. Không có tên đăng nhập, tên máy chủ, tên bảng hay tên cột. Chi tiết đầy đủ chỉ ghi vào log của máy chủ.
 - `items` sắp mới nhất trước. `lastSuccessAt` là `finishedAt` của lần thành công gần nhất, null nếu chưa có.
 
@@ -742,7 +775,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 
 | Số | Định nghĩa |
 |---|---|
-| Container: nguồn | `QUAYJOB` có `Job_Status = 'C'`, gom theo ngày `Fdate` × `ShipKey` × hãng khai thác (`OprID`) × tác nghiệp (`Job_Type_RF`) × `CntrClass` × hàng/rỗng (`Status`) × cỡ (ký tự đầu `ISO_SZTP`). Không chép từng container |
+| Container: nguồn | `QUAYJOB` có `Job_Status = 'C'`, gom theo ngày `Fdate` × `ShipKey` × hãng khai thác (`OprID`) × tác nghiệp (`Job_Type_RF`) × `CntrClass` × hàng/rỗng (`Status`) × cỡ (ký tự đầu `ISO_SZTP`). Bảng tổng hợp không lưu từng container; (v1.14) dòng thô nằm ở bản chép `tos.QUAYJOB` (mục 12.1) |
 | TEU | Cỡ `2` = 1 TEU; `4` và `L` (45') = 2 TEU; mã cỡ khác (vd `5`, có 1 cont ở dữ liệu thật) = 1 TEU |
 | Sản lượng thông qua (`teu`, `boxes`) | Chỉ dỡ (`DS`) và xếp (`LD`). Đảo chuyển (`SD`, `SL`, `SS`) lưu riêng, không cộng vào sản lượng |
 | Lượt tàu (`vessel_calls`) | Số `ShipKey` có dỡ hoặc xếp container, theo kỳ ghi nhận |
@@ -763,9 +796,9 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 | `berth_occupancy` Chiếm dụng cầu bến | Σ giờ nằm cầu của chuyến hợp lệ ở `BERTH1`, `BERTH2`, cắt theo khoảng ngày của kỳ ÷ (2 cầu × 24 × số ngày của kỳ tới ngày cuối có dữ liệu) × 100. Chỉ gồm chuyến có tác nghiệp container hoặc RoRo (tàu hàng rời chưa có, mục 13). (v1.10) Không ngưỡng |
 | `truck_turnaround` Thời gian xe qua cảng | `GATE_MONITOR`, theo ngày của `TimeIn`: bình quân `TimeOut − TimeIn` (phút) của các lượt có `0 < TimeOut − TimeIn ≤ 24 giờ`. Mỗi dòng là một lượt xe với một cont |
 | `dwell_time` Thời gian lưu bãi | `CNTR_DETAILS`, theo ngày của `DateOut`: bình quân `DateOut − DateIn` (ngày) của các cont có `0 < DateOut − DateIn ≤ 365 ngày` |
-| `revenue` Doanh thu | `INV_VAT` theo ngày của `INV_DATE`: bỏ hoá đơn có `CancelDate` hoặc `PAYMENT_STATUS = 'C'`; `CURRENCYID = 'VND'` lấy `AMOUNT`, tiền khác lấy `AMOUNT × RATE`. Chưa VAT. Hoá đơn điều chỉnh (`AdjustmentType`) cộng theo dấu của `AMOUNT`. Hoá đơn VND trong TOS vẫn ghi `RATE` là tỷ giá USD, nên **không** nhân `RATE` với hoá đơn VND (công thức `AMOUNT × RATE` cho mọi dòng ở tài liệu DB làm ra 294 và 257 tỷ ở tháng 3, 6/2026) |
+| `revenue` Doanh thu | (v1.14: thôi đồng bộ, dùng số đã có) `INV_VAT` theo ngày của `INV_DATE`: bỏ hoá đơn có `CancelDate` hoặc `PAYMENT_STATUS = 'C'`; `CURRENCYID = 'VND'` lấy `AMOUNT`, tiền khác lấy `AMOUNT × RATE`. Chưa VAT. Hoá đơn điều chỉnh (`AdjustmentType`) cộng theo dấu của `AMOUNT`. Hoá đơn VND trong TOS vẫn ghi `RATE` là tỷ giá USD, nên **không** nhân `RATE` với hoá đơn VND (công thức `AMOUNT × RATE` cho mọi dòng ở tài liệu DB làm ra 294 và 257 tỷ ở tháng 3, 6/2026) |
 | `revenue_per_teu` | `revenue ÷ teu` trên cùng kỳ. Doanh thu theo ngày hoá đơn, TEU theo kỳ ghi nhận chuyến |
-| `headcount` Lao động khối khai thác | Số `MaCanBo1` khác nhau có dòng trong `PR_TIMEKEEPING_DATA` của tháng (`ThuocNgay`), bình quân các tháng của kỳ. Chỉ khối khai thác (TOS không có chấm công văn phòng); ghi trong `formula` |
+| `headcount` Lao động khối khai thác | (v1.14: thôi đồng bộ, dùng số đã có) Số `MaCanBo1` khác nhau có dòng trong `PR_TIMEKEEPING_DATA` của tháng (`ThuocNgay`), bình quân các tháng của kỳ. Chỉ khối khai thác (TOS không có chấm công văn phòng); ghi trong `formula` |
 | `teu_per_worker` | `teu ÷ headcount` |
 
 ### 12.3 Kỳ ghi nhận chuyến tàu

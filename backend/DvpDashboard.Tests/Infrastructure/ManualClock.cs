@@ -39,7 +39,7 @@ public sealed class ScheduledSyncFactory : DvpApiFactory
         base.ConfigureWebHost(builder);
         builder.ConfigureTestServices(services =>
         {
-            services.AddSingleton<ITosSource>(Tos);
+            services.AddFakeTos(Tos);
             services.AddSingleton<TimeProvider>(Clock);
         });
     }

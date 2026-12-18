@@ -93,7 +93,8 @@ export function vesselNumber(v: number | null | undefined, decimals = 0): string
 // ----- Khoảng ngày đồng bộ (12.1) -----
 /** Contract v1.6: lần đồng bộ đầu lấy từ 01/12/2024 (tháng 1/2025 cần cả tháng liền trước). */
 export const FIRST_SYNC_FROM = '2024-12-01';
-export const EARLIEST_SYNC_DAY = '2015-01-01';
+/** Contract v1.14: không đồng bộ ngày trước 01/12/2024. */
+export const EARLIEST_SYNC_DAY = '2024-12-01';
 export const MAX_SYNC_DAYS = 1096;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -124,7 +125,9 @@ export function validateSyncRange(from: string, to: string, today: string): Rang
   if (to && !isDay(to)) e.to = 'Ngày kết thúc không hợp lệ.';
   if (e.from || e.to) return e;
   if (to && to > today) e.to = 'Ngày kết thúc không được sau hôm nay.';
-  if (from && from < EARLIEST_SYNC_DAY) e.from = `Ngày bắt đầu không được trước ${displayDay(EARLIEST_SYNC_DAY)}.`;
+  const early = `Dữ liệu chỉ đồng bộ từ ${displayDay(EARLIEST_SYNC_DAY)}.`;
+  if (from && from < EARLIEST_SYNC_DAY) e.from = early;
+  else if (!from && to && to < EARLIEST_SYNC_DAY) e.to = early;
   if (e.from || e.to) return e;
   const end = to || today;
   if (from && from > end) e.from = 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.';

@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace DvpDashboard.Api.Data.Tos;
 
@@ -12,17 +13,18 @@ public sealed record SyncOutcome(SyncRun? Run)
 }
 
 /// <summary>
-/// Đồng bộ số TOS về DB dashboard (contract mục 12.1): sản lượng container, RoRo, chuyến tàu, cổng, lưu bãi, doanh thu, chấm công.
+/// Đồng bộ số TOS về DB dashboard (contract mục 12.1, v1.14): chép dòng thô của 6 bảng TOS về schema <c>tos</c> (<see cref="TosRawCopy"/>),
+/// rồi tính lại từ bản chép sản lượng container, RoRo, chuyến tàu, cổng, lưu bãi (<see cref="LocalFacts"/>). Doanh thu, chấm công thôi đồng bộ.
 /// <list type="bullet">
 /// <item>Không chạy song song: khoá ứng dụng của SQL Server (<c>sp_getapplock</c>) trên DB dashboard, giữ bằng 1 kết nối riêng suốt lần chạy.
 /// Đúng cả khi nhiều máy chủ dùng chung DB, và tự nhả khi tiến trình chết (khác cờ "running" trong bảng, sẽ kẹt mãi).</item>
-/// <item>Idempotent: trong 1 transaction, xoá mọi dòng tổng hợp có ngày tác nghiệp trong khoảng rồi chèn số mới. Chạy lại cùng khoảng ra
-/// đúng số cũ; lỗi giữa chừng thì rollback, số cũ còn nguyên.</item>
+/// <item>Idempotent: trong 1 transaction, thay bản chép thô của khoảng, xoá mọi dòng tổng hợp của các ngày phải tính lại rồi chèn số mới.
+/// Chạy lại cùng khoảng ra đúng số cũ; lỗi giữa chừng thì rollback, bản chép và số cũ còn nguyên.</item>
 /// <item>Kỳ ghi nhận sửa tay (<see cref="VesselVisit.ManualPeriod"/>) không bao giờ bị ghi đè.</item>
 /// </list>
 /// </summary>
 public sealed class TosSynchronizer(
-    IDbContextFactory<PortDbContext> factory, ITosSource tos, SyncedFactSource facts, IConfiguration config, TimeProvider time,
+    IDbContextFactory<PortDbContext> factory, TosRawCopy copier, SyncedFactSource facts, IConfiguration config, TimeProvider time,
     ILogger<TosSynchronizer> logger)
 {
     private const string LockResource = "DvpDashboard.TosSync";
@@ -55,6 +57,8 @@ public sealed class TosSynchronizer(
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var startedAt = time.GetUtcNow().UtcDateTime;
+        // Đọc trước khi thêm dòng "running" của lần này; dòng running cũ còn sót không bao giờ là "succeeded".
+        var lastTo = await db.SyncRuns.Where(r => r.Status == SyncRun.Succeeded).MaxAsync(r => (DateOnly?)r.To, ct);
 
         // Đang giữ khoá nên không lần nào khác thật sự chạy: dòng "running" còn lại là của lần bị ngắt (máy chủ tắt giữa chừng).
         await db.SyncRuns.Where(r => r.Status == SyncRun.Running).ExecuteUpdateAsync(s => s
@@ -69,34 +73,32 @@ public sealed class TosSynchronizer(
 
         try
         {
-            var containers = MergeContainers(await tos.GetContainerMovesAsync(from, to, ct));
-            var roro = MergeRoro(await tos.GetRoroMovesAsync(from, to, ct));
-            var vessels = await tos.GetVesselsAsync(from, to, ct);
-            var gates = (await tos.GetGateDaysAsync(from, to, ct))
-                .Select(g => new GateDaily { Day = g.Day, Trucks = g.Trucks, Minutes = g.Minutes }).ToList();
-            var dwell = (await tos.GetDwellDaysAsync(from, to, ct))
-                .Select(d => new DwellDaily { Day = d.Day, Containers = d.Containers, Days = d.Days }).ToList();
-            var revenue = (await tos.GetRevenueDaysAsync(from, to, ct))
-                .Select(r => new RevenueDaily { Day = r.Day, Invoices = r.Invoices, Amount = r.Amount }).ToList();
-            // Số người khác nhau không cộng được từ phần tháng: đọc lại trọn các tháng chạm [from, to] và thay cả tháng.
-            var (firstMonth, lastMonth) = (TosRules.MonthOf(from), TosRules.MonthOf(to));
-            var staff = (await tos.GetStaffMonthsAsync(firstMonth, lastMonth.AddMonths(1).AddDays(-1), ct))
-                .Select(m => new StaffMonthly { Month = m.Month, Headcount = m.Headcount }).ToList();
+            // Bảng tạm của bước chép sống theo phiên: giữ 1 kết nối mở suốt lần chạy (EF không tự đóng khi đã mở tay).
+            await db.Database.OpenConnectionAsync(ct);
+            var connection = (SqlConnection)db.Database.GetDbConnection();
+            // Đọc TOS trước khi mở transaction: phần chậm nhất (mạng, TOS) không giữ khoá trên bảng dashboard.
+            var staged = await copier.StageAsync(connection, from, to, lastTo, ct);
 
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            await db.ContainerDaily.Where(c => c.WorkDate >= from && c.WorkDate <= to).ExecuteDeleteAsync(ct);
-            await db.RoroDaily.Where(c => c.WorkDate >= from && c.WorkDate <= to).ExecuteDeleteAsync(ct);
-            await db.GateDaily.Where(g => g.Day >= from && g.Day <= to).ExecuteDeleteAsync(ct);
-            await db.DwellDaily.Where(d => d.Day >= from && d.Day <= to).ExecuteDeleteAsync(ct);
-            await db.RevenueDaily.Where(r => r.Day >= from && r.Day <= to).ExecuteDeleteAsync(ct);
-            await db.StaffMonthly.Where(m => m.Month >= firstMonth && m.Month <= lastMonth).ExecuteDeleteAsync(ct);
+            var sqlTx = (SqlTransaction)tx.GetDbTransaction();
+            var changedShips = await TosRawCopy.ApplyAsync(connection, sqlTx, staged, ct);
+            var containers = MergeContainers(await LocalFacts.ContainersAsync(connection, sqlTx, from, to, ct));
+            var roro = MergeRoro(await LocalFacts.RoroAsync(connection, sqlTx, from, to, ct));
+            var gates = (await LocalFacts.GatesAsync(connection, sqlTx, from, to, ct))
+                .Select(g => new GateDaily { Day = g.Day, Trucks = g.Trucks, Minutes = g.Minutes }).ToList();
+            var dwell = (await LocalFacts.DwellAsync(connection, sqlTx, from, to, ct))
+                .Select(d => new DwellDaily { Day = d.Day, Containers = d.Containers, Days = d.Days }).ToList();
+            // Chuyến tính lại: có tác nghiệp trong số vừa gom, hoặc có lịch tàu, chi tiết hàng RoRo đổi (ATD nhập muộn ngoài khoảng).
+            var ships = containers.Select(c => c.ShipKey).Concat(roro.Select(r => r.ShipKey)).Concat(changedShips.Select(Key))
+                .Where(k => k.Length > 0).ToHashSet(StringComparer.Ordinal);
+            var vessels = await LocalFacts.VesselsAsync(connection, sqlTx, ships, ct);
+
+            await LocalFacts.DeleteDaysAsync(connection, sqlTx, from, to, ct);
             var vesselRows = await UpsertVesselsAsync(db, vessels, containers, roro, to, ct);
             db.ContainerDaily.AddRange(containers);
             db.RoroDaily.AddRange(roro);
             db.GateDaily.AddRange(gates);
             db.DwellDaily.AddRange(dwell);
-            db.RevenueDaily.AddRange(revenue);
-            db.StaffMonthly.AddRange(staff);
 
             run.Status = SyncRun.Succeeded;
             run.FinishedAtUtc = time.GetUtcNow().UtcDateTime;
@@ -105,9 +107,10 @@ public sealed class TosSynchronizer(
             run.VesselRows = vesselRows;
             run.GateRows = gates.Count;
             run.DwellRows = dwell.Count;
-            run.RevenueRows = revenue.Count;
-            run.StaffRows = staff.Count;
-            // Dòng lịch sử chuyển "succeeded" trong cùng transaction với số liệu: thấy thành công nghĩa là số đã có đủ.
+            // Doanh thu, chấm công thôi đồng bộ (contract v1.14): bảng giữ nguyên số đã có, trường giữ cho FE cũ.
+            run.RevenueRows = 0;
+            run.StaffRows = 0;
+            // Dòng lịch sử chuyển "succeeded" trong cùng transaction với bản chép và số liệu: thấy thành công nghĩa là số đã có đủ.
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return run;

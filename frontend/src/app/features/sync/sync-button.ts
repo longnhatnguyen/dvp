@@ -9,7 +9,7 @@ import { vnDay } from '../admin/audit-time';
 import { SyncService } from './sync-api';
 import { SyncScheduleForm } from './sync-schedule-form';
 import { SyncSchedule } from './sync-schedule-rules';
-import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, validateSyncRange } from './sync-rules';
+import { EARLIEST_SYNC_DAY, RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, validateSyncRange } from './sync-rules';
 
 /**
  * Nút "Đồng bộ dữ liệu" trên thanh trên cùng (chỉ hiện khi `me.canSyncData`, shell lo phần ẩn hiện).
@@ -43,7 +43,7 @@ import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, va
           <div class="dates">
             <div class="field">
               <label for="sync-from">Từ ngày</label>
-              <app-date-input inputId="sync-from" [value]="from()" [max]="to() || today" min="2015-01-01" [clearable]="true"
+              <app-date-input inputId="sync-from" [value]="from()" [max]="to() || today" [min]="earliest" [clearable]="true"
                 [disabled]="sync.running()" (valueChange)="setFrom($event)"
                 [invalid]="!!errors().from" describedBy="sync-from-err sync-hint" />
               @if (errors().from; as e) { <p class="field__error" id="sync-from-err"><app-icon name="critical" [size]="14" />{{ e }}</p> }
@@ -141,6 +141,7 @@ export class SyncButton {
   protected readonly from = signal('');
   protected readonly to = signal('');
   protected readonly today = vnDay();
+  protected readonly earliest = EARLIEST_SYNC_DAY;
   private readonly submitted = signal(false);
   /** Lỗi theo ô do server trả, giữ tới khi người dùng sửa ô đó. */
   private readonly serverErrors = signal<RangeErrors>({});

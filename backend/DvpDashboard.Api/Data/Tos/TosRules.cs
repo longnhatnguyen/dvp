@@ -2,7 +2,7 @@ namespace DvpDashboard.Api.Data.Tos;
 
 /// <summary>
 /// Định nghĩa số liệu lấy từ TOS (contract mục 12.2, 12.3). Mọi nơi tính TEU, sản lượng, tấn RoRo hay kỳ ghi nhận đều gọi về đây;
-/// câu SQL đọc TOS chỉ gom nhóm và nhận ngưỡng qua tham số lấy từ lớp này, không tự định nghĩa lại.
+/// câu SQL gom số trên bản chép TOS (<see cref="LocalFacts"/>, v1.14) chỉ gom nhóm và nhận ngưỡng qua tham số lấy từ lớp này, không tự định nghĩa lại.
 /// </summary>
 public static class TosRules
 {
@@ -56,7 +56,7 @@ public static class TosRules
     };
 
     /// <summary>
-    /// Tấn của 1 nhóm dòng RoRo khi TOS đã cộng sẵn theo 2 phần: phần dưới ngưỡng (đã là tấn) và phần trên ngưỡng (kg).
+    /// Tấn của 1 nhóm dòng RoRo khi câu gom đã cộng sẵn theo 2 phần: phần dưới ngưỡng (đã là tấn) và phần trên ngưỡng (kg).
     /// Phải cho cùng kết quả với cộng <see cref="RoroTonnes"/> từng dòng (có test).
     /// </summary>
     public static decimal RoroTonnes(decimal tonnesPart, decimal kgPart) => tonnesPart + kgPart / 1000m;

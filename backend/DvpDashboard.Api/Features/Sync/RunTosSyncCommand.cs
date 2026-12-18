@@ -18,7 +18,6 @@ public sealed record RunTosSyncCommand(SyncRequest? Body, AdminActor Actor) : IC
 public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFactory<PortDbContext> factory, AuditLog audit, TimeProvider time)
     : ICommandHandler<RunTosSyncCommand, Result<SyncRunDto>>
 {
-    private static readonly DateOnly Earliest = new(2015, 1, 1);
     private const int MaxDays = 1096;
 
     /// <summary>
@@ -40,7 +39,10 @@ public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFa
         // Chỉ gửi `to`, và `to` cũ hơn lần đồng bộ gần nhất: `from` mặc định sẽ sau `to`. Lấy đầu tháng của `to` (contract v1.5).
         if (fromInput is null && from > to) from = TosRules.MonthOf(to);
         if (to > today) return ApiError.Validation("to", "Ngày kết thúc không được sau hôm nay.");
-        if (from < Earliest) return ApiError.Validation("from", $"Ngày bắt đầu không được trước {Earliest:dd/MM/yyyy}.");
+        // (v1.14) Bản chép thô là gương của TOS từ FirstSyncFrom: bước (a) chép ngày trước mốc thì về sau bước (b) xoá, số ngày đó hỏng.
+        // Kiểm trước độ dài (review I6): khoảng quá dài vì bắt đầu quá sớm thì lỗi đúng là mốc. Chỉ gửi `to` thì báo ở ô người dùng đã nhập.
+        if (from < TosRules.FirstSyncFrom)
+            return ApiError.Validation(fromInput is null ? "to" : "from", "Dữ liệu chỉ đồng bộ từ 01/12/2024.");
         if (from > to) return ApiError.Validation("from", "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
         if (to.DayNumber - from.DayNumber + 1 > MaxDays) return ApiError.Validation("to", $"Mỗi lần chỉ đồng bộ tối đa {MaxDays} ngày.");
 
