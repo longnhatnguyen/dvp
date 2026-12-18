@@ -136,3 +136,5 @@
   .topbar__brand span { display: none; }
   .nav__item { font-size: 11px; }
 }
+// Tài khoản không có Tổng quan: "Yêu thích" đứng đầu danh sách module (contract 17.3).
+.nav__item--first { order: -1; }

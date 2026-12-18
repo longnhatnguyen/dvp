@@ -7,6 +7,8 @@ import { buildChartOption } from './chart-options';
 import { NgTemplateOutlet } from '@angular/common';
 import { Echart } from './echart';
 import { Icon } from './icon';
+import { PersonalData } from '../core/personal';
+import { PrintService } from './print';
 import { RANK_NOUN, ReportRank } from './report-rank';
 import { ReportSegments } from './report-segments';
 import { TOP_N, axisUnit, collapseRanked, isRanked, missingLabel, rankWithOther } from './report-rules';
@@ -27,7 +29,7 @@ const INLINE_TABLE_ROWS = 12;
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './report-card.html',
   styleUrl: './report-card.scss',
-  host: { '[class.wide]': 'wide()' },
+  host: { '[class.wide]': 'wide()', '[class.print-target]': 'printing()' },
 })
 export class ReportCard {
   readonly report = input.required<Report>();
@@ -49,6 +51,8 @@ export class ReportCard {
 
   private readonly theme = inject(ThemeService);
   private readonly auth = inject(AuthService);
+  private readonly personal = inject(PersonalData);
+  private readonly print = inject(PrintService);
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('zoomDlg');
 
   protected readonly view = linkedSignal<string, 'chart' | 'table'>({
@@ -60,6 +64,20 @@ export class ReportCard {
   protected readonly zoomed = signal(false);
   /** Mở bản phóng to từ nút "Bảng": cuộn tới phần bảng số liệu. */
   private readonly zoomToTable = signal(false);
+
+  /** Có trong danh sách Yêu thích (contract 17.2). */
+  protected readonly favorite = computed(() => this.personal.favoriteSet().has(this.report().id));
+  /** Danh sách yêu thích chưa đồng bộ với máy chủ thì không ghi (đang tải: khoá nút; lỗi: bấm là tải lại). */
+  protected readonly favStatus = this.personal.favoriteStatus;
+  protected readonly starTitle = computed(() => {
+    switch (this.favStatus()) {
+      case 'loading': return 'Đang tải danh sách Yêu thích…';
+      case 'error': return 'Chưa tải được danh sách Yêu thích. Bấm để thử lại';
+      default: return this.favorite() ? 'Bỏ khỏi Yêu thích' : 'Thêm vào Yêu thích';
+    }
+  });
+  /** Đang in riêng thẻ này (contract 17.4). */
+  protected readonly printing = computed(() => this.print.cardId() === this.report().id);
 
   protected readonly isEmpty = computed(() => !reportHasData(this.report()));
   /** Nút tải Excel chỉ hiện khi có quyền xuất (`report.actions` có "export", contract v1.9 mục 8). */
@@ -164,6 +182,17 @@ export class ReportCard {
   /** Bấm nền (vùng ngoài khung nội dung của dialog) thì đóng. */
   protected onDialogClick(e: MouseEvent): void {
     if (e.target === e.currentTarget) this.closeZoom();
+  }
+
+  protected toggleFavorite(): void {
+    this.personal.toggleFavorite(this.report().id);
+  }
+
+  /** In riêng thẻ. Từ bản phóng to: đóng hộp phóng to trước, để trang in chỉ có thẻ và bảng số. */
+  protected printCard(): void {
+    if (!canExport(this.report())) return;
+    this.closeZoom();
+    this.print.printCard(this.report().id);
   }
 
   protected download(): void {

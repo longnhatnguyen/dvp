@@ -121,3 +121,11 @@ label:has(input:focus-visible) { outline: 2px solid var(--brand-accent); outline
 .foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
 
 @media (prefers-reduced-motion: reduce) { .in { animation: none; } }
+
+// Bộ lọc đã lưu (contract 17.1): một dòng mở/đóng, nội dung ngay bên dưới.
+.saved__toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 2px;
+  border: 0; background: none; color: var(--text-1); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left;
+}
+.saved__chev { margin-left: auto; color: var(--text-3); transition: transform 0.15s; }
+.saved__chev--open { transform: rotate(180deg); }

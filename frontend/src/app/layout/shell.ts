@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, afterNextRender, computed, inject, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth';
-import { AdminArea, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
+import { AdminArea, FAVORITES_PATH, canOpen, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
 import { LIVE_TABS, ModuleInfo, NAV_ACTIVE, TABS, visibleModules } from '../core/tabs';
 import { Icon, IconName } from '../shared/icon';
 import { SyncButton } from '../features/sync/sync-button';
@@ -17,7 +18,7 @@ const SYNC_ICONS: IconName[] = ['refresh', 'anchor'];
 /** Khung sau đăng nhập: điều hướng theo quyền, thanh trên cùng, menu người dùng. Route cha của mọi màn trong app. */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FilterBar, Icon, ShellMenu, SyncButton],
+  imports: [NgTemplateOutlet, RouterOutlet, RouterLink, RouterLinkActive, FilterBar, Icon, ShellMenu, SyncButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
@@ -56,11 +57,15 @@ export class Shell {
     const live = this.modules().filter(m => !m.soon);
     return new Set((live.length ? live : this.modules()).map(m => m.key));
   });
-  /** Menu tài khoản trên điện thoại: module không có trên thanh đáy, rồi trang dữ liệu, quản trị. */
+  /** Mục "Yêu thích" (contract 17.3): khi `me.tabs` có ít nhất 1 tab số liệu. */
+  protected readonly favorites = computed(() => canOpen(this.auth.me(), FAVORITES_PATH));
+  protected readonly hasOverview = computed(() => this.modules().some(m => m.key === 'overview'));
+  /** Menu tài khoản trên điện thoại: Yêu thích, module không có trên thanh đáy, rồi trang dữ liệu, quản trị. */
   protected readonly menuLinks = computed<MenuLink[]>(() => {
     if (!this.modules().length) return [];
     const more = this.modules().filter(m => !this.barModules().has(m.key));
-    return [...more.map(m => ({ key: m.key, path: m.path, navLabel: m.soon ? `${m.label} (đang phát triển)` : m.label, icon: m.icon })), ...this.extraLinks()];
+    const fav: MenuLink[] = this.favorites() ? [{ key: 'favorites', path: FAVORITES_PATH.slice(1), navLabel: 'Yêu thích', icon: 'star' }] : [];
+    return [...fav, ...more.map(m => ({ key: m.key, path: m.path, navLabel: m.soon ? `${m.label} (đang phát triển)` : m.label, icon: m.icon })), ...this.extraLinks()];
   });
   /** Số cột của thanh đáy; tài khoản không có module nào thì là các trang dữ liệu, quản trị. */
   protected readonly mobileCount = computed(() => this.barModules().size || this.extraLinks().length);
@@ -70,6 +75,9 @@ export class Shell {
     const path = pathOf(this.url()).replace(/^\/+/, '');
     return TABS.find(t => t.path === path && LIVE_TABS.includes(t.id)) ?? null;
   });
+
+  /** Màn Yêu thích cũng có thanh lọc kỳ (số theo bộ lọc đang chọn, contract 17.3). */
+  protected readonly onFavorites = computed(() => pathOf(this.url()) === FAVORITES_PATH);
 
   private readonly topbar = viewChild.required<ElementRef<HTMLElement>>('topbar');
 

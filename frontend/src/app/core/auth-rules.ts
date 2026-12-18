@@ -1,7 +1,7 @@
 // Luật thuần về đăng nhập và phân quyền phía FE (contract v1.1 mục 1, 4, 5, 10).
 // Không phụ thuộc Angular để chạy spec bằng node:test.
 import type { TabId } from './models';
-import { TABS } from './tabs';
+import { LIVE_TABS, TABS } from './tabs';
 
 export type AdminArea = 'users' | 'roles' | 'audit';
 export type WorkforceScope = 'all' | 'own' | null;
@@ -40,6 +40,8 @@ export function canSync(me: Me | null): boolean {
 export const LOGIN_PATH = '/dang-nhap';
 export const CHANGE_PASSWORD_PATH = '/doi-mat-khau';
 export const FORBIDDEN_PATH = '/khong-co-quyen';
+/** Màn báo cáo yêu thích (contract v1.15 mục 10, 17.3). */
+export const FAVORITES_PATH = '/yeu-thich';
 
 export interface AdminPage {
   area: AdminArea;
@@ -98,13 +100,19 @@ export function homePath(me: Me | null): string {
   return admin ? '/' + admin.path : FORBIDDEN_PATH;
 }
 
-export type Requirement = { kind: 'tab'; tab: TabId } | { kind: 'admin'; area: AdminArea } | { kind: 'sync'; label: string };
+export type Requirement =
+  | { kind: 'tab'; tab: TabId }
+  | { kind: 'admin'; area: AdminArea }
+  | { kind: 'sync'; label: string }
+  /** Màn Yêu thích (v1.15): cần ít nhất 1 tab số liệu. */
+  | { kind: 'favorites' };
 
 /** Quyền cần có để mở một đường dẫn trong khung; null nếu đường dẫn không đòi quyền riêng. */
 export function requirementOf(url: string): Requirement | null {
   const path = pathOf(url).replace(/^\/+|\/+$/g, '');
   const tab = TABS.find(t => t.path === path);
   if (tab) return { kind: 'tab', tab: tab.id };
+  if ('/' + path === FAVORITES_PATH) return { kind: 'favorites' };
   const admin = ADMIN_PAGES.find(p => p.path === path);
   if (admin) return { kind: 'admin', area: admin.area };
   const sync = SYNC_PAGES.find(p => p.path === path);
@@ -115,6 +123,7 @@ export function requirementLabel(req: Requirement | null): string | null {
   if (!req) return null;
   if (req.kind === 'tab') return TABS.find(t => t.id === req.tab)?.label ?? null;
   if (req.kind === 'sync') return req.label;
+  if (req.kind === 'favorites') return 'Yêu thích';
   return ADMIN_PAGES.find(p => p.area === req.area)?.label ?? null;
 }
 
@@ -123,6 +132,7 @@ export function canOpen(me: Me | null, url: string): boolean {
   const req = requirementOf(url);
   if (!req) return true;
   if (req.kind === 'sync') return canSync(me);
+  if (req.kind === 'favorites') return me.tabs.some(t => LIVE_TABS.includes(t));
   return req.kind === 'tab' ? me.tabs.includes(req.tab) : me.admin.includes(req.area);
 }
 
@@ -165,7 +175,7 @@ export function safeReturnUrl(raw: unknown): string | null {
   return path + url.search + url.hash;
 }
 
-/** Màn có trong app (trừ trang đăng nhập): trang đầu, 5 màn số liệu, trang quản trị và đồng bộ, đổi mật khẩu. */
+/** Màn có trong app (trừ trang đăng nhập): trang đầu, 5 màn số liệu, Yêu thích, trang quản trị và đồng bộ, đổi mật khẩu. */
 function isKnownPath(path: string): boolean {
   return path === '/' || path === CHANGE_PASSWORD_PATH || requirementOf(path) !== null;
 }

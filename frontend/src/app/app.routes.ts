@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { adminGuard, anyTabGuard, authGuard, guestGuard, mustChangeGuard, redirectContainer, redirectHome, syncGuard, tabGuard } from './core/auth-guards';
+import { LIVE_TABS } from './core/tabs';
 import { Shell } from './layout/shell';
 
 const tabPage = () => import('./features/tab-page').then(m => m.TabPage);
@@ -30,6 +31,13 @@ export const routes: Routes = [
         title: 'Tổng quan · Cảng Đình Vũ',
         canActivate: [tabGuard('overview')],
         loadComponent: () => import('./features/overview-page').then(m => m.OverviewPage),
+      },
+      // Contract v1.15 mục 10, 17.3: báo cáo yêu thích, khi có ít nhất 1 tab số liệu.
+      {
+        path: 'yeu-thich',
+        title: 'Yêu thích · Cảng Đình Vũ',
+        canActivate: [anyTabGuard(LIVE_TABS)],
+        loadComponent: () => import('./features/favorites-page').then(m => m.FavoritesPage),
       },
       // Module Container (Function List): 2 tab con, mỗi tab một endpoint như trước (throughput, operations).
       { path: 'container', pathMatch: 'full', redirectTo: redirectContainer },

@@ -12,6 +12,7 @@ import {
   requestError,
   requirementOf,
   retryAfterText,
+  requirementLabel,
   safeReturnUrl,
   toProblem,
   visibleSyncPages,
@@ -85,6 +86,15 @@ describe('canOpen / requirementOf', () => {
     assert.deepEqual(requirementOf('/quan-tri/tai-khoan/'), { kind: 'admin', area: 'users' });
     assert.equal(requirementOf('/doi-mat-khau'), null);
   });
+  test('v1.15 /yeu-thich: cần ít nhất 1 tab số liệu (contract mục 10)', () => {
+    assert.deepEqual(requirementOf('/yeu-thich?period=week'), { kind: 'favorites' });
+    assert.equal(requirementLabel(requirementOf('/yeu-thich')), 'Yêu thích');
+    assert.equal(canOpen(ACCOUNTS['bgd'], '/yeu-thich'), true);
+    // Chỉ quản trị: không có tab nào.
+    assert.equal(canOpen(ACCOUNTS['admin'], '/yeu-thich'), false);
+    // Chỉ có tab chưa có số (Tài chính, Nhân sự): không phải tab số liệu.
+    assert.equal(canOpen({ ...ACCOUNTS['nhansu'], tabs: ['workforce', 'finance'] }, '/yeu-thich'), false);
+  });
 });
 
 describe('safeReturnUrl (contract mục 10)', () => {
@@ -95,6 +105,8 @@ describe('safeReturnUrl (contract mục 10)', () => {
     assert.equal(safeReturnUrl('/quan-tri/nhat-ky?page=2'), '/quan-tri/nhat-ky?page=2');
     assert.equal(safeReturnUrl('/doi-mat-khau'), '/doi-mat-khau');
     assert.equal(safeReturnUrl('/./tai-chinh'), '/tai-chinh');
+    // v1.15: hết phiên ở màn Yêu thích thì đăng nhập lại về đúng màn đó.
+    assert.equal(safeReturnUrl('/yeu-thich?period=week'), '/yeu-thich?period=week');
   });
   test('chặn chuyển ra ngoài và trang đăng nhập', () => {
     for (const bad of ['//evil.com', '/\\evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', 'evil.com', '', '/dang-nhap',
