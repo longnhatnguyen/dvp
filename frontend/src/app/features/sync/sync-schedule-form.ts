@@ -3,10 +3,13 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSig
 import { toProblem } from '../../core/auth-rules';
 import { Icon } from '../../shared/icon';
 import { SyncService } from './sync-api';
-import { DEFAULT_INTERVAL_HOURS, INTERVAL_HOURS, SyncSchedule, nextRunText, scheduleChanged, scheduleFailure } from './sync-schedule-rules';
+import {
+  DEFAULT_INTERVAL_HOURS, INTERVAL_HOURS, LOOKBACK_DAYS, SyncSchedule, lookbackLabel, nextRunText, scheduleChanged, scheduleFailure,
+} from './sync-schedule-rules';
 
 /**
  * Lịch đồng bộ tự động trong ô "Đồng bộ dữ liệu" (contract v1.11 mục 12.5): công tắc, "Mỗi N giờ", "Lần tới", nút Lưu.
+ * v1.13: ô "Lấy lại" chọn số ngày lấy lại; áp cả lần bấm tay không chọn "Từ ngày", nên không khoá khi lịch tắt.
  * Bản nháp đi theo lịch đã lưu (`linkedSignal`): lưu xong hay tải lại thì form về đúng số của máy chủ.
  */
 @Component({
@@ -28,6 +31,15 @@ import { DEFAULT_INTERVAL_HOURS, INTERVAL_HOURS, SyncSchedule, nextRunText, sche
               @for (h of hoursList; track h) { <option [value]="h" [selected]="h === hours()">{{ h }} giờ</option> }
             </select>
           </span>
+        </span>
+      </div>
+      <div class="row row--sub">
+        <label for="auto-back">Lấy lại</label>
+        <span class="select select--compact">
+          <select id="auto-back" [disabled]="!ready() || saving()" (change)="setLookback($any($event.target).value)">
+            <option value="" [selected]="lookback() === null">{{ label(null) }}</option>
+            @for (d of lookbackList; track d) { <option [value]="d" [selected]="d === lookback()">{{ label(d) }}</option> }
+          </select>
         </span>
       </div>
       <div class="foot">
@@ -63,32 +75,36 @@ import { DEFAULT_INTERVAL_HOURS, INTERVAL_HOURS, SyncSchedule, nextRunText, sche
       &:disabled { opacity: 0.5; cursor: not-allowed; }
     }
     .every { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
-    .every select { min-height: 32px; }
+    .every select, .row--sub select { min-height: 32px; }
+    .row--sub { font-size: 13px; color: var(--text-2); }
     .next { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; min-height: 20px; font-size: 13px; color: var(--text-2); }
     .next--error { color: var(--critical-text); }
     .retry { min-height: 0; padding: 0 2px; font-size: 13px; }
     .foot .btn[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; background: var(--surface); }
     .field__error { font-size: 13px; }
     @media (prefers-reduced-motion: reduce) { .sw input, .sw input::before { transition: none; } }
-    @media (pointer: coarse) { .sw, .foot .btn { min-height: 44px; } .every select { min-height: 44px; } }
+    @media (pointer: coarse) { .sw, .foot .btn { min-height: 44px; } .every select, .row--sub select { min-height: 44px; } }
   `,
 })
 export class SyncScheduleForm {
   private readonly sync = inject(SyncService);
   protected readonly schedule = httpResource<SyncSchedule>(() => '/api/sync/schedule');
   protected readonly hoursList = INTERVAL_HOURS;
+  protected readonly lookbackList = LOOKBACK_DAYS;
+  protected readonly label = lookbackLabel;
 
   private readonly saved = computed(() => (this.schedule.hasValue() ? this.schedule.value() : null));
   protected readonly ready = computed(() => this.saved() !== null);
   protected readonly enabled = linkedSignal(() => this.saved()?.enabled ?? false);
   protected readonly hours = linkedSignal(() => this.saved()?.intervalHours ?? DEFAULT_INTERVAL_HOURS);
+  protected readonly lookback = linkedSignal<number | null>(() => this.saved()?.lookbackDays ?? null);
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
   protected readonly savedNote = signal(false);
 
   protected readonly dirty = computed(() => {
     const s = this.saved();
-    return !!s && scheduleChanged({ enabled: this.enabled(), intervalHours: this.hours() }, s);
+    return !!s && scheduleChanged({ enabled: this.enabled(), intervalHours: this.hours(), lookbackDays: this.lookback() }, s);
   });
   protected readonly next = computed(() => {
     const s = this.saved();
@@ -122,6 +138,11 @@ export class SyncScheduleForm {
     this.touched();
   }
 
+  protected setLookback(v: string): void {
+    this.lookback.set(v === '' ? null : +v);
+    this.touched();
+  }
+
   private touched(): void {
     this.saveError.set(null);
     this.savedNote.set(false);
@@ -132,7 +153,7 @@ export class SyncScheduleForm {
     this.saving.set(true);
     this.touched();
     try {
-      this.schedule.set(await this.sync.saveSchedule({ enabled: this.enabled(), intervalHours: this.hours() }));
+      this.schedule.set(await this.sync.saveSchedule({ enabled: this.enabled(), intervalHours: this.hours(), lookbackDays: this.lookback() }));
       this.savedNote.set(true);
     } catch (err) {
       this.saveError.set(scheduleFailure(toProblem(err)));

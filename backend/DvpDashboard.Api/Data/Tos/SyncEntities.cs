@@ -144,6 +144,8 @@ public sealed class SyncSchedule
     public int Id { get; set; }
     public bool Enabled { get; set; }
     public int IntervalHours { get; set; } = DefaultIntervalHours;
+    /// <summary>(v1.13) Số ngày lấy lại khi đồng bộ không gửi <c>from</c>. Null: từ đầu tháng trước (mặc định).</summary>
+    public int? LookbackDays { get; set; }
     /// <summary>Null khi chưa ai lưu lịch lần nào.</summary>
     public string? UpdatedBy { get; set; }
     public DateTime? UpdatedAtUtc { get; set; }

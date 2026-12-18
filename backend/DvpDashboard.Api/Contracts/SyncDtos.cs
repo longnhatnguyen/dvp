@@ -50,8 +50,11 @@ public sealed record VesselVisitDto(
     int? RoroUnits,
     double? RoroTonnes);
 
-/// <summary>Body của PUT /api/sync/schedule (contract v1.11 mục 12.5). Nullable để thiếu trường trả 400 thay vì nhận mặc định.</summary>
-public sealed record SyncScheduleRequest(bool? Enabled, int? IntervalHours);
+/// <summary>
+/// Body của PUT /api/sync/schedule (contract v1.11 mục 12.5). Nullable để thiếu trường trả 400 thay vì nhận mặc định.
+/// Riêng <paramref name="LookbackDays"/> (v1.13): null là "từ đầu tháng trước".
+/// </summary>
+public sealed record SyncScheduleRequest(bool? Enabled, int? IntervalHours, int? LookbackDays = null);
 
 /// <summary>Lịch đồng bộ tự động (contract v1.11 mục 12.5). Giờ là UTC.</summary>
-public sealed record SyncScheduleDto(bool Enabled, int IntervalHours, string? NextRunAt, string? LastRunAt, string? UpdatedBy, string? UpdatedAt);
+public sealed record SyncScheduleDto(bool Enabled, int IntervalHours, int? LookbackDays, string? NextRunAt, string? LastRunAt, string? UpdatedBy, string? UpdatedAt);

@@ -329,6 +329,9 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.Property<int>("IntervalHours")
                         .HasColumnType("int");
 
+                    b.Property<int?>("LookbackDays")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 

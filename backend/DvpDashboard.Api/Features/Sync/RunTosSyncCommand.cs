@@ -36,7 +36,7 @@ public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFa
             return ApiError.Validation("to", "Ngày kết thúc phải có dạng yyyy-MM-dd.");
 
         var to = toInput ?? today;
-        var from = fromInput ?? await DefaultFromAsync(cancellationToken);
+        var from = fromInput ?? await DefaultFromAsync(today, cancellationToken);
         // Chỉ gửi `to`, và `to` cũ hơn lần đồng bộ gần nhất: `from` mặc định sẽ sau `to`. Lấy đầu tháng của `to` (contract v1.5).
         if (fromInput is null && from > to) from = TosRules.MonthOf(to);
         if (to > today) return ApiError.Validation("to", "Ngày kết thúc không được sau hôm nay.");
@@ -61,13 +61,14 @@ public sealed class RunTosSyncHandler(TosSynchronizer synchronizer, IDbContextFa
     }
 
     /// <summary>
-    /// Chưa đồng bộ lần nào: <see cref="TosRules.FirstSyncFrom"/>. Đã có: đầu tháng trước tháng chứa ngày cuối lớn nhất đã đồng bộ thành công,
-    /// để lấy lại số TOS bị sửa muộn và kỳ ghi nhận của chuyến giáp tháng.
+    /// Theo số ngày lấy lại của lịch (<see cref="SyncScheduleRules.DefaultFrom"/>, contract v1.13). Mặc định: đầu tháng trước tháng chứa ngày cuối
+    /// lớn nhất đã đồng bộ thành công, để lấy lại số TOS bị sửa muộn và kỳ ghi nhận của chuyến giáp tháng.
     /// </summary>
-    private async Task<DateOnly> DefaultFromAsync(CancellationToken ct)
+    private async Task<DateOnly> DefaultFromAsync(DateOnly today, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var lastTo = await db.SyncRuns.Where(r => r.Status == SyncRun.Succeeded).MaxAsync(r => (DateOnly?)r.To, ct);
-        return lastTo is { } last ? TosRules.MonthOf(last).AddMonths(-1) : TosRules.FirstSyncFrom;
+        var schedule = await SyncScheduleRules.LoadAsync(db, ct);
+        return SyncScheduleRules.DefaultFrom(lastTo, schedule.LookbackDays, today);
     }
 }

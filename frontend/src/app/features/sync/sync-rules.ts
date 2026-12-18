@@ -133,15 +133,22 @@ export function validateSyncRange(from: string, to: string, today: string): Rang
 }
 
 /**
- * Ngày bắt đầu server sẽ tự chọn khi để trống ô "Từ ngày" (contract 12.1): chưa có lần thành công thì 01/12/2024,
- * có rồi thì ngày đầu của tháng trước tháng chứa `to` lớn nhất đã thành công. v1.5: kết quả lớn hơn `to`
- * thì lấy ngày đầu tháng của `to`. Chỉ để gợi ý trên form.
+ * Ngày bắt đầu server sẽ tự chọn khi để trống ô "Từ ngày" (contract 12.1): chưa có lần thành công thì 01/12/2024. Có rồi, gọi `last` là
+ * `to` lớn nhất đã thành công: `lookbackDays` null thì ngày đầu của tháng trước tháng chứa `last`; (v1.13) có N thì ngày sớm hơn trong
+ * `today − N` và `last`. v1.5: kết quả lớn hơn `to` thì lấy ngày đầu tháng của `to`. Chỉ để gợi ý trên form.
  */
-export function defaultSyncFrom(runs: readonly SyncRun[], to: string): string {
+export function defaultSyncFrom(runs: readonly SyncRun[], to: string, lookbackDays: number | null = null, today: string = to): string {
   const last = runs.filter(r => r.status === 'succeeded').map(r => r.to).sort().pop();
   if (!last) return FIRST_SYNC_FROM;
-  const [y, m] = last.split('-').map(Number);
-  const from = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10);
+  let from: string;
+  if (lookbackDays === null) {
+    const [y, m] = last.split('-').map(Number);
+    from = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10);
+  } else {
+    const [y, m, d] = today.split('-').map(Number);
+    const back = new Date(Date.UTC(y, m - 1, d - lookbackDays)).toISOString().slice(0, 10);
+    from = back < last ? back : last;
+  }
   return from > to ? `${to.slice(0, 7)}-01` : from;
 }
 

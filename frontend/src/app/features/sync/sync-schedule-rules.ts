@@ -5,6 +5,8 @@ import { type Problem, requestError } from '../../core/auth-rules';
 export interface SyncSchedule {
   enabled: boolean;
   intervalHours: number;
+  /** v1.13: số ngày lấy lại khi đồng bộ không chọn "Từ ngày"; null là từ đầu tháng trước. */
+  lookbackDays: number | null;
   nextRunAt: string | null;
   lastRunAt: string | null;
   updatedBy: string | null;
@@ -15,12 +17,21 @@ export interface SyncSchedule {
 export interface SyncScheduleInput {
   enabled: boolean;
   intervalHours: number;
+  lookbackDays: number | null;
 }
 
 /** Contract 12.5: giá trị khác trong danh sách này server trả 400. */
 export const INTERVAL_HOURS: readonly number[] = [1, 2, 3, 4, 6, 8, 12, 24];
 /** Chưa cài lần nào: tắt, 2 giờ. */
 export const DEFAULT_INTERVAL_HOURS = 2;
+
+/** Contract v1.13 mục 12.5: số ngày lấy lại được chọn; null (không có trong danh sách) là "từ đầu tháng trước". */
+export const LOOKBACK_DAYS: readonly number[] = [1, 3, 7, 15, 30, 45, 60, 90];
+
+/** Nhãn ô chọn "Lấy lại". */
+export function lookbackLabel(days: number | null): string {
+  return days === null ? 'Từ đầu tháng trước' : `${days} ngày gần nhất`;
+}
 
 export function isIntervalHours(n: unknown): n is number {
   return typeof n === 'number' && INTERVAL_HOURS.includes(n);
@@ -56,18 +67,18 @@ export function nextRunText(s: SyncSchedule): string {
 export function scheduleSummary(s: SyncSchedule): string {
   if (!s.enabled) return 'Tắt';
   const next = s.nextRunAt ? vnTimeDay(s.nextRunAt) : 'trong vài phút';
-  return `Bật, mỗi ${s.intervalHours} giờ · Lần tới ${next}`;
+  return `Bật, mỗi ${s.intervalHours} giờ, lấy lại ${lookbackLabel(s.lookbackDays).toLowerCase()} · Lần tới ${next}`;
 }
 
 /** Có gì khác với lịch đang lưu để bật nút Lưu. */
 export function scheduleChanged(draft: SyncScheduleInput, saved: SyncScheduleInput): boolean {
-  return draft.enabled !== saved.enabled || draft.intervalHours !== saved.intervalHours;
+  return draft.enabled !== saved.enabled || draft.intervalHours !== saved.intervalHours || draft.lookbackDays !== saved.lookbackDays;
 }
 
 /** Lỗi khi lưu lịch, hiện dưới form. 400 gộp lỗi theo ô; 403 nói rõ thiếu quyền. */
 export function scheduleFailure(p: Problem): string {
   if (p.status === 400 && p.code !== 'xsrf_invalid') {
-    const msgs = [...(p.errors['intervalHours'] ?? []), ...(p.errors['enabled'] ?? [])];
+    const msgs = [...(p.errors['intervalHours'] ?? []), ...(p.errors['lookbackDays'] ?? []), ...(p.errors['enabled'] ?? [])];
     return msgs.length ? msgs.join(' ') : (p.title ?? 'Lịch đồng bộ chưa hợp lệ.');
   }
   if (p.status === 403 && p.code !== 'must_change_password') return 'Tài khoản của bạn không có quyền đổi lịch đồng bộ.';

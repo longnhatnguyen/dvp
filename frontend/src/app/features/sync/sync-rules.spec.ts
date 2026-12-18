@@ -48,6 +48,16 @@ describe('defaultSyncFrom: gợi ý giống luật server', () => {
     assert.equal(defaultSyncFrom([run({ to: '2026-11-30' }), run({ to: '2026-12-17' }), run({ status: 'failed', to: '2027-01-02' })], '2027-01-31'), '2026-11-01');
     assert.equal(defaultSyncFrom([run({ to: '2027-01-05' })], '2027-01-31'), '2026-12-01');
   });
+  test('v1.13: lùi N ngày từ hôm nay, nhưng không sau ngày cuối đã thành công', () => {
+    const today = '2026-12-18';
+    assert.equal(defaultSyncFrom([run({ to: '2026-12-18' })], today, 7, today), '2026-12-11');
+    assert.equal(defaultSyncFrom([run({ to: '2026-12-18' })], today, 1, today), '2026-12-17');
+    assert.equal(defaultSyncFrom([run({ to: '2026-12-08' })], today, 3, today), '2026-12-08');
+    assert.equal(defaultSyncFrom([run({ to: '2026-12-18' })], '2027-01-03', 7, '2027-01-03'), '2026-12-18'); // qua năm, hở 16 ngày
+    assert.equal(defaultSyncFrom([], today, 7, today), '2024-12-01');
+    // chọn `to` cũ hơn khoảng lùi: đầu tháng của `to` như v1.5
+    assert.equal(defaultSyncFrom([run({ to: '2026-12-18' })], '2026-03-20', 7, today), '2026-03-01');
+  });
   test('v1.5: chỉ chọn `to` cũ hơn lần gần nhất thì lấy đầu tháng của `to`', () => {
     assert.equal(defaultSyncFrom([run({ to: '2026-12-17' })], '2026-03-20'), '2026-03-01');
   });

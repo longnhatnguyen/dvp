@@ -42,6 +42,7 @@ public sealed class SyncScheduleTests
         var initial = await admin.GetObjectAsync("/api/sync/schedule");
         Assert.False((bool)initial["enabled"]!);
         Assert.Equal(2, (int)initial["intervalHours"]!);
+        Assert.Null((int?)initial["lookbackDays"]);
         Assert.Null((string?)initial["nextRunAt"]);
         Assert.Null((string?)initial["lastRunAt"]);
         Assert.Null((string?)initial["updatedBy"]);
@@ -72,7 +73,8 @@ public sealed class SyncScheduleTests
         Assert.Null((string?)off["nextRunAt"]);
 
         var audit = Json.Objects((await admin.GetObjectAsync("/api/admin/audit?action=sync.schedule"))["items"]).ToList();
-        Assert.Equal(new string?[] { "Tắt", "Bật, mỗi 4 giờ", "Bật, mỗi 4 giờ" }, audit.Select(a => (string?)a["detail"]));
+        Assert.Equal(new string?[] { "Tắt, lấy lại từ đầu tháng trước", "Bật, mỗi 4 giờ, lấy lại từ đầu tháng trước", "Bật, mỗi 4 giờ, lấy lại từ đầu tháng trước" },
+            audit.Select(a => (string?)a["detail"]));
         Assert.All(audit, a => Assert.Equal(Demo.Admin, (string?)a["userName"]));
     }
 
@@ -122,6 +124,66 @@ public sealed class SyncScheduleTests
         var schedule = await later.GetObjectAsync("/api/sync/schedule");
         Assert.Equal(Iso(factory.Clock.GetUtcNow()), (string?)schedule["lastRunAt"]);
         Assert.Equal(Iso(factory.Clock.GetUtcNow().AddHours(2)), (string?)schedule["nextRunAt"]);
+    }
+
+    [Theory]
+    [InlineData(null, null, "2024-12-01")]   // chưa đồng bộ lần nào
+    [InlineData("2026-12-18", null, "2026-11-01")] // mặc định: đầu tháng trước
+    [InlineData("2026-12-01", null, "2026-11-01")]
+    [InlineData("2026-12-18", 7, "2026-12-11")]  // lùi 7 ngày từ hôm nay
+    [InlineData("2026-12-18", 1, "2026-12-17")]
+    [InlineData("2026-12-08", 3, "2026-12-08")]  // 10 ngày không đồng bộ, lùi 3: lấy nối từ ngày cuối đã có, không để hở
+    [InlineData("2026-12-15", 3, "2026-12-15")]
+    [InlineData("2026-12-16", 3, "2026-12-15")]
+    public void Default_from_follows_the_lookback_days_without_leaving_a_gap(string? lastTo, int? lookbackDays, string expected)
+    {
+        var today = new DateOnly(2026, 12, 18);
+        DateOnly? last = lastTo is null ? null : DateOnly.Parse(lastTo, CultureInfo.InvariantCulture);
+        Assert.Equal(DateOnly.Parse(expected, CultureInfo.InvariantCulture), SyncScheduleRules.DefaultFrom(last, lookbackDays, today));
+    }
+
+    [Fact]
+    public async Task Lookback_days_is_validated_saved_and_used_by_manual_and_auto_runs()
+    {
+        await using var factory = new ScheduledSyncFactory();
+        factory.Tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 10).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        var today = TosRules.TodayInVietnam(factory.Clock);
+
+        using (var admin = await AdminAsync(factory))
+        {
+            foreach (var days in new[] { 0, 2, 100, -7 })
+            {
+                using var bad = await admin.PutAsync("/api/sync/schedule", new { enabled = true, intervalHours = 2, lookbackDays = days });
+                await Expect.ValidationError(bad, "lookbackDays");
+            }
+            using (var first = await admin.PostAsync("/api/sync/tos", new { }))
+                await Expect.Status(first, HttpStatusCode.OK);
+
+            using var put = await admin.PutAsync("/api/sync/schedule", new { enabled = true, intervalHours = 2, lookbackDays = 7 });
+            await Expect.Status(put, HttpStatusCode.OK);
+            Assert.Equal(7, (int?)(await Json.ReadObjectAsync(put))["lookbackDays"]);
+            Assert.Equal(7, (int?)(await admin.GetObjectAsync("/api/sync/schedule"))["lookbackDays"]);
+
+            using (var manual = await admin.PostAsync("/api/sync/tos", new { }))
+                await Expect.Status(manual, HttpStatusCode.OK);
+            var audit = Json.Objects((await admin.GetObjectAsync("/api/admin/audit?action=sync.schedule"))["items"]).ToList();
+            Assert.Equal("Bật, mỗi 2 giờ, lấy lại 7 ngày", (string?)audit[0]["detail"]);
+        }
+
+        factory.Clock.Advance(TimeSpan.FromHours(2));
+        Assert.Equal(SchedulerTick.Succeeded, await SchedulerOf(factory).TickAsync(CancellationToken.None));
+
+        var runs = await RunsAsync(factory);
+        Assert.Equal(TosRules.FirstSyncFrom, runs[0].From);
+        Assert.Equal(today.AddDays(-7), runs[1].From);
+        Assert.Equal(SyncScheduler.AutoUser, runs[2].RequestedBy);
+        Assert.Equal(TosRules.TodayInVietnam(factory.Clock).AddDays(-7), runs[2].From);
+
+        // Bỏ trống: về lại "từ đầu tháng trước".
+        using var again = await AdminAsync(factory);
+        using var reset = await again.PutAsync("/api/sync/schedule", new { enabled = false, intervalHours = 2 });
+        await Expect.Status(reset, HttpStatusCode.OK);
+        Assert.Null((int?)(await Json.ReadObjectAsync(reset))["lookbackDays"]);
     }
 
     [Fact]

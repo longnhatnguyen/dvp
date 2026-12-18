@@ -1,5 +1,5 @@
 import { httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardState } from '../../core/dashboard-state';
 import { vnDateTime } from '../../core/data-source';
@@ -8,6 +8,7 @@ import { Icon } from '../../shared/icon';
 import { vnDay } from '../admin/audit-time';
 import { SyncService } from './sync-api';
 import { SyncScheduleForm } from './sync-schedule-form';
+import { SyncSchedule } from './sync-schedule-rules';
 import { RangeErrors, SyncStatusDto, defaultSyncFrom, displayDay, runSummary, validateSyncRange } from './sync-rules';
 
 /**
@@ -146,6 +147,15 @@ export class SyncButton {
 
   /** Lịch sử chỉ tải khi mở form, để gợi ý ngày server sẽ tự chọn. */
   private readonly runs = httpResource<SyncStatusDto>(() => (this.open() ? { url: '/api/sync/runs', params: { page: 1, pageSize: 100 } } : undefined));
+  /** v1.13: số ngày lấy lại của lịch quyết định "Từ ngày" mặc định. Lưu lịch xong thì đọc lại. */
+  private readonly schedule = httpResource<SyncSchedule>(() => (this.open() ? '/api/sync/schedule' : undefined));
+
+  constructor() {
+    const start = this.sync.scheduleSaved();
+    effect(() => {
+      if (this.sync.scheduleSaved() !== start) this.schedule.reload();
+    });
+  }
 
   protected readonly errors = computed<RangeErrors>(() => {
     const local = validateSyncRange(this.from(), this.to(), this.today);
@@ -162,8 +172,9 @@ export class SyncButton {
   protected readonly hint = computed(() => {
     const toText = this.to() ? displayDay(this.to()) : 'hôm nay';
     if (this.from()) return `Đồng bộ từ ${displayDay(this.from())} đến ${toText}. Số trong khoảng này được thay bằng số mới từ TOS.`;
-    if (!this.runs.hasValue()) return `Để trống "Từ ngày" thì máy chủ tự chọn (lần đầu: từ 01/12/2024). Đến ngày để trống là hôm nay.`;
-    return `Để trống "Từ ngày" thì máy chủ tự chọn: từ ${displayDay(defaultSyncFrom(this.runs.value().items, this.to() || this.today))} đến ${toText}.`;
+    if (!this.runs.hasValue() || !this.schedule.hasValue()) return `Để trống "Từ ngày" thì máy chủ tự chọn (lần đầu: từ 01/12/2024). Đến ngày để trống là hôm nay.`;
+    const from = defaultSyncFrom(this.runs.value().items, this.to() || this.today, this.schedule.value().lookbackDays, this.today);
+    return `Để trống "Từ ngày" thì máy chủ tự chọn: từ ${displayDay(from)} đến ${toText}.`;
   });
 
   protected summary = runSummary;

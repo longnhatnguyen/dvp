@@ -1,6 +1,12 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.12)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.13)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.13 (18/12/2026): chọn số ngày lấy lại khi đồng bộ.** Chỉ thêm:
+- `SyncScheduleRequest`, `SyncScheduleDto` thêm `lookbackDays` (mục 12.5): `null` = từ đầu tháng trước (như cũ, mặc định), hoặc số ngày ∈ {1, 3, 7, 15, 30, 45, 60, 90}.
+- Khoảng mặc định của `POST /api/sync/tos` khi thiếu `from` theo `lookbackDays` (mục 12.1). Áp cho cả lần bấm tay không gửi `from` và lần chạy tự động.
+- Nhật ký `sync.schedule` ghi thêm cách lấy lại, ví dụ "Bật, mỗi 1 giờ, lấy lại 7 ngày".
+- Hạn chế đã biết (review 18/12): lấy lại ngắn thì chuyến làm hàng xong trước khoảng lấy lại mà TOS nhập ATD muộn sẽ không được tính lại kỳ ghi nhận. Khắc phục ở plan `261218-0815-dong-bo-du-lieu-tho` (kỳ ghi nhận tính từ `VESSEL_SCHEDULE` chép về local). Trong lúc chờ, nên giữ mặc định "từ đầu tháng trước".
 
 **v1.12 (17/12/2026): tên đăng nhập `auto` dành cho lần đồng bộ tự động.** Tạo tài khoản tên `auto` (không phân biệt hoa thường, tính sau khi trim) trả 400 `validation`, `errors.userName`: "Tên đăng nhập 'auto' dành cho đồng bộ tự động." (mục 6). Lý do: tài khoản thật tên `auto` có quyền `data.sync` sẽ giả được lần chạy theo lịch trong lịch sử và nhật ký.
 
@@ -670,7 +676,9 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 
 **POST `/api/sync/tos`**
 - `from`, `to`: `yyyy-MM-dd`, theo ngày tác nghiệp ở cảng (giờ Việt Nam), lấy cả hai đầu.
-  - Thiếu `from`: chưa có lần thành công nào thì `2024-12-01` (v1.6, trước là `2025-01-01`: tháng 1/2025 cần cả tháng 12/2024 mới đủ, xem mục 8 "Độ phủ"); có rồi thì ngày đầu của tháng **trước** tháng chứa `to` lớn nhất đã đồng bộ thành công (lấy lại 1 tháng để bắt số TOS sửa muộn).
+  - Thiếu `from`: chưa có lần thành công nào thì `2024-12-01` (v1.6, trước là `2025-01-01`: tháng 1/2025 cần cả tháng 12/2024 mới đủ, xem mục 8 "Độ phủ"). Có rồi, gọi `lastTo` là `to` lớn nhất đã đồng bộ thành công:
+    - `lookbackDays = null` (mục 12.5): ngày đầu của tháng **trước** tháng chứa `lastTo` (lấy lại 1 tháng để bắt số TOS sửa muộn).
+    - (v1.13) `lookbackDays = N`: ngày sớm hơn trong hai ngày `hôm nay − N` và `lastTo`. Vế `lastTo` chống hở: lâu không đồng bộ thì vẫn lấy nối từ ngày cuối đã có.
   - Thiếu `to`: hôm nay.
   - (v1.5) `from` mặc định mà lớn hơn `to` (chỉ gửi `to`, ngày cũ hơn lần đồng bộ gần nhất) thì lấy ngày đầu tháng của `to`.
   - Lỗi khi: sai định dạng; `from > to`; `to` sau hôm nay; `from` trước `2015-01-01`; khoảng dài hơn 1.096 ngày.
@@ -699,15 +707,16 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 | Method, path | Request | Response | Lỗi |
 |---|---|---|---|
 | `GET /api/sync/schedule` | | 200 `SyncScheduleDto` | 403 `forbidden` thiếu `data.sync` |
-| `PUT /api/sync/schedule` | `{ "enabled": true, "intervalHours": 2 }` | 200 `SyncScheduleDto` | 400 `validation` (`errors.intervalHours`, `errors.enabled`); 403 |
+| `PUT /api/sync/schedule` | `{ "enabled": true, "intervalHours": 2, "lookbackDays": 7 }` | 200 `SyncScheduleDto` | 400 `validation` (`errors.intervalHours`, `errors.enabled`, `errors.lookbackDays`); 403 |
 
 ```json
 // SyncScheduleDto
-{ "enabled": true, "intervalHours": 2, "nextRunAt": "2026-12-17T10:00:00Z",
+{ "enabled": true, "intervalHours": 2, "lookbackDays": null, "nextRunAt": "2026-12-17T10:00:00Z",
   "lastRunAt": "2026-12-17T08:00:01Z", "updatedBy": "admin", "updatedAt": "2026-12-17T07:59:00Z" }
 ```
 - `intervalHours` ∈ {1, 2, 3, 4, 6, 8, 12, 24}; giá trị khác 400. `enabled` bắt buộc (thiếu: 400).
-- Chưa cài lần nào: `enabled = false`, `intervalHours = 2`, `updatedBy`, `updatedAt` null.
+- (v1.13) `lookbackDays`: `null` hoặc không gửi = từ đầu tháng trước; hoặc ∈ {1, 3, 7, 15, 30, 45, 60, 90}, giá trị khác 400. Quyết định khoảng mặc định của mọi lần đồng bộ không gửi `from` (mục 12.1), bấm tay hay tự động, kể cả khi lịch đang tắt.
+- Chưa cài lần nào: `enabled = false`, `intervalHours = 2`, `lookbackDays = null`, `updatedBy`, `updatedAt` null.
 - `lastRunAt`: `startedAt` của lần chạy gần nhất, **bấm tay hay tự động, thành công hay lỗi**; null nếu chưa chạy lần nào.
 - `nextRunAt`: null khi tắt. Khi bật: `lastRunAt + intervalHours`; chưa chạy lần nào hoặc mốc đó đã qua thì là lúc kiểm kế tiếp (trong vòng 1 phút). Giờ UTC.
 - `PUT` lưu xong ghi nhật ký `sync.schedule`, trả trạng thái mới (đã tính lại `nextRunAt`). Gửi lại đúng cấu hình cũ vẫn 200 và vẫn ghi nhật ký.
@@ -716,7 +725,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
   - Đang có lần chạy khác: bỏ qua, phút sau kiểm lại. Lần chạy lỗi vẫn tính là một lần chạy: chờ hết `intervalHours` mới chạy lại, không dội TOS.
   - Lỗi trong vòng kiểm (DB, TOS) chỉ ghi log máy chủ, vòng kiểm không dừng. Không đọc lịch được thì coi như tắt ở phút đó.
 - Nhiều máy chủ cùng DB: khoá chạy sẵn có (mục 12.1 "Không chạy song song") bảo đảm chỉ một máy chạy; máy kia nhận "đang chạy" và bỏ qua.
-- FE: ô "Đồng bộ dữ liệu" có công tắc Bật/Tắt, ô chọn "Mỗi N giờ", dòng "Lần tới: …", nút Lưu; trang lịch sử đồng bộ hiện trạng thái lịch. `requestedBy = "auto"` hiện "Tự động".
+- FE: ô "Đồng bộ dữ liệu" có công tắc Bật/Tắt, ô chọn "Mỗi N giờ", (v1.13) ô chọn "Lấy lại" (Từ đầu tháng trước / N ngày gần nhất), dòng "Lần tới: …", nút Lưu; trang lịch sử đồng bộ hiện trạng thái lịch. `requestedBy = "auto"` hiện "Tự động".
 - Test bắt buộc: đến hạn, chưa tới hạn, đang tắt, đang có lần chạy khác, vừa bấm tay thì chưa chạy, lần lỗi không chạy lại trước hạn (dùng `TimeProvider` giả, không chờ giờ thật); `PUT` sai giờ 400; thiếu `data.sync` 403 cả GET và PUT; có nhật ký `sync.schedule` và `sync.tos` với `userName = "auto"`.
 
 ### 12.2 Định nghĩa số liệu

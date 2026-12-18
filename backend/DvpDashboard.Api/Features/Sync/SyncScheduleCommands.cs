@@ -14,6 +14,24 @@ public static class SyncScheduleRules
     /// <summary>Các khoảng được chọn. Đổi danh sách này phải đổi contract mục 12.5 và ô chọn ở FE cùng lúc.</summary>
     public static readonly int[] IntervalHours = [1, 2, 3, 4, 6, 8, 12, 24];
 
+    /// <summary>(v1.13) Số ngày lấy lại được chọn; null là "từ đầu tháng trước". Đổi danh sách này phải đổi contract mục 12.5 và FE cùng lúc.</summary>
+    public static readonly int[] LookbackDays = [1, 3, 7, 15, 30, 45, 60, 90];
+
+    /// <summary>
+    /// Ngày bắt đầu khi đồng bộ không gửi <c>from</c> (contract v1.13 mục 12.1). <paramref name="lastTo"/>: <c>to</c> lớn nhất đã thành công.
+    /// Lùi N ngày vẫn không sau <paramref name="lastTo"/>: lâu không đồng bộ thì lấy nối từ ngày cuối đã có, không để hở.
+    /// </summary>
+    public static DateOnly DefaultFrom(DateOnly? lastTo, int? lookbackDays, DateOnly today)
+    {
+        if (lastTo is not { } last) return TosRules.FirstSyncFrom;
+        if (lookbackDays is not { } n) return TosRules.MonthOf(last).AddMonths(-1);
+        var back = today.AddDays(-n);
+        return back < last ? back : last;
+    }
+
+    public static string LookbackLabel(int? lookbackDays) =>
+        lookbackDays is { } n ? $"lấy lại {n} ngày" : "lấy lại từ đầu tháng trước";
+
     /// <summary>Chu kỳ kiểm của máy chủ chạy nền.</summary>
     public static readonly TimeSpan CheckEvery = TimeSpan.FromMinutes(1);
 
@@ -49,7 +67,7 @@ public static class SyncScheduleRules
     {
         var schedule = await LoadAsync(db, ct);
         var last = await LastRunAtAsync(db, ct);
-        return new SyncScheduleDto(schedule.Enabled, schedule.IntervalHours, IsoTime.Utc(NextRunAt(schedule, last, nowUtc)), IsoTime.Utc(last),
+        return new SyncScheduleDto(schedule.Enabled, schedule.IntervalHours, schedule.LookbackDays, IsoTime.Utc(NextRunAt(schedule, last, nowUtc)), IsoTime.Utc(last),
             schedule.UpdatedBy, IsoTime.Utc(schedule.UpdatedAtUtc));
     }
 }
@@ -80,16 +98,20 @@ public sealed class UpdateSyncScheduleHandler(IDbContextFactory<PortDbContext> f
             errors["enabled"] = ["Phải chọn bật hoặc tắt đồng bộ tự động."];
         if (command.Body?.IntervalHours is not { } h || !SyncScheduleRules.IntervalHours.Contains(h))
             errors["intervalHours"] = [$"Khoảng đồng bộ phải là một trong: {string.Join(", ", SyncScheduleRules.IntervalHours)} giờ."];
+        if (command.Body?.LookbackDays is { } d && !SyncScheduleRules.LookbackDays.Contains(d))
+            errors["lookbackDays"] = [$"Số ngày lấy lại phải là một trong: {string.Join(", ", SyncScheduleRules.LookbackDays)} ngày, hoặc để trống (từ đầu tháng trước)."];
         if (errors.Count > 0) return ApiError.Validation(errors);
 
         var now = time.GetUtcNow().UtcDateTime;
         var enabled = command.Body!.Enabled!.Value;
         var interval = command.Body.IntervalHours!.Value;
+        var lookback = command.Body.LookbackDays;
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         // Chỉ UPDATE dòng có sẵn (migration chèn): 2 lần lưu cùng lúc thì lần sau thắng, không lần nào vỡ khoá chính.
         var updated = await db.SyncSchedules.Where(s => s.Id == SyncSchedule.SingletonId).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.Enabled, enabled)
             .SetProperty(x => x.IntervalHours, interval)
+            .SetProperty(x => x.LookbackDays, lookback)
             .SetProperty(x => x.UpdatedBy, command.Actor.UserName)
             .SetProperty(x => x.UpdatedAtUtc, now), cancellationToken);
         if (updated == 0)
@@ -97,12 +119,13 @@ public sealed class UpdateSyncScheduleHandler(IDbContextFactory<PortDbContext> f
             // Chỉ khi dòng bị xoá tay khỏi DB: chèn lại. Không xảy ra khi DB đi đúng migration, giữ để PUT không âm thầm "thành công" mà không lưu.
             db.SyncSchedules.Add(new SyncSchedule
             {
-                Id = SyncSchedule.SingletonId, Enabled = enabled, IntervalHours = interval, UpdatedBy = command.Actor.UserName, UpdatedAtUtc = now,
+                Id = SyncSchedule.SingletonId, Enabled = enabled, IntervalHours = interval, LookbackDays = lookback, UpdatedBy = command.Actor.UserName, UpdatedAtUtc = now,
             });
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        await audit.WriteAsync(command.Actor.Ip, "sync.schedule", command.Actor.UserName, enabled ? $"Bật, mỗi {interval} giờ" : "Tắt");
+        await audit.WriteAsync(command.Actor.Ip, "sync.schedule", command.Actor.UserName,
+            (enabled ? $"Bật, mỗi {interval} giờ" : "Tắt") + ", " + SyncScheduleRules.LookbackLabel(lookback));
         return await SyncScheduleRules.DtoAsync(db, now, cancellationToken);
     }
 }
