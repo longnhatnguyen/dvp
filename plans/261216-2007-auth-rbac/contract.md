@@ -687,6 +687,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
   - Thiếu `from`: chưa có lần thành công nào thì `2024-12-01` (v1.6, trước là `2025-01-01`: tháng 1/2025 cần cả tháng 12/2024 mới đủ, xem mục 8 "Độ phủ"). Có rồi, gọi `lastTo` là `to` lớn nhất đã đồng bộ thành công:
     - `lookbackDays = null` (mục 12.5): ngày đầu của tháng **trước** tháng chứa `lastTo` (lấy lại 1 tháng để bắt số TOS sửa muộn).
     - (v1.13) `lookbackDays = N`: ngày sớm hơn trong hai ngày `hôm nay − N` và `lastTo`. Vế `lastTo` chống hở: lâu không đồng bộ thì vẫn lấy nối từ ngày cuối đã có.
+    - (v1.14) Kết quả trước `2024-12-01` thì lấy `2024-12-01`: `from` mặc định không tự gây lỗi 400.
   - Thiếu `to`: hôm nay.
   - (v1.5) `from` mặc định mà lớn hơn `to` (chỉ gửi `to`, ngày cũ hơn lần đồng bộ gần nhất) thì lấy ngày đầu tháng của `to`.
   - Lỗi khi: sai định dạng; `from > to`; `to` sau hôm nay; khoảng dài hơn 1.096 ngày; (v1.14) `from` trước `2024-12-01` ("Dữ liệu chỉ đồng bộ từ 01/12/2024.", trước v1.14 là `2015-01-01`).
