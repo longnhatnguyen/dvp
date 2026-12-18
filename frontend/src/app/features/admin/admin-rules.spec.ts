@@ -3,7 +3,7 @@
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  TEMP_PASSWORD_FALLBACK, adminTargetReadOnly, assignableOptions, matchUser, roleInGroupBlocked, sameGroupContent, sameRoleContent,
+  TEMP_PASSWORD_FALLBACK, adminTargetReadOnly, assignableOptions, matchUser, roleInGroupBlocked, sameGroupContent, sameGroupName, sameRoleContent,
   sameUserContent, savedUserPermissions, temporaryPasswordMessage,
 } from './admin-rules';
 import { SETTINGS_RANGES, parseSetting } from './settings-rules';
@@ -195,6 +195,12 @@ describe('vai trò đang gắn nhóm (contract v1.16 mục 18.5, role_in_group)'
     strictEqual(roleInGroupBlocked({ permissions: [], groupCount: undefined }, new Set(['admin:audit'])), false);
     strictEqual(roleInGroupBlocked({ permissions: ['admin:audit'], groupCount: 1 }, new Set(['admin:audit'])), false);
     strictEqual(roleInGroupBlocked(null, new Set(['admin:audit'])), false);
+  });
+  it('trùng tên nhóm: không phân biệt hoa thường, CÓ phân biệt dấu (contract 18.5)', () => {
+    strictEqual(sameGroupName('ca đêm', 'Ca Đêm'), true);
+    strictEqual(sameGroupName(' Trực ca ', 'trực ca'), true);
+    strictEqual(sameGroupName('Ca đêm', 'Cà đêm'), false);
+    strictEqual(sameGroupName('Ca dem', 'Ca đêm'), false);
   });
   it('sameGroupContent bỏ qua thứ tự, phân biệt thành viên', () => {
     const g = { name: 'N', description: null, roles: [{ id: 'r1', name: 'R' }], members: [{ id: 'u1', userName: 'a', fullName: 'A', status: 'active' as const }] };

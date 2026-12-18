@@ -29,11 +29,9 @@
               </span>
             </label>
           } @empty {
-            <p class="muted">{{ roles() ? 'Chưa có vai trò nào.' : 'Nhóm chưa gắn vai trò nào.' }}</p>
+            <p class="muted">Chưa có vai trò nào.</p>
           }
-          @if (!roles()) {
-            <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />Không đọc được danh sách vai trò; vai trò của nhóm giữ nguyên.</p>
-          } @else if (anyAdminRole()) {
+          @if (anyAdminRole()) {
             <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />Vai trò có quyền quản trị chỉ gán thẳng cho tài khoản, không gắn vào nhóm.</p>
           }
           @if (shownErrors().roleIds; as e) { <p class="field__error" id="gf-roleIds-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
@@ -70,16 +68,16 @@
             </p>
           }
         </div>
-        @if (!users()) {
-          <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />Không đọc được danh sách tài khoản; chỉ bỏ được thành viên đang có.</p>
-        } @else if (anyLockedMember()) {
+        @if (anyLockedMember()) {
           <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />{{ lockedReason }}</p>
         }
         @if (shownErrors().userIds; as e) { <p class="field__error" id="gf-userIds-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
       </fieldset>
     </div>
 
-    @if (group()) {
+    @if (gone()) {
+      <div class="alert alert--warning" role="alert"><app-icon name="warning" [size]="18" /><p>Nhóm này vừa bị người khác xoá. Đóng hộp thoại; muốn dùng lại thì tạo nhóm mới.</p></div>
+    } @else if (group()) {
       <p class="note">Thành viên nhận hoặc mất quyền của nhóm trong ≤ 1 phút, không bị đăng xuất.</p>
     }
     <div aria-live="assertive">
@@ -89,8 +87,8 @@
   </form>
 
   <div actions>
-    <button type="button" class="btn" (click)="dlg.close()" [disabled]="busy()">Huỷ</button>
-    <button type="submit" form="group-form" class="btn btn--primary" [disabled]="busy()">
+    <button type="button" class="btn" (click)="dlg.close()" [disabled]="busy()">{{ gone() ? 'Đóng' : 'Huỷ' }}</button>
+    <button type="submit" form="group-form" class="btn btn--primary" [disabled]="busy() || gone()">
       {{ busy() ? 'Đang lưu…' : group() ? 'Lưu thay đổi' : 'Tạo nhóm' }}
     </button>
   </div>

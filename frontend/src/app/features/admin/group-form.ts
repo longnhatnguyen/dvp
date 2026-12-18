@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { Icon } from '../../shared/icon';
 import { AdminApi, CONFLICT_MESSAGES, GROUP_CONFLICT, fold, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
-import { adminTargetReadOnly, sameGroupContent, savedUserPermissions } from './admin-rules';
-import { Group, Role, RoleRef, UserStatus, UserSummary, describePermissions, hasAdminPerm } from './admin.models';
+import { adminTargetReadOnly, sameGroupContent, sameGroupName, savedUserPermissions } from './admin-rules';
+import { Group, Role, UserStatus, UserSummary, describePermissions, hasAdminPerm } from './admin.models';
 
 type Field = 'name' | 'description' | 'roleIds' | 'userIds';
 
@@ -21,8 +21,7 @@ interface MemberOption {
 
 /**
  * Thêm hoặc sửa nhóm (contract v1.16 mục 18.5): tên, mô tả, vai trò của nhóm, thành viên.
- * Vai trò có quyền `admin:*` không gắn được vào nhóm. Danh sách vai trò / tài khoản không tải được (thiếu quyền đọc)
- * thì giữ nguyên phần đó theo bản đang lưu, chỉ sửa được phần còn lại.
+ * Vai trò có quyền `admin:*` không gắn được vào nhóm. `admin:groups` đọc được danh sách vai trò và tài khoản (18.5).
  */
 @Component({
   selector: 'app-group-form',
@@ -35,10 +34,10 @@ export class GroupForm {
   /** null khi tạo mới. */
   readonly group = input<Group | null>(null);
   readonly groups = input<readonly Group[]>([]);
-  /** null: không đọc được danh sách vai trò (403 hoặc lỗi), phần vai trò chỉ đọc. */
-  readonly roles = input<Role[] | null>(null);
-  /** null: không đọc được danh sách tài khoản, chỉ bỏ được thành viên đang có. */
-  readonly users = input<UserSummary[] | null>(null);
+  readonly roles = input.required<Role[]>();
+  readonly users = input.required<UserSummary[]>();
+  /** Nhóm đang sửa vừa bị người khác xoá: không lưu được (lưu sẽ tạo lại nhóm mới), chỉ đóng. */
+  readonly gone = input(false);
   readonly actorSystem = input(false);
   readonly listLoading = input(false);
   readonly closed = output<void>();
@@ -66,32 +65,26 @@ export class GroupForm {
     return g ? `Sửa nhóm ${g.name}` : 'Thêm nhóm';
   });
 
-  /** Vai trò chọn được: cả danh mục nếu đọc được, không thì chỉ vai trò đang gắn (khoá). */
-  protected readonly roleOptions = computed(() => {
-    const roles = this.roles();
-    if (!roles) return (this.group()?.roles ?? []).map((r: RoleRef) => ({ id: r.id, name: r.name, summary: '', admin: false, system: false, locked: true }));
-    return roles.map(r => {
+  /** Vai trò có quyền quản trị chỉ bỏ ra được (dữ liệu cũ), không gắn thêm được. */
+  protected readonly roleOptions = computed(() =>
+    this.roles().map(r => {
       const admin = hasAdminPerm(r.permissions);
       return { id: r.id, name: r.name, summary: describePermissions(r.permissions), admin, system: r.system, locked: admin && !this.roleIds().includes(r.id) };
-    });
-  });
+    }),
+  );
   protected readonly anyAdminRole = computed(() => this.roleOptions().some(r => r.admin));
 
   /** Tài khoản đang giữ quyền admin:* (theo vai trò gán thẳng) mà mình không giữ vai trò hệ thống: không thêm/bỏ được. */
   private readonly lockedUsers = computed(() => {
     const users = this.users();
     const roles = this.roles();
-    if (!users || !roles) return new Set<string>();
     const sys = this.actorSystem();
     return new Set(users.filter(u => adminTargetReadOnly(savedUserPermissions(u, roles), sys)).map(u => u.id));
   });
 
   protected readonly memberOptions = computed<MemberOption[]>(() => {
-    const users = this.users();
-    const base: { id: string; userName: string; fullName: string; status: UserStatus }[] = users ?? this.group()?.members ?? [];
     const locked = this.lockedUsers();
-    // Không đọc được danh sách tài khoản: chỉ bỏ được người đang có (thêm lại cũng được, vì họ có sẵn trong bản lưu).
-    return [...base]
+    return [...this.users()]
       .sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi'))
       .map(u => ({ id: u.id, userName: u.userName, fullName: u.fullName, status: u.status, locked: locked.has(u.id) }));
   });
@@ -110,7 +103,7 @@ export class GroupForm {
     const n = this.name().trim();
     const self = this.group()?.id;
     if (n.length < 2 || n.length > 64) e.name = 'Tên nhóm dài 2–64 ký tự.';
-    else if (this.groups().some(g => g.id !== self && fold(g.name) === fold(n))) e.name = CONFLICT_MESSAGES['group_name_taken'];
+    else if (this.groups().some(g => g.id !== self && sameGroupName(g.name, n))) e.name = CONFLICT_MESSAGES['group_name_taken'];
     if (this.description().trim().length > 200) e.description = 'Mô tả tối đa 200 ký tự.';
     if (this.userIds().size > MAX_MEMBERS) e.userIds = `Nhóm có tối đa ${MAX_MEMBERS} thành viên.`;
     return { ...e, ...this.serverErrors() };
@@ -181,7 +174,7 @@ export class GroupForm {
   }
 
   protected async submit(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy() || this.gone()) return;
     this.submitted.set(true);
     this.formError.set(null);
     this.reloaded.set(null);
@@ -219,6 +212,7 @@ export class GroupForm {
           p.status === 403 && p.code === 'forbidden' ? (p.title ?? GROUP_ADMIN_MEMBER_REASON) : problemMessage(p, 'Nhóm này không còn. Có thể người khác vừa xoá nó.'),
         );
       }
+      // group_admin_role: vai trò vừa được thêm quyền quản trị; cha tải lại cả vai trò để ô đó hiện khoá.
       if (p.status === 404 || p.code === 'concurrency_conflict' || p.code === 'group_admin_role') this.stale.emit();
     } finally {
       this.busy.set(false);

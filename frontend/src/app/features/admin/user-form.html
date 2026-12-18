@@ -139,6 +139,9 @@
         } @else {
           <p class="muted">Chưa thấy màn nào. {{ roleIds().length ? '' : 'Chọn ít nhất một vai trò.' }}</p>
         }
+        @if (groupsUnknown()) {
+          <p class="warn"><app-icon name="warning" [size]="15" />Chưa tính quyền từ nhóm (không tải được).</p>
+        }
         @if (visibility().needsDepartment) {
           <p class="warn"><app-icon name="warning" [size]="15" />Màn Nhân sự chưa hiện vì chưa chọn phòng ban.</p>
         }

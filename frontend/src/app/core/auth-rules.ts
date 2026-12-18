@@ -48,9 +48,11 @@ export const FORBIDDEN_PATH = '/khong-co-quyen';
 /** Màn báo cáo yêu thích (contract v1.15 mục 10, 17.3). */
 export const FAVORITES_PATH = '/yeu-thich';
 
+export type AdminPageKey = 'users' | 'groups' | 'roles' | 'org' | 'login-history' | 'audit' | 'settings';
+
 export interface AdminPage {
   /** Khoá riêng của trang (hai trang có thể chung một quyền: Lịch sử đăng nhập và Nhật ký cùng cần `audit`). */
-  key: string;
+  key: AdminPageKey;
   area: AdminArea;
   path: string;
   /** Tên quyền ở contract mục 4. */
@@ -71,6 +73,14 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   { key: 'audit', area: 'audit', path: 'quan-tri/nhat-ky', label: 'Xem nhật ký', navLabel: 'Nhật ký' },
   { key: 'settings', area: 'settings', path: 'quan-tri/cai-dat', label: 'Cài đặt bảo mật', navLabel: 'Cài đặt' },
 ];
+
+/**
+ * Đường dẫn và quyền của một trang quản trị: nguồn duy nhất cho route (`adminRoute` ở auth-guards), menu, trang đầu
+ * và trang "không có quyền". Route không tự viết chuỗi đường dẫn hay quyền.
+ */
+export function adminPageOf(key: AdminPageKey): AdminPage {
+  return ADMIN_PAGES.find(p => p.key === key)!;
+}
 
 export interface SyncPage {
   path: string;

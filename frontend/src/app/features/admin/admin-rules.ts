@@ -104,6 +104,11 @@ export function roleInGroupBlocked(saved: Pick<Role, 'permissions' | 'groupCount
   return [...next].some(c => c.startsWith('admin:') && !before.has(c));
 }
 
+/** Tên nhóm trùng (contract 18.5): không phân biệt hoa thường, CÓ phân biệt dấu ("Ca đêm" khác "Cà đêm"). */
+export function sameGroupName(a: string, b: string): boolean {
+  return a.trim().toLocaleLowerCase('vi') === b.trim().toLocaleLowerCase('vi');
+}
+
 type GroupContent = Pick<Group, 'name' | 'description' | 'roles' | 'members'>;
 
 /** Nội dung nghiệp vụ của nhóm trùng nhau (bỏ qua stamp, thứ tự). */

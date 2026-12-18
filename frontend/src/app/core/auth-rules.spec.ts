@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  ADMIN_PAGES,
+  AdminPageKey,
   Me,
+  adminPageOf,
   canOpen,
   canSync,
   errorKind,
@@ -290,6 +293,25 @@ describe('v1.16 mục 18.6: quyền quản trị mới, thứ tự trang quản 
     assert.equal(homePath({ ...ACCOUNTS['bgd'], admin: ['groups', 'org', 'settings'] }), '/tong-quan');
     // Chỉ có data.sync sau các trang quản trị: settings đứng trước đồng bộ.
     assert.equal(homePath({ ...ACCOUNTS['admin'], admin: ['settings'], permissions: ['data.sync'] }), '/quan-tri/cai-dat');
+  });
+
+  test('route quản trị lấy đường dẫn và quyền từ ADMIN_PAGES: đúng bảng của contract (mục 10, 18.6)', () => {
+    // app.routes.ts dựng route bằng adminRoute(key) = { path, adminGuard(area) } của adminPageOf(key).
+    // Đổi sai quyền hay đường dẫn của một trang ở ADMIN_PAGES thì test này đỏ.
+    const expected: Record<AdminPageKey, [string, string]> = {
+      users: ['quan-tri/tai-khoan', 'users'],
+      groups: ['quan-tri/nhom', 'groups'],
+      roles: ['quan-tri/vai-tro', 'roles'],
+      org: ['quan-tri/to-chuc', 'org'],
+      'login-history': ['quan-tri/lich-su-dang-nhap', 'audit'],
+      audit: ['quan-tri/nhat-ky', 'audit'],
+      settings: ['quan-tri/cai-dat', 'settings'],
+    };
+    for (const [key, [path, area]] of Object.entries(expected) as [AdminPageKey, [string, string]][]) {
+      const p = adminPageOf(key);
+      assert.deepEqual([p.path, p.area], [path, area], key);
+    }
+    assert.equal(ADMIN_PAGES.length, Object.keys(expected).length);
   });
 
   test('guard: mỗi màn mới cần đúng quyền của nó (adminGuard dùng canOpen/requirementOf)', () => {

@@ -6,7 +6,8 @@ import { AdminDialog } from './admin-dialog';
 import { Group, actorIsSystem } from './admin.models';
 import { GroupForm } from './group-form';
 
-type DialogState = { kind: 'form'; groupId: string | null } | { kind: 'delete'; group: Group; error?: string };
+/** `snapshot`: bản lúc mở form; nhóm bị xoá trong lúc sửa thì form giữ bản này ở dạng không lưu được (không thành "Thêm nhóm"). */
+type DialogState = { kind: 'form'; group: Group | null } | { kind: 'delete'; group: Group; error?: string };
 
 /** Nhóm người dùng (contract v1.16 mục 18.5). Cần quyền admin:groups. */
 @Component({
@@ -20,7 +21,7 @@ export class AdminGroupsPage {
   private readonly api = inject(AdminApi);
 
   protected readonly groups = this.api.groupsResource();
-  // Vai trò và tài khoản cho form: cần thêm quyền đọc riêng (admin:users hoặc admin:roles). Không có thì form giữ nguyên phần đó.
+  // Vai trò và tài khoản cho form: admin:groups đọc được cả hai (contract 18.5).
   protected readonly roles = this.api.rolesResource();
   protected readonly users = this.api.usersResource();
   private readonly me = this.api.meResource();
@@ -37,14 +38,24 @@ export class AdminGroupsPage {
     const err = this.groups.error();
     return err ? loadError(err) : null;
   });
+  /** Bản mới nhất của nhóm đang sửa; không còn trong danh sách (bị xoá) thì giữ bản lúc mở. */
   protected readonly formGroup = computed(() => {
     const d = this.dialog();
-    return d?.kind === 'form' && d.groupId ? (this.list().find(g => g.id === d.groupId) ?? null) : null;
+    if (d?.kind !== 'form' || !d.group) return null;
+    return this.list().find(g => g.id === d.group!.id) ?? d.group;
   });
-  /** Form mở được khi vai trò và tài khoản đã tải xong hoặc đã lỗi (lỗi thì phần đó chỉ đọc). */
-  protected readonly formReady = computed(
-    () => (this.roles.hasValue() || !!this.roles.error()) && (this.users.hasValue() || !!this.users.error()),
-  );
+  protected readonly formGone = computed(() => {
+    const d = this.dialog();
+    return d?.kind === 'form' && !!d.group && this.groups.hasValue() && !this.list().some(g => g.id === d.group!.id);
+  });
+  protected readonly formReady = computed(() => this.roles.hasValue() && this.users.hasValue());
+  protected readonly formFailed = computed(() => !!this.roles.error() || !!this.users.error());
+
+  /** Sau 404, concurrency_conflict, group_admin_role: tải lại nhóm và vai trò (vai trò có thể vừa thêm quyền quản trị). */
+  protected reloadForForm(): void {
+    this.groups.reload();
+    this.roles.reload();
+  }
 
   protected roleNames(g: Group): string {
     return g.roles.map(r => r.name).join(', ');

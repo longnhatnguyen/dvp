@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, anyTabGuard, authGuard, guestGuard, mustChangeGuard, redirectContainer, redirectHome, syncGuard, tabGuard } from './core/auth-guards';
+import { adminRoute, anyTabGuard, authGuard, guestGuard, mustChangeGuard, redirectContainer, redirectHome, syncGuard, tabGuard } from './core/auth-guards';
 import { LIVE_TABS } from './core/tabs';
 import { Shell } from './layout/shell';
 
@@ -60,13 +60,14 @@ export const routes: Routes = [
         path: 'nhan-su', title: 'Nhân sự · Cảng Đình Vũ', canActivate: [tabGuard('workforce')], loadComponent: comingSoon,
         data: { heading: 'Nhân sự' },
       },
-      { path: 'quan-tri/tai-khoan', title: 'Tài khoản · Quản trị', canActivate: [adminGuard('users')], loadComponent: () => import('./features/admin/users-page').then(m => m.AdminUsersPage) },
-      { path: 'quan-tri/nhom', title: 'Nhóm người dùng · Quản trị', canActivate: [adminGuard('groups')], loadComponent: () => import('./features/admin/groups-page').then(m => m.AdminGroupsPage) },
-      { path: 'quan-tri/vai-tro', title: 'Vai trò · Quản trị', canActivate: [adminGuard('roles')], loadComponent: () => import('./features/admin/roles-page').then(m => m.AdminRolesPage) },
-      { path: 'quan-tri/to-chuc', title: 'Phòng ban và chức vụ · Quản trị', canActivate: [adminGuard('org')], loadComponent: () => import('./features/admin/org-page').then(m => m.AdminOrgPage) },
-      { path: 'quan-tri/lich-su-dang-nhap', title: 'Lịch sử đăng nhập · Quản trị', canActivate: [adminGuard('audit')], loadComponent: () => import('./features/admin/login-history-page').then(m => m.AdminLoginHistoryPage) },
-      { path: 'quan-tri/nhat-ky', title: 'Nhật ký · Quản trị', canActivate: [adminGuard('audit')], loadComponent: () => import('./features/admin/audit-page').then(m => m.AdminAuditPage) },
-      { path: 'quan-tri/cai-dat', title: 'Cài đặt bảo mật · Quản trị', canActivate: [adminGuard('settings')], loadComponent: () => import('./features/admin/settings-page').then(m => m.AdminSettingsPage) },
+      // Trang quản trị: đường dẫn và quyền lấy từ ADMIN_PAGES (contract v1.16 mục 18.6), có spec ở auth-rules.spec.
+      { ...adminRoute('users'), title: 'Tài khoản · Quản trị', loadComponent: () => import('./features/admin/users-page').then(m => m.AdminUsersPage) },
+      { ...adminRoute('groups'), title: 'Nhóm người dùng · Quản trị', loadComponent: () => import('./features/admin/groups-page').then(m => m.AdminGroupsPage) },
+      { ...adminRoute('roles'), title: 'Vai trò · Quản trị', loadComponent: () => import('./features/admin/roles-page').then(m => m.AdminRolesPage) },
+      { ...adminRoute('org'), title: 'Phòng ban và chức vụ · Quản trị', loadComponent: () => import('./features/admin/org-page').then(m => m.AdminOrgPage) },
+      { ...adminRoute('login-history'), title: 'Lịch sử đăng nhập · Quản trị', loadComponent: () => import('./features/admin/login-history-page').then(m => m.AdminLoginHistoryPage) },
+      { ...adminRoute('audit'), title: 'Nhật ký · Quản trị', loadComponent: () => import('./features/admin/audit-page').then(m => m.AdminAuditPage) },
+      { ...adminRoute('settings'), title: 'Cài đặt bảo mật · Quản trị', loadComponent: () => import('./features/admin/settings-page').then(m => m.AdminSettingsPage) },
       { path: 'quan-tri/dong-bo', title: 'Đồng bộ dữ liệu · Quản trị', canActivate: [syncGuard], loadComponent: () => import('./features/sync/sync-runs-page').then(m => m.SyncRunsPage) },
       { path: 'quan-tri/ky-ghi-nhan', title: 'Kỳ ghi nhận chuyến tàu · Quản trị', canActivate: [syncGuard], loadComponent: () => import('./features/sync/vessels-page').then(m => m.VesselsPage) },
       {

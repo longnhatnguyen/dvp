@@ -163,6 +163,9 @@ export class UserForm {
     });
   }
 
+  /** Danh sách nhóm không tải được: phần "sẽ thấy" chỉ tính vai trò gán thẳng, ghi rõ để không hiểu nhầm. */
+  protected readonly groupsUnknown = computed(() => this.groups() === null && !!this.user()?.groups?.length);
+
   protected readonly selfLosesUsersPage = computed(() => this.isSelf() && !this.selectedPerms().has(PERM.adminUsers));
 
   protected readonly errors = computed<Partial<Record<Field, string>>>(() => {
