@@ -931,6 +931,7 @@ Dữ liệu cá nhân của tài khoản đang đăng nhập: chỉ cần đăng
 - `periodType` ∈ 9 kiểu ở 15.1 (không nhận `realtime`, `shift`); `compare` ∈ `prev`, `yoy`; `ytd` với `prev` → 400 `errors.compare` (như 15.1).
 - `latest = true`: chỉ cho `month`, `quarter`, `year`, `week`, `day`, `mtd`, `qtd`, `ytd`; mọi tham số kỳ phải null. Áp = kỳ mặc định của kiểu đó (chứa `dataEnd`) lúc áp. `custom` với `latest = true` → 400 `errors.latest`.
 - `latest = false`: tham số theo kiểu như 15.1 (`year`+`index`, `year` với `year`, `date`, `from`+`to`), thiếu → 400 trường đó; tham số thừa của kiểu khác bị bỏ (lưu null). Server chỉ kiểm định dạng và miền giá trị (tháng 1–12, quý 1–4, tuần 1–53, ngày đúng `yyyy-MM-dd`, `from ≤ to`, ≤ 366 ngày), **không** kiểm theo `dataStart/dataEnd` (dữ liệu đổi theo thời gian). Kỳ ngoài dữ liệu lúc áp → FE để `/api/dashboard` trả 400 như thường.
+- `latest`, `compare` bắt buộc (thiếu → 400 trường đó). `latest = true` kèm tham số kỳ → 400 `errors.latest`. Chuỗi rỗng/khoảng trắng ở tham số kỳ coi như null. `periodType` so khớp Ordinal.
 - Tối đa 20 bộ lọc mỗi tài khoản.
 - FE: nút "Bộ lọc đã lưu" trên thanh lọc (cả bảng chọn kỳ trên điện thoại): danh sách để áp (điều hướng URL như 15), "Lưu bộ lọc hiện tại…" (tên, ô "Luôn lấy kỳ mới nhất" bật sẵn khi kiểu cho phép), đổi tên, xoá. Áp chỉ đổi query của URL, giữ màn đang xem.
 
@@ -940,7 +941,8 @@ Dữ liệu cá nhân của tài khoản đang đăng nhập: chỉ cần đăng
 | `GET /api/me/favorites` | | 200 `{ "reportIds": ["tp_monthly", "rr_units"] }` theo thứ tự người dùng xếp | |
 | `PUT /api/me/favorites` | `{ "reportIds": [...] }` | 200 cùng dạng (sau khi chuẩn hoá) | 400 `errors.reportIds` |
 
-- Ghi thay cả danh sách (thêm, bỏ, đổi thứ tự đều là PUT). Trùng id thì giữ lần đầu. Tối đa 50.
+- Ghi thay cả danh sách (thêm, bỏ, đổi thứ tự đều là PUT). Trùng id thì giữ lần đầu. Tối đa 50, đếm trên mảng gửi lên (trước khi gộp trùng).
+- GET bỏ id đã không còn trong danh mục (để PUT lại danh sách cũ không bị 400 mãi).
 - Mỗi id phải là báo cáo có trong danh mục (`PermissionCatalog.Report(id) != null`, so khớp Ordinal, không trim): gồm id báo cáo ở màn gốc và `ov_*`; **không** nhận `*_summary`, id lạ, hoa thường sai, khoảng trắng → 400.
 - Không kiểm quyền xem khi lưu: id không phải bí mật, và quyền có thể đổi sau. Quyền được áp khi hiện (17.3).
 
