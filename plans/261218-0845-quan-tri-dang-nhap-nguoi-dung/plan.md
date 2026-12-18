@@ -1,7 +1,7 @@
 # Plan: Đăng nhập và Quản lý người dùng theo Function List
 
 Nguồn: Function List mục 1, 2. Bản đối chiếu ngày 18/12 cho thấy còn 6 việc chưa xong. Các việc này nằm ở phase 6 "Quản trị bổ sung" của plan fit-function-list. Trước đó ưu tiên số liệu nên chưa làm, không có vướng kỹ thuật, trừ "Quên mật khẩu" vì chưa có kênh gửi.
-Trạng thái: **Chờ duyệt** (user 18/12: "làm luôn").
+Trạng thái: **Đã duyệt 18/12** (user: "làm luôn"). **A tạm hoãn** (user 18/12: chưa chốt cách lấy lại mật khẩu), làm B–F. Backend chờ plan PDF/Yêu thích gộp xong (cùng AuthDbContext).
 
 ## Việc cần làm
 | # | Function List | Cách làm |
@@ -14,7 +14,7 @@ Trạng thái: **Chờ duyệt** (user 18/12: "làm luôn").
 | F | Nhóm người dùng, một người nhiều nhóm | Bảng `auth.Groups`, `GroupMembers`, `GroupRoles`. Nhóm gắn vai trò, người dùng vào nhiều nhóm. Quyền hiệu lực = vai trò gán thẳng + vai trò của mọi nhóm. Cấm gắn vai trò có quyền `admin:*` vào nhóm (409), để không leo thang quyền qua nhóm. Đổi nhóm hoặc thành viên thì cập nhật quyền trong vòng ≤60 giây, giống đổi vai trò |
 
 ## Contract v1.16 (sau v1.15 của plan PDF, CR7 viết trước)
-Gồm endpoint `/api/admin/settings`, `/admin/login-history`, `/me/login-history`, `/admin/departments` (CRUD), `/admin/positions`, `/admin/groups`, `/auth/forgot-password`, `/admin/password-requests`. Thêm `positionCode` và `groupIds` vào tài khoản. Mã quyền mới: `admin:settings`, `admin:org` (phòng ban, chức vụ), `admin:groups`. Vai trò Quản trị hệ thống có sẵn ba quyền này qua migration.
+Gồm endpoint `/api/admin/settings`, `/admin/login-history`, `/me/login-history`, `/admin/departments` (CRUD), `/admin/positions`, `/admin/groups`. (`/auth/forgot-password`, `/admin/password-requests` để sau khi chốt A.) Thêm `positionCode` và `groupIds` vào tài khoản. Mã quyền mới: `admin:settings`, `admin:org` (phòng ban, chức vụ), `admin:groups`. Vai trò Quản trị hệ thống có sẵn ba quyền này qua migration.
 
 ## Phase
 | # | Việc | Lead |
