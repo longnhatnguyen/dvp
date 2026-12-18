@@ -48,11 +48,11 @@ export const routes: Routes = [
       },
       {
         path: 'tai-chinh', title: 'Tài chính · Cảng Đình Vũ', canActivate: [tabGuard('finance')], loadComponent: comingSoon,
-        data: { heading: 'Tài chính', text: 'Chưa có nguồn số liệu tài chính đầy đủ (chi phí, lợi nhuận). Màn này sẽ mở khi có nguồn từ phần mềm kế toán.' },
+        data: { heading: 'Tài chính' },
       },
       {
         path: 'nhan-su', title: 'Nhân sự · Cảng Đình Vũ', canActivate: [tabGuard('workforce')], loadComponent: comingSoon,
-        data: { heading: 'Nhân sự', text: 'Chưa có nguồn số liệu nhân sự và lương theo phòng ban. Màn này sẽ mở khi có nguồn từ hệ thống nhân sự.' },
+        data: { heading: 'Nhân sự' },
       },
       { path: 'quan-tri/tai-khoan', title: 'Tài khoản · Quản trị', canActivate: [adminGuard('users')], loadComponent: () => import('./features/admin/users-page').then(m => m.AdminUsersPage) },
       { path: 'quan-tri/vai-tro', title: 'Vai trò · Quản trị', canActivate: [adminGuard('roles')], loadComponent: () => import('./features/admin/roles-page').then(m => m.AdminRolesPage) },
