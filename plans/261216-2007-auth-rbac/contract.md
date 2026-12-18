@@ -1112,6 +1112,7 @@ Bảng `auth.Groups` (`Id`, `Name`, `Description`, `ConcurrencyStamp`), `auth.Gr
   - Nhóm không được gắn vai trò có quyền `admin:*` → 409 `group_admin_role`. Quyền quản trị chỉ đi qua vai trò gán thẳng, nên mọi luật ở mục 6 (vai trò hệ thống, `last_admin`, `temporary_password`) không đổi.
   - Thêm quyền `admin:*` vào vai trò đang gắn với nhóm nào đó → 409 `role_in_group` (PUT vai trò).
   - Thêm hoặc bỏ một tài khoản đang giữ quyền `admin:*` khỏi nhóm: người thao tác phải giữ vai trò hệ thống, không thì 403 `forbidden` (như mục 6).
+  - Xoá nhóm có thành viên đang giữ quyền `admin:*`: cũng cần vai trò hệ thống, không thì 403 `forbidden`.
 - Xoá vai trò đang gắn với nhóm → 409 `role_in_use` (như khi còn người dùng). Xoá tài khoản thì xoá thành viên theo.
 - Chấp nhận (như `admin:users` ở mục 6): người có `admin:groups` thêm được bất kỳ tài khoản thường nào, kể cả chính mình, vào nhóm mang vai trò số liệu; nhật ký ghi lại. Trùng tên nhóm so không phân biệt hoa thường nhưng **có** phân biệt dấu ("Ca đêm" khác "Cà đêm").
 - Đổi nhóm, thành viên, vai trò của nhóm: quyền mới có hiệu lực trong ≤ 1 phút (mục 2), không huỷ phiên. Kiểm khi làm mới claims phải tính cả vai trò qua nhóm.
