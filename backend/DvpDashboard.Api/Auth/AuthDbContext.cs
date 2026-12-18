@@ -1,3 +1,4 @@
+using DvpDashboard.Api.Features.Me;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +62,8 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : Ide
     public const string Schema = "auth";
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<SavedFilter> SavedFilters => Set<SavedFilter>();
+    public DbSet<FavoriteReport> FavoriteReports => Set<FavoriteReport>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -82,6 +85,24 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : Ide
             e.Property(a => a.Detail).HasMaxLength(AuditLog.DetailMaxLength);
             e.Property(a => a.Ip).HasMaxLength(64);
             e.HasIndex(a => a.AtUtc);
+        });
+
+        // Dữ liệu cá nhân (contract v1.15 mục 17): xoá tài khoản thì xoá theo.
+        builder.Entity<SavedFilter>(e =>
+        {
+            e.Property(f => f.Name).HasMaxLength(SavedFilterRules.NameMaxLength);
+            e.Property(f => f.NameNormalized).HasMaxLength(SavedFilterRules.NameMaxLength).UseCollation("Latin1_General_100_BIN2");
+            e.Property(f => f.PeriodType).HasMaxLength(16).IsUnicode(false);
+            e.Property(f => f.Compare).HasMaxLength(8).IsUnicode(false);
+            e.HasIndex(f => new { f.UserId, f.NameNormalized }).IsUnique();
+            e.HasOne<AppUser>().WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<FavoriteReport>(e =>
+        {
+            e.HasKey(f => new { f.UserId, f.ReportId });
+            e.Property(f => f.ReportId).HasMaxLength(64).IsUnicode(false);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
