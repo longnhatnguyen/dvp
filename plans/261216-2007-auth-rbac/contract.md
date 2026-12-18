@@ -1,6 +1,11 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.13)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.15)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.15 (18/12/2026, plan `plans/261218-0835-pdf-in-bo-loc-yeu-thich`): In/PDF, bộ lọc đã lưu, báo cáo yêu thích (Function List mục 4).** Chỉ thêm:
+- `GET/POST /api/me/filters`, `PUT/DELETE /api/me/filters/{id}`; `GET/PUT /api/me/favorites` (mục 17). Lưu theo tài khoản trong DB auth.
+- Route `/yeu-thich` (mục 10, 17.3).
+- In/PDF dùng in của trình duyệt, không có endpoint (mục 17.4). Thao tác `.export` đổi tên hiển thị "Xuất Excel/PDF" (mục 4.3), mã giữ nguyên.
 
 **v1.13 (18/12/2026): chọn số ngày lấy lại khi đồng bộ.** Chỉ thêm:
 - `SyncScheduleRequest`, `SyncScheduleDto` thêm `lookbackDays` (mục 12.5): `null` = từ đầu tháng trước (như cũ, mặc định), hoặc số ngày ∈ {1, 3, 7, 15, 30, 45, 60, 90}.
@@ -238,7 +243,7 @@ Phạm vi Nhân sự tính theo tài khoản, không theo từng vai trò: vai t
 | Thao tác | Mã | Trạng thái | Ghi chú |
 |---|---|---|---|
 | Xem | `.view` | Có | Server lọc: báo cáo không có `.view` thì không dựng, không có trong response |
-| Xuất Excel | `.export` | Có | ⚠ Hiện chỉ ẩn nút: Excel dựng ở trình duyệt từ số đã có trong response, nên **chưa phải ranh giới bảo mật** (người chỉ có `view` vẫn chép được bảng). Chặn thật khi có endpoint xuất phía server (phase 4). Giao diện vai trò ghi rõ điều này cạnh cột "Xuất Excel" |
+| Xuất Excel/PDF (v1.15 đổi tên, trước là "Xuất Excel") | `.export` | Có | (v1.15) Quyết định cả nút "In / PDF" của từng thẻ (mục 17.4). ⚠ Hiện chỉ ẩn nút: Excel dựng ở trình duyệt từ số đã có trong response, nên **chưa phải ranh giới bảo mật** (người chỉ có `view` vẫn chép được bảng). Chặn thật khi có endpoint xuất phía server (phase 4). Giao diện vai trò ghi rõ điều này cạnh cột "Xuất Excel" |
 | Xem chi tiết (drill-down) | chưa có | Đang phát triển | Chưa có tính năng nào nên chưa có mã. Khi làm drill-down: thêm mã `.detail` kèm migration (mặc định cấp cho ai đang có `.view` cùng báo cáo, trừ khi user chốt khác lúc đó) |
 | Đồng bộ | `data.sync` | Có | Một quyền chung, không theo module (user chốt 17/12/2026) |
 
@@ -625,6 +630,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 | `/san-luong`, `/khai-thac`, `/ro-ro` | Đường dẫn cũ | Chuyển sang `/container/san-luong`, `/container/khai-thac`, `/roro`, để link đã chia sẻ còn dùng được |
 | `/quan-tri/tai-khoan`, `/quan-tri/vai-tro`, `/quan-tri/nhat-ky` | Quản trị | Lần lượt cần `admin` users, roles, audit |
 | `/quan-tri/dong-bo`, `/quan-tri/ky-ghi-nhan` | Lịch sử đồng bộ, kỳ ghi nhận chuyến tàu (v1.5.2) | Cần `data.sync` (v1.9: `me.permissions`; `me.canSyncData` vẫn đúng tới v2.0) |
+| `/yeu-thich` (v1.15) | Báo cáo yêu thích (mục 17.3) | Đã đăng nhập và `me.tabs` có ít nhất 1 tab số liệu |
 | `/khong-co-quyen` | "Bạn không có quyền xem màn này" | |
 | `''` và `**` | Chuyển về trang đầu | |
 
@@ -904,3 +910,59 @@ KPI và báo cáo bị bỏ khỏi response vì TOS (`RTC_TEST`) không có ngu�
 | 13 | FE (spec `node --test`): tri-state module/màn; tick Xuất tự tick Xem; bỏ Xem bỏ Xuất; mục `coming_soon` không tick được; payload theo thứ tự cây | Giao diện gửi mã sai |
 
 Test cũ dùng mã `tab:*`, `data:sync` đổi sang mã mới; ý nghĩa test giữ nguyên.
+
+## 17. Bộ lọc đã lưu, yêu thích, In/PDF (v1.15)
+Dữ liệu cá nhân của tài khoản đang đăng nhập: chỉ cần đăng nhập (không cần quyền riêng, kể cả khi `mustChangePassword` thì vẫn bị chặn như mọi API khác). Không có cách đọc/ghi của người khác: không nhận `userId` từ client. POST/PUT/DELETE cần XSRF như mục 2. Không ghi nhật ký (mục 7). Xoá tài khoản thì xoá theo (cascade). Lỗi dạng ProblemDetails như mục 1.
+
+### 17.1 Bộ lọc đã lưu
+| Method, path | Request | Response | Lỗi |
+|---|---|---|---|
+| `GET /api/me/filters` | | 200 `SavedFilterDto[]` theo `name` (so sánh không phân biệt hoa thường, văn hoá vi-VN) | |
+| `POST /api/me/filters` | `SavedFilterRequest` | 201 `SavedFilterDto` | 400 validation; 409 `filter_limit` (đã có 20); 409 `filter_name_taken` |
+| `PUT /api/me/filters/{id}` | `SavedFilterRequest` | 200 `SavedFilterDto` | 404 (không có hoặc của người khác: cùng 404); 400; 409 `filter_name_taken` |
+| `DELETE /api/me/filters/{id}` | | 204 | 404 |
+
+```json
+// SavedFilterRequest / SavedFilterDto (Dto thêm "id": number, "createdAt")
+{ "name": "Tháng này, so cùng kỳ", "periodType": "month", "compare": "yoy", "latest": true,
+  "year": null, "index": null, "date": null, "from": null, "to": null }
+```
+- `name`: trim, 1–60 ký tự; trùng tên (không phân biệt hoa thường, sau trim) trong cùng tài khoản → 409 `filter_name_taken`.
+- `periodType` ∈ 9 kiểu ở 15.1 (không nhận `realtime`, `shift`); `compare` ∈ `prev`, `yoy`; `ytd` với `prev` → 400 `errors.compare` (như 15.1).
+- `latest = true`: chỉ cho `month`, `quarter`, `year`, `week`, `day`, `mtd`, `qtd`, `ytd`; mọi tham số kỳ phải null. Áp = kỳ mặc định của kiểu đó (chứa `dataEnd`) lúc áp. `custom` với `latest = true` → 400 `errors.latest`.
+- `latest = false`: tham số theo kiểu như 15.1 (`year`+`index`, `year` với `year`, `date`, `from`+`to`), thiếu → 400 trường đó; tham số thừa của kiểu khác bị bỏ (lưu null). Server chỉ kiểm định dạng và miền giá trị (tháng 1–12, quý 1–4, tuần 1–53, ngày đúng `yyyy-MM-dd`, `from ≤ to`, ≤ 366 ngày), **không** kiểm theo `dataStart/dataEnd` (dữ liệu đổi theo thời gian). Kỳ ngoài dữ liệu lúc áp → FE để `/api/dashboard` trả 400 như thường.
+- Tối đa 20 bộ lọc mỗi tài khoản.
+- FE: nút "Bộ lọc đã lưu" trên thanh lọc (cả bảng chọn kỳ trên điện thoại): danh sách để áp (điều hướng URL như 15), "Lưu bộ lọc hiện tại…" (tên, ô "Luôn lấy kỳ mới nhất" bật sẵn khi kiểu cho phép), đổi tên, xoá. Áp chỉ đổi query của URL, giữ màn đang xem.
+
+### 17.2 Yêu thích
+| Method, path | Request | Response | Lỗi |
+|---|---|---|---|
+| `GET /api/me/favorites` | | 200 `{ "reportIds": ["tp_monthly", "rr_units"] }` theo thứ tự người dùng xếp | |
+| `PUT /api/me/favorites` | `{ "reportIds": [...] }` | 200 cùng dạng (sau khi chuẩn hoá) | 400 `errors.reportIds` |
+
+- Ghi thay cả danh sách (thêm, bỏ, đổi thứ tự đều là PUT). Trùng id thì giữ lần đầu. Tối đa 50.
+- Mỗi id phải là báo cáo có trong danh mục (`PermissionCatalog.Report(id) != null`, so khớp Ordinal, không trim): gồm id báo cáo ở màn gốc và `ov_*`; **không** nhận `*_summary`, id lạ, hoa thường sai, khoảng trắng → 400.
+- Không kiểm quyền xem khi lưu: id không phải bí mật, và quyền có thể đổi sau. Quyền được áp khi hiện (17.3).
+
+### 17.3 Màn Yêu thích `/yeu-thich`
+- Menu: mục "Yêu thích" ngay dưới Tổng quan, hiện khi `me.tabs` có ít nhất 1 tab số liệu.
+- FE gọi `GET /api/dashboard/{tab}` (bộ lọc kỳ hiện tại, như 15) cho **các tab có chứa id yêu thích** (`ov_*` → `overview`; tab khác theo màn gốc trong cây quyền), chỉ tab có trong `me.tabs`; lấy đúng các báo cáo đó theo thứ tự yêu thích. Báo cáo không có trong response (mất quyền, tab 403) thì không hiện, không báo lỗi riêng.
+- Trống: hướng dẫn "Bấm ngôi sao trên thẻ báo cáo để thêm vào đây".
+- Ngôi sao trên mọi thẻ báo cáo (không có trên ô KPI). Đổi thứ tự trên màn Yêu thích bằng nút lên/xuống (bàn phím dùng được).
+
+### 17.4 In / PDF
+- Không có endpoint. FE dùng `window.print()` với CSS `@media print`: khổ A4 ngang; ẩn menu, thanh lọc, nút; đầu trang: tên màn, nhãn kỳ (`period.label`), kiểu so sánh, "Cập nhật lúc" (`meta.lastSyncAt`), tên người in, thời điểm in. Biểu đồ vẽ lại theo khổ in trước khi in (`beforeprint`) và trả lại sau (`afterprint`).
+- Nút "In / PDF" ở đầu màn số liệu (Tổng quan, các màn module, Yêu thích): in cả màn, ai xem được màn đều in được (Ctrl+P không chặn được).
+- "In / PDF" trong thẻ (cạnh nút tải Excel, cả bản phóng to): chỉ in thẻ đó (kèm bảng số), hiện theo `ReportDto.actions` có `"export"` như nút Excel.
+- Chọn "Lưu thành PDF" trong hộp in của trình duyệt là ra PDF; không cài gói.
+
+### 17.5 Test bắt buộc (v1.15)
+| # | Test |
+|---|---|
+| 1 | A không đọc/sửa/xoá được bộ lọc của B (cùng 404, B không đổi); GET chỉ trả của mình |
+| 2 | Thiếu XSRF ở POST/PUT/DELETE → 400 `xsrf_invalid`; chưa đăng nhập → 401; `mustChangePassword` → 403 như mục 2 |
+| 3 | Validate: tên rỗng/61 ký tự/trùng khác hoa thường; `latest` với `custom`; `latest=true` kèm tham số; thiếu tham số theo kiểu; `ytd`+`prev`; tháng 13; `from > to`; 367 ngày; `realtime` |
+| 4 | Bộ lọc thứ 21 → 409 `filter_limit`; xoá 1 rồi thêm được |
+| 5 | Yêu thích: id lạ, `tp_summary`, `TP_MONTHLY`, `" tp_monthly"`, 51 id → 400; trùng gộp giữ thứ tự; ghi rồi đọc ra đúng thứ tự; tài khoản khác không thấy |
+| 6 | Xoá tài khoản → bộ lọc, yêu thích bị xoá theo |
+| 7 | FE spec: suy tab từ id yêu thích; dựng URL áp bộ lọc (`latest` → không có tham số kỳ); kiểu nào cho `latest` |
