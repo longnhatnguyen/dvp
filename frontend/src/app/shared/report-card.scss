@@ -1,6 +1,6 @@
 :host { display: block; min-width: 0; container-type: inline-size; }
 :host(.wide) { grid-column: 1 / -1; }
-.card { height: 100%; transition: box-shadow 0.3s, border-color 0.15s; }
+.card { height: 100%; display: flex; flex-direction: column; transition: box-shadow 0.3s, border-color 0.15s; }
 .card.is-target { box-shadow: 0 0 0 2px var(--brand-accent); }
 
 .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -26,7 +26,9 @@
   p { margin: 0; }
 }
 
-.card__body { margin-top: 16px; }
+/* Thẻ cùng hàng cao bằng nhau: biểu đồ và khung bảng giãn hết phần còn lại của thẻ (user 18/12), chiều cao cũ là tối thiểu. */
+.card__body { margin-top: 16px; flex: 1 0 auto; display: flex; flex-direction: column; }
+.card__body > .chart, .card__body > .table-wrap { flex: 1 0 auto; }
 .chart { width: 100%; }
 
 // Tháng không có số liệu: ghi chú dưới biểu đồ, ô mẫu cùng màu dải nền trên biểu đồ.
