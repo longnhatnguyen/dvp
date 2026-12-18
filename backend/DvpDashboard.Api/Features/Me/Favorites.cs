@@ -10,7 +10,8 @@ public static class FavoriteRules
 {
     /// <summary>
     /// Tính trên mảng gửi lên, trước khi gộp trùng: danh mục hiện chỉ có khoảng 20 id hợp lệ, nên đếm sau khi gộp thì giới hạn không bao giờ
-    /// chạm; đếm trước khi gộp mới chặn được body phình to.
+    /// chạm được. Đếm trước khi gộp cho hành vi rõ ràng (gửi quá 50 mục là 400) và test 51 id chạm được giới hạn. Không phải chặn body lớn:
+    /// body đã đọc hết trước bước này, giới hạn kích thước thật là của Kestrel (30 MB).
     /// </summary>
     public const int MaxItems = 50;
 

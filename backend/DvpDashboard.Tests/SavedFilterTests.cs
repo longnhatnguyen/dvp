@@ -230,6 +230,27 @@ public sealed class SavedFilterTests(DvpApiFactory factory) : IClassFixture<DvpA
     }
 
     [Fact]
+    public async Task Concurrent_update_and_delete_of_same_filter_never_fail_with_server_error()
+    {
+        var (session, _) = await MeApi.NewUserAsync(factory, "bl.putdel");
+        using var _ = session;
+        // Không tất định: mỗi vòng PUT và DELETE cùng id chạy song song; PUT đọc thấy dòng rồi DELETE xoá trước lúc PUT ghi thì trước đây ra 500.
+        for (var round = 0; round < 15; round++)
+        {
+            var id = (int)(await MeApi.CreateFilterAsync(session, MeApi.Filter($"Vòng {round}")))["id"]!;
+            var put = session.PutAsync($"/api/me/filters/{id}", MeApi.Filter($"Vòng {round} sửa"));
+            var delete = session.DeleteAsync($"/api/me/filters/{id}");
+            using var putResponse = await put;
+            using var deleteResponse = await delete;
+            Assert.True(putResponse.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound,
+                $"Vòng {round}: PUT nhận {(int)putResponse.StatusCode} {await putResponse.Content.ReadAsStringAsync()}");
+            if (putResponse.StatusCode == HttpStatusCode.NotFound) await Expect.Problem(putResponse, HttpStatusCode.NotFound, "not_found");
+            await Expect.Status(deleteResponse, HttpStatusCode.NoContent);
+        }
+        Assert.Empty(await MeApi.FilterNamesAsync(session));
+    }
+
+    [Fact]
     public async Task Concurrent_creates_never_exceed_the_limit_or_duplicate_a_name()
     {
         var (session, _) = await MeApi.NewUserAsync(factory, "bl.race");

@@ -230,7 +230,11 @@ public sealed class DeleteSavedFilterHandler(AuthDbContext db) : ICommandHandler
 {
     public async ValueTask<Result<Unit>> Handle(DeleteSavedFilterCommand command, CancellationToken cancellationToken)
     {
+        // Cùng khoá với PUT: không có khoá thì PUT đọc thấy dòng, DELETE xoá trước lúc PUT ghi, PUT ra 500 thay vì 404.
+        await using var tx = await PersonalDataLock.BeginAsync(db, command.UserId, cancellationToken);
         var deleted = await db.SavedFilters.Where(f => f.Id == command.Id && f.UserId == command.UserId).ExecuteDeleteAsync(cancellationToken);
-        return deleted == 0 ? SavedFilterRules.NotFound() : Unit.Value;
+        if (deleted == 0) return SavedFilterRules.NotFound();
+        await tx.CommitAsync(cancellationToken);
+        return Unit.Value;
     }
 }

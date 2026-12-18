@@ -69,4 +69,29 @@ public sealed class FavoriteReportTests(DvpApiFactory factory) : IClassFixture<D
         Assert.Empty(await MeApi.FavoritesAsync(a));
         Assert.Equal(["fn_revenue"], await MeApi.FavoritesAsync(b));
     }
+
+    [Fact]
+    public async Task Concurrent_replaces_all_succeed_and_leave_exactly_one_of_the_sent_lists()
+    {
+        var (session, _) = await MeApi.NewUserAsync(factory, "yt.race");
+        using var _ = session;
+        string[] pool = ["tp_monthly", "tp_mix", "tp_lines", "rr_units", "rr_tonnes", "op_dwell", "ov_teu", "fn_revenue", "wf_headcount", "ov_roro_units"];
+        // 10 tab cùng ghi, mỗi tab 1 danh sách khác nhau (xoay vòng, độ dài khác nhau). Không tất định: không có khoá theo tài khoản thì
+        // xoá-rồi-chèn của 2 lần ghi đan vào nhau, vỡ khoá chính (500) hoặc trộn danh sách.
+        var lists = Enumerable.Range(0, 10).Select(i => pool.Skip(i).Concat(pool.Take(i)).Take(3 + i % 5).ToArray()).ToList();
+        for (var round = 0; round < 3; round++)
+        {
+            var responses = await Task.WhenAll(lists.Select(list => session.PutAsync("/api/me/favorites", new { reportIds = list })));
+            try
+            {
+                foreach (var response in responses) await Expect.Status(response, HttpStatusCode.OK);
+            }
+            finally
+            {
+                foreach (var response in responses) response.Dispose();
+            }
+            var stored = await MeApi.FavoritesAsync(session);
+            Assert.True(lists.Any(list => list.SequenceEqual(stored)), $"Vòng {round}: danh sách cuối không khớp lần ghi nào: {string.Join(",", stored)}");
+        }
+    }
 }
