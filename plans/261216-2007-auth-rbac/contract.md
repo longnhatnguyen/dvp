@@ -7,7 +7,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 - Mỗi lần chạy 2 bước, rồi tính lại số tổng hợp ở DB dashboard (mục 12.1 "Cách chép").
 - Thôi đồng bộ `INV_VAT`, `PR_TIMEKEEPING_DATA` (Tài chính, Nhân sự đang "Đang phát triển"): `revenueRows`, `staffRows` luôn `0`. Số doanh thu, lao động đã đồng bộ trước đó giữ nguyên, đồng bộ không xoá.
 - `POST /api/sync/tos` với `from` trước `2024-12-01`: 400 `validation`, `errors.from` "Dữ liệu chỉ đồng bộ từ 01/12/2024." (thay mốc `2015-01-01`); chỉ gửi `to` mà `to` trước `2024-12-01` thì báo ở `errors.to`, cùng câu. Bản chép thô là gương của TOS, đủ và liền mạch từ 01/12/2024; FE đổi ngày nhỏ nhất của ô "Từ ngày" cho khớp.
-- Không đồng bộ được ngày trước 12/2024, nên so cùng kỳ (`yoy`) của các kỳ năm 2025 không có số so sánh (ví dụ 12/2025 so với 12/2024 có, 11/2025 so với 11/2024 thì không), trừ khi DB còn số đã đồng bộ trước v1.14 của các ngày đó.
+- Không đồng bộ được ngày trước 12/2024, nên so cùng kỳ (`yoy`) của mọi kỳ trong năm 2025 không có số so sánh: kỳ năm 2024 không có số đủ (cả 12/2024 cũng không, vì tháng 12/2024 cần cả tháng 11/2024, mục 8 "Độ phủ"). Trừ khi DB còn số đã đồng bộ trước v1.14 của các ngày đó.
 - Hết hạn chế đã biết của v1.13: chuyến làm hàng xong trước khoảng lấy lại mà TOS nhập ATD muộn thì vẫn được tính lại kỳ ghi nhận (dòng `VESSEL_SCHEDULE` đổi là chuyến được tính lại).
 - Giới hạn đã biết: (1) TOS không có chỉ mục theo ngày hay `update_time`, nên mỗi lần chạy quét cả 4 bảng tác nghiệp (đo 18/12: tổng dưới 5 giây). (2) Dòng ngoài khoảng lấy lại mà TOS sửa không đổi `update_time` (script sửa hàng loạt, job nội bộ), hoặc TOS xoá hẳn, thì chỉ được bắt khi một lần chạy sau có khoảng chứa ngày của dòng đó.
 
