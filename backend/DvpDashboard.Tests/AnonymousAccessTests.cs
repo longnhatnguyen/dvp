@@ -33,6 +33,20 @@ public sealed class AnonymousAccessTests(DvpApiFactory factory) : IClassFixture<
         { "PUT", "/api/admin/roles/abc" },
         { "DELETE", "/api/admin/roles/abc" },
         { "GET", "/api/admin/audit" },
+        // v1.16 mục 18.
+        { "GET", "/api/admin/settings" },
+        { "PUT", "/api/admin/settings" },
+        { "GET", "/api/admin/login-history" },
+        { "GET", "/api/me/login-history" },
+        { "POST", "/api/admin/departments" },
+        { "PUT", "/api/admin/departments/KTB" },
+        { "GET", "/api/admin/positions" },
+        { "POST", "/api/admin/positions" },
+        { "PUT", "/api/admin/positions/NV" },
+        { "GET", "/api/admin/groups" },
+        { "POST", "/api/admin/groups" },
+        { "PUT", "/api/admin/groups/abc" },
+        { "DELETE", "/api/admin/groups/abc" },
     };
 
     [Theory]

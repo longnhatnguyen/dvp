@@ -22,12 +22,13 @@ public sealed class UpdateUserHandler(UserManager<AppUser> users, AuthDbContext 
         var user = await users.FindByIdAsync(command.Id);
         if (user is null) return UserAdmin.UserNotFound();
         var errors = new Dictionary<string, string[]>();
-        var profile = await UserAdmin.ValidateProfileAsync(body?.FullName, body?.DepartmentCode, body?.RoleIds, db, data, errors);
+        var profile = await UserAdmin.ValidateProfileAsync(body?.FullName, body?.DepartmentCode, body?.RoleIds,
+            body is null ? new UserAdmin.PositionChoice(Keep: true, null) : UserAdmin.PositionChoice.Of(body.PositionCode), user, db, data, errors);
         if (string.IsNullOrWhiteSpace(body?.ConcurrencyStamp)) errors["concurrencyStamp"] = ["Thiếu concurrencyStamp. Tải lại tài khoản rồi thử lại."];
         if (errors.Count > 0) return ApiError.Validation(errors);
         if (body!.ConcurrencyStamp != user.ConcurrencyStamp) return UserAdmin.Stale();
 
-        var before = (user.FullName, user.DepartmentCode);
+        var before = (user.FullName, user.DepartmentCode, user.PositionCode);
         IList<string> currentRoles;
         List<string> newRoles;
         // Khoá quản trị (AdminWriteLock) để 2 thao tác đồng thời không cùng vượt qua kiểm tra admin cuối cùng.
@@ -60,6 +61,7 @@ public sealed class UpdateUserHandler(UserManager<AppUser> users, AuthDbContext 
 
             user.FullName = profile.FullName;
             user.DepartmentCode = profile.DepartmentCode;
+            user.PositionCode = profile.PositionCode;
             // Mỗi lần lưu Identity sinh ConcurrencyStamp mới và so với bản đã đọc: 2 lần lưu chồng nhau thì người sau nhận 409.
             var result = await users.UpdateAsync(user);
             try
@@ -78,10 +80,11 @@ public sealed class UpdateUserHandler(UserManager<AppUser> users, AuthDbContext 
         var changes = new List<string>();
         if (before.FullName != user.FullName) changes.Add($"họ tên {before.FullName} → {user.FullName}");
         if (before.DepartmentCode != user.DepartmentCode) changes.Add($"phòng {before.DepartmentCode ?? "—"} → {user.DepartmentCode ?? "—"}");
+        if (before.PositionCode != user.PositionCode) changes.Add($"chức vụ {before.PositionCode ?? "—"} → {user.PositionCode ?? "—"}");
         if (!currentRoles.Order(StringComparer.Ordinal).SequenceEqual(newRoles.Order(StringComparer.Ordinal)))
             changes.Add($"vai trò {UserAdmin.RoleList(currentRoles)} → {UserAdmin.RoleList(newRoles)}");
         await audit.WriteAsync(command.Actor.Ip, "user.update", command.Actor.UserName,
             $"Sửa tài khoản {user.UserName}: {(changes.Count == 0 ? "không đổi gì" : string.Join("; ", changes))}.");
-        return UserAdmin.Summary(user, await UserAdmin.RolesByUserAsync(db, user.Id), data);
+        return await UserAdmin.SummaryAsync(db, user, data);
     }
 }

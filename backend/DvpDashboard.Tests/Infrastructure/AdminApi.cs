@@ -78,6 +78,48 @@ public sealed class AdminApi(ApiSession session)
         });
     }
 
+    public Task<JsonArray> GroupsAsync() => session.GetArrayAsync("/api/admin/groups");
+
+    public async Task<JsonObject> GroupAsync(string name) =>
+        Json.Objects(await GroupsAsync()).SingleOrDefault(g => (string?)g["name"] == name)
+        ?? throw new Xunit.Sdk.XunitException($"Không có nhóm '{name}'.");
+
+    /// <summary>Tạo nhóm (contract v1.16 mục 18.5). Id tài khoản tra bằng <paramref name="lookup"/> (mặc định chính phiên này).</summary>
+    public async Task<HttpResponseMessage> CreateGroupAsync(string name, string[] roleNames, string[] userNames, AdminApi? lookup = null)
+    {
+        lookup ??= this;
+        var roleIds = new List<string>();
+        foreach (var role in roleNames) roleIds.Add(await lookup.RoleIdAsync(role));
+        var userIds = new List<string>();
+        foreach (var user in userNames) userIds.Add(await lookup.UserIdAsync(user));
+        return await session.PostAsync("/api/admin/groups", new { name, description = "Nhóm tạo trong test", roleIds, userIds });
+    }
+
+    public async Task<JsonObject> CreateGroupOkAsync(string name, string[] roleNames, string[] userNames)
+    {
+        using var response = await CreateGroupAsync(name, roleNames, userNames);
+        await Expect.Status(response, HttpStatusCode.Created);
+        return await Json.ReadObjectAsync(response);
+    }
+
+    /// <summary>Sửa nhóm theo tên, giữ nguyên phần không truyền, gửi concurrencyStamp vừa đọc.</summary>
+    public async Task<HttpResponseMessage> UpdateGroupAsync(string name, string[]? roleNames = null, string[]? userNames = null,
+        AdminApi? lookup = null)
+    {
+        lookup ??= this;
+        var group = await GroupAsync(name);
+        var roleIds = new List<string>();
+        if (roleNames is null) roleIds.AddRange(Json.Objects(group["roles"]).Select(r => (string)r["id"]!));
+        else foreach (var role in roleNames) roleIds.Add(await lookup.RoleIdAsync(role));
+        var userIds = new List<string>();
+        if (userNames is null) userIds.AddRange(Json.Objects(group["members"]).Select(m => (string)m["id"]!));
+        else foreach (var user in userNames) userIds.Add(await lookup.UserIdAsync(user));
+        return await session.PutAsync($"/api/admin/groups/{group["id"]}", new
+        {
+            name, description = (string?)group["description"], roleIds, userIds, concurrencyStamp = (string?)group["concurrencyStamp"],
+        });
+    }
+
     /// <summary>Đăng nhập bằng mật khẩu tạm, đổi sang mật khẩu mới: tài khoản dùng được bình thường.</summary>
     public static async Task<(ApiSession Session, string Password)> ActivateAsync(DvpApiFactory factory, string userName, string temporaryPassword)
     {

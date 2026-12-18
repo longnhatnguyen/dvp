@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DvpDashboard.Api.Admin.Users;
 
-/// <summary>Danh sách tài khoản, lọc theo tên đăng nhập hoặc họ tên.</summary>
-public sealed record ListUsersQuery(string? Search) : IQuery<List<UserSummaryDto>>;
+/// <summary>Danh sách tài khoản, lọc theo tên đăng nhập hoặc họ tên; (v1.16) theo mã phòng, mã chức vụ (khớp đúng).</summary>
+public sealed record ListUsersQuery(string? Search, string? Department = null, string? Position = null) : IQuery<List<UserSummaryDto>>;
 
 public sealed class ListUsersHandler(AuthDbContext db, DepartmentCatalog data) : IQueryHandler<ListUsersQuery, List<UserSummaryDto>>
 {
@@ -18,7 +18,13 @@ public sealed class ListUsersHandler(AuthDbContext db, DepartmentCatalog data) :
         if (query.Search?.Trim() is { Length: > 0 } term)
             users = users.Where(u => (u.UserName ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
                 || u.FullName.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (query.Department?.Trim() is { Length: > 0 } department)
+            users = users.Where(u => u.DepartmentCode == department).ToList();
+        if (query.Position?.Trim() is { Length: > 0 } position)
+            users = users.Where(u => u.PositionCode == position).ToList();
         var roles = await UserAdmin.RolesByUserAsync(db);
-        return users.Select(u => UserAdmin.Summary(u, roles, data)).ToList();
+        var groups = await UserAdmin.GroupsByUserAsync(db);
+        var positions = await UserAdmin.PositionNamesAsync(db);
+        return users.Select(u => UserAdmin.Summary(u, roles, groups, positions, data)).ToList();
     }
 }

@@ -35,7 +35,7 @@ public static class Demo
 
     public static readonly Account[] Accounts =
     [
-        new(Admin, null, [SystemRole], [], null, ["users", "roles", "audit"], [], [],
+        new(Admin, null, [SystemRole], [], null, ["users", "roles", "audit", "settings", "org", "groups"], [], [],
             Ordered([Rbac.DataSync, .. Rbac.AdminCodes])),
         // Tổng quan v1.7 chỉ có Container và RoRo. Quyền của vai trò mẫu theo contract v1.9 mục 4.5.
         new(Bgd, null, ["Ban Giám đốc"], ["overview", "throughput", "roro", "operations", "workforce", "finance"], "all", [],

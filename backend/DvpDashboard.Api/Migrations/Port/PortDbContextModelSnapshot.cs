@@ -28,6 +28,9 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.Property<long>("Id")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("Active")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -36,6 +39,9 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 

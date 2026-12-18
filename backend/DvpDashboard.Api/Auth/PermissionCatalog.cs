@@ -112,6 +112,9 @@ public static class PermissionCatalog
             new(Permissions.AdminUsers, "Quản lý tài khoản"),
             new(Permissions.AdminRoles, "Quản lý vai trò"),
             new(Permissions.AdminAudit, "Xem nhật ký"),
+            new(Permissions.AdminSettings, "Cài đặt bảo mật"),
+            new(Permissions.AdminOrg, "Phòng ban và chức vụ"),
+            new(Permissions.AdminGroups, "Nhóm người dùng"),
         ]),
     ];
 

@@ -23,11 +23,16 @@ public sealed class CreateUserHandler(UserManager<AppUser> users, AuthDbContext 
             errors["userName"] = ["Tên đăng nhập dài 3–32 ký tự, chỉ gồm chữ thường không dấu, chữ số và các ký tự . _ -"];
         else if (userName == SyncScheduler.AutoUser)
             errors["userName"] = ["Tên đăng nhập 'auto' dành cho đồng bộ tự động."];
-        var profile = await UserAdmin.ValidateProfileAsync(body?.FullName, body?.DepartmentCode, body?.RoleIds, db, data, errors);
+        var profile = await UserAdmin.ValidateProfileAsync(body?.FullName, body?.DepartmentCode, body?.RoleIds,
+            UserAdmin.PositionChoice.Of(body?.PositionCode), existing: null, db, data, errors);
         if (errors.Count > 0) return ApiError.Validation(errors);
         if (await users.FindByNameAsync(userName) is not null) return UserAdmin.UserNameTaken(userName);
 
-        var user = new AppUser { UserName = userName, FullName = profile.FullName, DepartmentCode = profile.DepartmentCode, MustChangePassword = true };
+        var user = new AppUser
+        {
+            UserName = userName, FullName = profile.FullName, DepartmentCode = profile.DepartmentCode, PositionCode = profile.PositionCode,
+            MustChangePassword = true,
+        };
         var temporaryPassword = PasswordGenerator.Generate();
         await using (var tx = await AdminWriteLock.BeginAsync(db, cancellationToken))
         {
@@ -64,8 +69,8 @@ public sealed class CreateUserHandler(UserManager<AppUser> users, AuthDbContext 
 
         // Nhật ký ghi sau commit, ngoài khoá quản trị (AdminWriteLock).
         await audit.WriteAsync(command.Actor.Ip, "user.create", command.Actor.UserName,
-            $"Tạo tài khoản {userName}: {profile.FullName}; phòng {profile.DepartmentCode ?? "—"}; vai trò {UserAdmin.RoleList(profile.Roles.Select(r => r.Name))}.");
-        var summary = UserAdmin.Summary(user, await UserAdmin.RolesByUserAsync(db, user.Id), data);
+            $"Tạo tài khoản {userName}: {profile.FullName}; phòng {profile.DepartmentCode ?? "—"}; chức vụ {profile.PositionCode ?? "—"}; vai trò {UserAdmin.RoleList(profile.Roles.Select(r => r.Name))}.");
+        var summary = await UserAdmin.SummaryAsync(db, user, data);
         return new CreateUserResultDto(summary, temporaryPassword);
     }
 }

@@ -51,7 +51,7 @@ public sealed class AdminGuardrailTests
             await Expect.Problem(demote, HttpStatusCode.Conflict, "last_admin");
 
         Assert.Equal("active", (string?)(await assistant.UserAsync(Demo.Admin))["status"]);
-        Assert.Equal(["users", "roles", "audit"], Json.Strings((await admin.Session.MeAsync())["admin"]));
+        Assert.Equal(["users", "roles", "audit", "settings", "org", "groups"], Json.Strings((await admin.Session.MeAsync())["admin"]));
     }
 
     [Fact]
@@ -241,7 +241,8 @@ public sealed class AdminGuardrailTests
             await Expect.Problem(strip, HttpStatusCode.Conflict, "system_role");
 
         var after = await admin.RoleAsync(Demo.SystemRole);
-        Assert.Equal(["admin:audit", "admin:roles", "admin:users", "data.sync"], Json.Strings(after["permissions"]).Order());
+        Assert.Equal(["admin:audit", "admin:groups", "admin:org", "admin:roles", "admin:settings", "admin:users", "data.sync"],
+            Json.Strings(after["permissions"]).Order(StringComparer.Ordinal));
     }
 
     [Fact]

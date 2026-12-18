@@ -1,3 +1,4 @@
+using DvpDashboard.Api.Admin.Audit;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using Mediator;
@@ -31,6 +32,10 @@ public static class MeEndpoints
             Results.Ok(await sender.Send(new GetFavoritesQuery(UserId(http, users)), ct)));
         me.MapPut("/favorites", async (FavoritesRequest? body, HttpContext http, UserManager<AppUser> users, ISender sender, CancellationToken ct) =>
             (await sender.Send(new ReplaceFavoritesCommand(UserId(http, users), body), ct)).ToResult(favorites => Results.Ok(favorites)));
+
+        // Lịch sử đăng nhập của chính mình (contract v1.16 mục 18.2): tên lấy từ phiên, không nhận tham số user.
+        me.MapGet("/login-history", async (string? page, string? pageSize, HttpContext http, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetMyLoginHistoryQuery(AuditLog.Actor(http), page, pageSize), ct)).ToResult(value => Results.Ok(value)));
         return me;
     }
 

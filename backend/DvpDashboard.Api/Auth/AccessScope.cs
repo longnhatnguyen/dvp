@@ -44,6 +44,9 @@ public sealed class AccessScope
                 (Area: "users", Perm: Codes.AdminUsers),
                 (Area: "roles", Perm: Codes.AdminRoles),
                 (Area: "audit", Perm: Codes.AdminAudit),
+                (Area: "settings", Perm: Codes.AdminSettings),
+                (Area: "org", Perm: Codes.AdminOrg),
+                (Area: "groups", Perm: Codes.AdminGroups),
             }
             .Where(a => Has(a.Perm)).Select(a => a.Area).ToList();
     }

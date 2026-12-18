@@ -37,9 +37,10 @@ public static class Rbac
     public const string ScopeAll = "hr.scope.all";
     public const string ScopeOwn = "hr.scope.own";
     public const string DataSync = "data.sync";
-    public static readonly string[] AdminCodes = ["admin:users", "admin:roles", "admin:audit"];
+    /// <summary>(v1.16 mục 18.6) 6 mã quản trị, 3 mã cuối mới.</summary>
+    public static readonly string[] AdminCodes = ["admin:users", "admin:roles", "admin:audit", "admin:settings", "admin:org", "admin:groups"];
 
-    /// <summary>49 mã theo thứ tự danh mục (contract mục 4.1, 6).</summary>
+    /// <summary>52 mã theo thứ tự danh mục (contract mục 4.1, 6; v1.16 mục 18.6).</summary>
     public static readonly string[] All =
     [
         .. Reports.SelectMany(Leaves),

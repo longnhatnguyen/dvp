@@ -40,6 +40,6 @@ public sealed class CreateRoleHandler(RoleManager<AppRole> roles, AuthDbContext 
 
         await audit.WriteAsync(command.Actor.Ip, "role.create", command.Actor.UserName,
             $"Tạo vai trò '{role.Name}', quyền {RoleAdmin.PermissionList(input.Permissions)}.");
-        return RoleAdmin.ToDto(role, input.Permissions, 0);
+        return RoleAdmin.ToDto(role, input.Permissions, 0, 0);
     }
 }

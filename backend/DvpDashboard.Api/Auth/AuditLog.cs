@@ -8,11 +8,13 @@ namespace DvpDashboard.Api.Auth;
 /// Ghi nhật ký (contract mục 7). Dùng DbContext riêng, tách khỏi unit of work của request:
 /// lần đăng nhập sai vẫn được ghi, và không vô tình lưu thay đổi dở dang của request.
 /// Gọi sau khi thao tác chính đã commit: kết nối riêng ghi vào bảng mà transaction đang mở có thể còn giữ khoá.
+/// (v1.16) Mọi dòng có HTTP request ghi kèm User-Agent của request đó (mục 18.2); việc chạy nền (đồng bộ tự động) ghi null.
 /// </summary>
-public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time)
+public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time, IHttpContextAccessor httpContext)
 {
     public const int UserNameMaxLength = 64;
     public const int DetailMaxLength = 500;
+    public const int UserAgentMaxLength = 256;
 
     /// <summary>Lần xem cùng nội dung chỉ ghi 1 dòng trong khoảng này (chống một phiên làm ngập nhật ký).</summary>
     public static readonly TimeSpan ViewDedupWindow = TimeSpan.FromMinutes(10);
@@ -20,10 +22,20 @@ public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time)
     private readonly ConcurrentDictionary<string, DateTimeOffset> _lastViews = new(StringComparer.Ordinal);
 
     public Task WriteAsync(HttpContext http, string action, string? userName, string detail) =>
-        WriteAsync(http.Connection.RemoteIpAddress?.ToString(), action, userName, detail);
+        WriteCoreAsync(http.Connection.RemoteIpAddress?.ToString(), UserAgentOf(http), action, userName, detail);
 
-    /// <summary>Cho handler không cầm HttpContext: IP lấy sẵn ở endpoint (<see cref="Admin.AdminActor"/>).</summary>
-    public async Task WriteAsync(string? ip, string action, string? userName, string detail)
+    /// <summary>
+    /// Cho handler không cầm HttpContext: IP lấy sẵn ở endpoint (<see cref="Admin.AdminActor"/>). User-Agent lấy từ request đang chạy
+    /// (handler chạy trong request đó); không có request thì null.
+    /// </summary>
+    public Task WriteAsync(string? ip, string action, string? userName, string detail) =>
+        WriteCoreAsync(ip, httpContext.HttpContext is { } http ? UserAgentOf(http) : null, action, userName, detail);
+
+    /// <summary>User-Agent đã bỏ ký tự điều khiển, cắt <see cref="UserAgentMaxLength"/>; trống thì null.</summary>
+    public static string? UserAgentOf(HttpContext http) =>
+        Clean(http.Request.Headers.UserAgent.ToString(), UserAgentMaxLength).Trim() is { Length: > 0 } ua ? ua : null;
+
+    private async Task WriteCoreAsync(string? ip, string? userAgent, string action, string? userName, string detail)
     {
         var entry = new AuditEntry
         {
@@ -32,6 +44,7 @@ public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time)
             Action = action,
             Detail = Clean(detail, DetailMaxLength),
             Ip = ip,
+            UserAgent = userAgent,
         };
 
         await using var scope = scopes.CreateAsyncScope();

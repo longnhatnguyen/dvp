@@ -16,13 +16,16 @@ public static class AppClaims
 public static class Permissions
 {
     /// <summary>
-    /// Bất biến: chỉ 3 mã này bắt đầu bằng <see cref="AdminPrefix"/>. Luật chống leo thang (contract mục 6) và các truy vấn kiểm quyền
+    /// Bất biến: chỉ 6 mã này (v1.16 thêm 3 mã cuối) bắt đầu bằng <see cref="AdminPrefix"/>. Luật chống leo thang (contract mục 6) và các truy vấn kiểm quyền
     /// quản trị trong <c>AdminProblems</c> dựa trên tiền tố, nên thêm mã khác mang tiền tố này là mở đường vòng quanh luật đó.
     /// </summary>
     public const string AdminPrefix = "admin:";
     public const string AdminUsers = "admin:users";
     public const string AdminRoles = "admin:roles";
     public const string AdminAudit = "admin:audit";
+    public const string AdminSettings = "admin:settings";
+    public const string AdminOrg = "admin:org";
+    public const string AdminGroups = "admin:groups";
 
     /// <summary>Đồng bộ TOS và sửa kỳ ghi nhận chuyến tàu. Không phải quyền admin:*, không mở màn nào. Trước v1.9 là <c>data:sync</c>.</summary>
     public const string DataSync = "data.sync";

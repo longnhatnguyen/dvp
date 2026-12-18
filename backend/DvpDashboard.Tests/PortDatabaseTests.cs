@@ -37,7 +37,10 @@ public sealed class PortDatabaseTests : IAsyncLifetime
     public async Task Fresh_database_has_the_department_catalog_in_seed_order_and_no_numbers()
     {
         var catalog = await NewCatalogAsync();
-        Assert.Equal(DepartmentCatalog.Seed, catalog.Departments);
+        Assert.Equal(DepartmentCatalog.Seed.Select(d => (d.Code, d.Name)), catalog.Departments.Select(d => (d.Code, d.Name)));
+        // v1.16 mục 18.3: seed đang dùng, thứ tự hiển thị theo thứ tự seed.
+        Assert.All(catalog.Departments, d => Assert.True(d.Active));
+        Assert.Equal(Enumerable.Range(1, DepartmentCatalog.Seed.Count), catalog.Departments.Select(d => d.SortOrder));
 
         await using var db = NewContext();
         Assert.Equal(0, await db.SyncRuns.CountAsync());

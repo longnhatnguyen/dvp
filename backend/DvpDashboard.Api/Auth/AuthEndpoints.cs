@@ -4,6 +4,7 @@ using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace DvpDashboard.Api.Auth;
 
@@ -26,9 +27,22 @@ public static class AuthEndpoints
         return auth;
     }
 
-    public static MeDto BuildMe(ClaimsPrincipal user, DepartmentCatalog data)
+    /// <summary>
+    /// Quyền, vai trò, phòng đọc từ claims (làm mới ≤ 1 phút); chức vụ và tên nhóm (v1.16) đọc từ DB theo id trong phiên,
+    /// vì không mang quyền và không cần nằm trong cookie.
+    /// </summary>
+    public static async Task<MeDto> BuildMeAsync(ClaimsPrincipal user, DepartmentCatalog data, AuthDbContext db, CancellationToken ct)
     {
         var scope = AccessScope.From(user);
+        var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+        var position = await (from u in db.Users
+                              join p in db.Positions on u.PositionCode equals p.Code
+                              where u.Id == userId
+                              select new PositionRefDto(p.Code, p.Name)).FirstOrDefaultAsync(ct);
+        var groups = await (from m in db.GroupMembers
+                            join g in db.Groups on m.GroupId equals g.Id
+                            where m.UserId == userId
+                            select g.Name).ToListAsync(ct);
         return new MeDto(
             user.Identity?.Name ?? "",
             user.FindFirst(AppClaims.FullName)?.Value ?? "",
@@ -40,14 +54,16 @@ public static class AuthEndpoints
             scope.Admin,
             scope.Has(Permissions.DataSync),
             scope.Permissions,
-            scope.Modules);
+            scope.Modules,
+            position,
+            groups.Order(StringComparer.Ordinal).ToList());
     }
 
     public static DepartmentDto? DepartmentOf(string? code, DepartmentCatalog data) =>
         code is null ? null : new DepartmentDto(code, data.Departments.FirstOrDefault(d => d.Code == code)?.Name ?? code);
 
     private static async Task<IResult> Login(HttpContext http, UserManager<AppUser> users,
-        SignInManager<AppUser> signIn, AuditLog audit, DepartmentCatalog data, AccountLocks locks, AuthDbContext db)
+        SignInManager<AppUser> signIn, AuditLog audit, DepartmentCatalog data, AccountLocks locks, AuthDbContext db, SecuritySettingsStore settings)
     {
         // Chỉ nhận JSON: form của trang khác không gửi được vào đây (login không kiểm XSRF).
         var (body, bodyError) = await ReadJsonAsync<LoginRequest>(http);
@@ -77,9 +93,10 @@ public static class AuthEndpoints
         var result = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (result.IsLockedOut)
         {
+            var current = await settings.GetAsync(http.RequestAborted);
             await audit.WriteAsync(http, wasLockedOut ? "login.failure" : "login.locked", user.UserName, wasLockedOut
                 ? "Đăng nhập khi tài khoản đang bị tạm khoá."
-                : "Nhập sai mật khẩu 5 lần liên tiếp, tài khoản bị tạm khoá 15 phút.");
+                : $"Nhập sai mật khẩu {current.LockoutAttempts} lần liên tiếp, tài khoản bị tạm khoá {current.LockoutMinutes} phút.");
             return LockedOut(await users.GetLockoutEndDateAsync(user));
         }
         if (!result.Succeeded)
@@ -99,7 +116,7 @@ public static class AuthEndpoints
         user.LastLoginAt = DateTime.UtcNow;
         await users.UpdateAsync(user); // Lỗi ghi giờ đăng nhập (sửa đồng thời) không làm hỏng lần đăng nhập.
         await audit.WriteAsync(http, "login.success", user.UserName, "Đăng nhập thành công.");
-        return Results.Ok(BuildMe(http.User, data));
+        return Results.Ok(await BuildMeAsync(http.User, data, db, http.RequestAborted));
     }
 
     private static async Task<IResult> Logout(HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn, AuditLog audit)
@@ -114,7 +131,7 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
-    private static IResult Me(HttpContext http, IAntiforgery antiforgery, DepartmentCatalog data, IHostEnvironment env)
+    private static async Task<IResult> Me(HttpContext http, IAntiforgery antiforgery, DepartmentCatalog data, IHostEnvironment env, AuthDbContext db)
     {
         // Antiforgery tự ghi Cache-Control "no-cache, no-store" (vẫn có no-store). Đặt sẵn giá trị đó để nó không log cảnh báo ghi đè.
         http.Response.Headers.CacheControl = "no-cache, no-store";
@@ -126,11 +143,11 @@ public static class AuthEndpoints
             Path = "/",
             Secure = !env.IsDevelopment() || http.Request.IsHttps,
         });
-        return Results.Ok(BuildMe(http.User, data));
+        return Results.Ok(await BuildMeAsync(http.User, data, db, http.RequestAborted));
     }
 
     private static async Task<IResult> ChangePassword(HttpContext http, UserManager<AppUser> users,
-        SignInManager<AppUser> signIn, AuditLog audit, AccountLocks locks, AuthDbContext db)
+        SignInManager<AppUser> signIn, AuditLog audit, AccountLocks locks, AuthDbContext db, SecuritySettingsStore settings)
     {
         var (body, bodyError) = await ReadJsonAsync<ChangePasswordRequest>(http);
         if (bodyError is not null) return bodyError;
@@ -161,7 +178,9 @@ public static class AuthEndpoints
             await audit.WriteAsync(http, "password.change_failed", user.UserName, "Đổi mật khẩu thất bại: sai mật khẩu hiện tại.");
             if (await users.IsLockedOutAsync(user))
             {
-                await audit.WriteAsync(http, "login.locked", user.UserName, "Nhập sai mật khẩu hiện tại 5 lần khi đổi mật khẩu, tài khoản bị tạm khoá 15 phút.");
+                var applied = await settings.GetAsync(http.RequestAborted);
+                await audit.WriteAsync(http, "login.locked", user.UserName,
+                    $"Nhập sai mật khẩu hiện tại {applied.LockoutAttempts} lần khi đổi mật khẩu, tài khoản bị tạm khoá {applied.LockoutMinutes} phút.");
                 return LockedOut(await users.GetLockoutEndDateAsync(user));
             }
             return ApiProblem.Validation("currentPassword", "Mật khẩu hiện tại không đúng.");

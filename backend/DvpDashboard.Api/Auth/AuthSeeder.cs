@@ -25,7 +25,7 @@ public static class AuthSeeder
     private static readonly SampleRole[] SampleRoles =
     [
         new(SystemRoleName, "Quản lý tài khoản, vai trò, xem nhật ký, đồng bộ TOS. Không xem số liệu.",
-            [AdminUsers, AdminRoles, AdminAudit, DataSync], IsSystem: true),
+            [AdminUsers, AdminRoles, AdminAudit, AdminSettings, AdminOrg, AdminGroups, DataSync], IsSystem: true),
         new("Ban Giám đốc", "Xem mọi màn số liệu, lương của mọi phòng.",
             [.. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("finance."), .. LeavesOf("hr.wf_"), HrScopeAll]),
         new("Khai thác", "Sản lượng và hiệu suất khai thác.", [.. LeavesOf("container."), .. LeavesOf("roro.")]),
@@ -33,6 +33,12 @@ public static class AuthSeeder
         new("Tài chính – Kế toán", "Màn Tài chính.", [.. LeavesOf("finance.")]),
         new("Nhân sự", "Nhân sự & Lương của mọi phòng.", [.. LeavesOf("hr.wf_"), HrScopeAll]),
         new("Trưởng đơn vị", "Nhân sự & Lương của phòng mình.", [.. LeavesOf("hr.wf_"), HrScopeOwn]),
+    ];
+
+    /// <summary>Chức vụ mẫu (contract v1.16 mục 18.4), chỉ seed khi bảng chức vụ rỗng; admin sửa hay ngừng dùng thì không tạo lại.</summary>
+    private static readonly (string Code, string Name)[] SamplePositions =
+    [
+        ("GD", "Giám đốc"), ("PGD", "Phó Giám đốc"), ("TP", "Trưởng phòng"), ("PP", "Phó phòng"), ("NV", "Nhân viên"),
     ];
 
     /// <summary>Tài khoản demo (contract mục 9), chỉ seed ở Development hoặc khi bật Seed:DemoUsers.</summary>
@@ -92,6 +98,12 @@ public static class AuthSeeder
                 db.RoleClaims.AddRange(sample.Permissions.Select(p =>
                     new IdentityRoleClaim<string> { RoleId = role.Id, ClaimType = AppClaims.Permission, ClaimValue = p }));
             }
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.Positions.AnyAsync())
+        {
+            db.Positions.AddRange(SamplePositions.Select((p, i) => new Position { Code = p.Code, Name = p.Name, Active = true, SortOrder = i + 1 }));
             await db.SaveChangesAsync();
         }
 
