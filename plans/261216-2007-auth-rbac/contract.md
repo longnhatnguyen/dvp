@@ -6,6 +6,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 - Câu đọc TOS chỉ còn `SELECT` cột thô, lọc theo ngày nghiệp vụ hoặc `update_time`. Không `GROUP BY`, `SUM`, `COUNT`, `CASE`, `JOIN`, không lọc `Job_Status` trên TOS. Chỉ 6 bảng phục vụ Container và RoRo, chỉ các cột cần cho số liệu, chép vào schema `tos` của DB dashboard (giữ tên bảng, tên cột gốc).
 - Mỗi lần chạy 2 bước, rồi tính lại số tổng hợp ở DB dashboard (mục 12.1 "Cách chép").
 - Thôi đồng bộ `INV_VAT`, `PR_TIMEKEEPING_DATA` (Tài chính, Nhân sự đang "Đang phát triển"): `revenueRows`, `staffRows` luôn `0`. Số doanh thu, lao động đã đồng bộ trước đó giữ nguyên, đồng bộ không xoá.
+- `POST /api/sync/tos` với `from` trước `2024-12-01`: 400 `validation`, `errors.from` "Dữ liệu chỉ đồng bộ từ 01/12/2024." (thay mốc `2015-01-01`). Bản chép thô là gương của TOS từ 01/12/2024; FE đổi ngày nhỏ nhất của ô "Từ ngày" cho khớp.
 - Hết hạn chế đã biết của v1.13: chuyến làm hàng xong trước khoảng lấy lại mà TOS nhập ATD muộn thì vẫn được tính lại kỳ ghi nhận (dòng `VESSEL_SCHEDULE` đổi là chuyến được tính lại).
 - Giới hạn đã biết: (1) TOS không có chỉ mục theo ngày hay `update_time`, nên mỗi lần chạy quét cả 4 bảng tác nghiệp (đo 18/12: tổng dưới 5 giây). (2) Dòng ngoài khoảng lấy lại mà TOS sửa không đổi `update_time` (script sửa hàng loạt, job nội bộ), hoặc TOS xoá hẳn, thì chỉ được bắt khi một lần chạy sau có khoảng chứa ngày của dòng đó.
 
@@ -688,7 +689,7 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
     - (v1.13) `lookbackDays = N`: ngày sớm hơn trong hai ngày `hôm nay − N` và `lastTo`. Vế `lastTo` chống hở: lâu không đồng bộ thì vẫn lấy nối từ ngày cuối đã có.
   - Thiếu `to`: hôm nay.
   - (v1.5) `from` mặc định mà lớn hơn `to` (chỉ gửi `to`, ngày cũ hơn lần đồng bộ gần nhất) thì lấy ngày đầu tháng của `to`.
-  - Lỗi khi: sai định dạng; `from > to`; `to` sau hôm nay; `from` trước `2015-01-01`; khoảng dài hơn 1.096 ngày.
+  - Lỗi khi: sai định dạng; `from > to`; `to` sau hôm nay; khoảng dài hơn 1.096 ngày; (v1.14) `from` trước `2024-12-01` ("Dữ liệu chỉ đồng bộ từ 01/12/2024.", trước v1.14 là `2015-01-01`).
 - Chạy đồng bộ trong request (2 năm số liệu mất vài giây), trả kết quả khi xong.
 - **Idempotent:** mọi số tổng hợp có ngày tác nghiệp trong `[from, to]` bị thay bằng số mới tính lại, trong 1 transaction cùng với bản chép thô. Chạy lại cùng khoảng không nhân đôi. Lỗi giữa chừng thì cả bản chép thô lẫn số tổng hợp giữ nguyên, không có số dở dang. (v1.14) Doanh thu và số người chấm công không còn đồng bộ, không bị xoá.
 
@@ -705,10 +706,12 @@ Tất cả làm ở server, **trước khi tính**: báo cáo không được xe
 
 Mỗi lần chạy, đọc TOS xong mới mở transaction ghi:
 1. **(a) Chép lại trọn khoảng.** 4 bảng tác nghiệp: mọi dòng có ngày nghiệp vụ trong `[from, to]` ở bản chép bị xoá rồi ghi lại từ TOS. Dòng TOS đã xoá thì mất khỏi bản chép.
-2. **(b) Dòng sửa muộn ngoài khoảng.** 4 bảng tác nghiệp: thêm các dòng có `update_time` sau mốc của bảng (`tos.SyncWatermark`) trừ 15 phút, ghi đè theo khoá. Chỉ giữ dòng có ngày nghiệp vụ từ `2024-12-01` tới `to`; dòng đã có trong bản chép mà ngày mới ra ngoài khoảng đó (hoặc trống) thì bị xoá khỏi bản chép. Mốc mới = giờ của TOS (`GETDATE()`) lúc bắt đầu đọc. 15 phút bù cho dòng ghi `update_time` sớm hơn lúc TOS commit.
+2. **(b) Dòng sửa muộn.** 4 bảng tác nghiệp: thêm các dòng có `update_time` sau mốc của bảng (`tos.SyncWatermark`) trừ 15 phút, ghi đè theo khoá. Không phụ thuộc `to` của lần chạy: giữ mọi dòng có ngày nghiệp vụ từ `2024-12-01` (không chặn trên); dòng đã có trong bản chép mà ngày mới trước `2024-12-01` (hoặc trống) thì bị xoá khỏi bản chép. Dòng có ở cả (a) và (b) (TOS sửa giữa 2 lần đọc) lấy bản của (b), đọc sau. Mốc mới = giờ của TOS (`GETDATE()`) lúc bắt đầu đọc. 15 phút bù cho dòng ghi `update_time` sớm hơn lúc TOS commit.
 3. **Danh mục.** `VESSEL_SCHEDULE`, `RORO_CARGO_DETAILS` nhỏ (8.766 và 34.619 dòng ở 18/12/2026): chép cả bảng mỗi lần, so với bản chép để biết dòng nào thêm, sửa, xoá (không phụ thuộc `update_time`).
-4. **Lần đầu** (chưa có mốc): bước (a) lấy từ ngày sớm hơn trong `2024-12-01` và `from`, để bước (b) về sau luôn có bản chép đủ của mọi ngày nó chạm. Lịch sử vẫn ghi `from` như người gọi gửi; độ phủ (mục 8) chỉ theo `[from, to]`.
-5. **Tính lại**, trên bản chép, theo đúng định nghĩa mục 12.2: số container, RoRo, cổng, lưu bãi của mọi ngày trong `[from, to]` và mọi ngày cũ, ngày mới của dòng đổi ở bước (b) (RoRo: cả ngày của dòng tác nghiệp nối tới chi tiết hàng vừa đổi). Chuyến tàu (12.3) của mọi `ShipKey` có trong số vừa tính lại, có dòng `VESSEL_SCHEDULE` đổi, hoặc có chi tiết hàng RoRo đổi, nếu chuyến có tác nghiệp xong trong bản chép. Tác nghiệp cuối (`lastWorkAt`) tính trên mọi ngày của bản chép.
+4. **Lần đầu** (chưa có mốc): bước (a) lấy từ `2024-12-01` dù `from` muộn hơn, để bước (b) về sau luôn có bản chép đủ của mọi ngày nó chạm. Lịch sử vẫn ghi `from` như người gọi gửi; độ phủ (mục 8) chỉ theo `[from, to]`.
+5. **Tính lại**, trên bản chép, theo đúng định nghĩa mục 12.2: số container, RoRo, cổng, lưu bãi của mọi ngày trong `[from, to]` và mọi ngày cũ, ngày mới của dòng đổi (RoRo: cả ngày của dòng tác nghiệp nối tới chi tiết hàng vừa đổi), nếu ngày đó không sau `to` lớn nhất đã đồng bộ thành công (kể cả lần này). Ngày sau đó chưa được phủ (mục 8), bản chép của nó chưa đủ: chưa dựng số, lần chạy có khoảng chứa ngày đó sẽ dựng. Chuyến tàu (12.3) của mọi `ShipKey` có trong số vừa tính lại, có dòng `VESSEL_SCHEDULE` đổi, hoặc có chi tiết hàng RoRo đổi, nếu chuyến có tác nghiệp xong trong bản chép. Tác nghiệp cuối (`lastWorkAt`) tính trên mọi ngày của bản chép.
+
+**Giả định (v1.14):** `update_time` của TOS ghi theo cùng đồng hồ với `GETDATE()` của TOS (giờ Việt Nam); lệch tới 15 phút được bù bằng phần chồng mốc. Lần chép đầu ghi khoảng 1,4 triệu dòng trong 1 transaction: file log của DB dashboard tăng khoảng 1 GB (đo 18/12 trên SQL Express; trần 10 GB của Express chỉ tính file dữ liệu).
 - **Không chạy song song:** đang có lần chạy thì 409 `sync_running`, kể cả từ máy chủ khác cùng DB.
 - Kỳ ghi nhận đã sửa tay (12.3) không bao giờ bị đồng bộ ghi đè.
 - Mỗi lần chạy, thành công hay lỗi, đều có 1 dòng lịch sử và 1 dòng nhật ký `sync.tos`.
