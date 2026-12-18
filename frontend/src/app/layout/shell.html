@@ -12,13 +12,14 @@
 
 <div class="shell">
   <aside class="sidebar">
-    <div class="brand">
-      <img class="brand__logo" src="logo.png" alt="Logo Cảng Đình Vũ" width="40" height="40" />
+    <!-- Bấm logo về trang đầu: Tổng quan nếu có quyền, không thì màn đầu tiên được phép (contract mục 10). -->
+    <a class="brand" routerLink="/" aria-label="Cảng Đình Vũ, về trang đầu">
+      <img class="brand__logo" src="logo.png" alt="" width="40" height="40" />
       <div class="brand__text">
         <span class="brand__name">Cảng Đình Vũ</span>
         <span class="brand__sub">DVP ONE</span>
       </div>
-    </div>
+    </a>
 
     <nav class="nav" aria-label="Điều hướng chính" [style.--nav-count]="mobileCount()">
       @for (m of modules(); track m.key) {
