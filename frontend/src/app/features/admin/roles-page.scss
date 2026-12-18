@@ -27,6 +27,8 @@ td.mod { line-height: 1.3; }
 .num { width: 7%; text-align: right; }
 .actions { width: 96px; }
 .actions__in { display: flex; justify-content: flex-end; gap: 4px; }
+/* Bảng: nút sát cột quyền cuối, không đẩy sang mép phải (user 18/12). */
+td.actions .actions__in { justify-content: flex-start; }
 .none { color: var(--text-3); }
 td.perm app-icon { color: var(--text-1); }
 
