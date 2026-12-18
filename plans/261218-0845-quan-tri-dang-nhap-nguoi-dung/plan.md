@@ -1,7 +1,7 @@
 # Plan: Đăng nhập và Quản lý người dùng theo Function List
 
 Nguồn: Function List mục 1, 2. Bản đối chiếu ngày 18/12 cho thấy còn 6 việc chưa xong. Các việc này nằm ở phase 6 "Quản trị bổ sung" của plan fit-function-list. Trước đó ưu tiên số liệu nên chưa làm, không có vướng kỹ thuật, trừ "Quên mật khẩu" vì chưa có kênh gửi.
-Trạng thái: **Đã duyệt 18/12** (user: "làm luôn"). **A tạm hoãn** (user 18/12: chưa chốt cách lấy lại mật khẩu), làm B–F. Backend chờ plan PDF/Yêu thích gộp xong (cùng AuthDbContext).
+Trạng thái: **B–F xong 18/12** (contract v1.16 mục 18, gộp main `7eac832`, VAN_DIJK review FE + BE đạt, kiểm trên app thật). **Đã duyệt 18/12** (user: "làm luôn"). **A tạm hoãn** (user 18/12: chưa chốt cách lấy lại mật khẩu), làm B–F. Backend chờ plan PDF/Yêu thích gộp xong (cùng AuthDbContext).
 
 ## Việc cần làm
 | # | Function List | Cách làm |

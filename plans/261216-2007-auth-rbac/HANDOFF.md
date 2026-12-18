@@ -15,8 +15,9 @@ Dành cho người tiếp tục, kể cả Claude ở máy khác. Đọc file n�
 | Bộ lọc đã lưu, yêu thích, In/PDF từng báo cáo | v1.15 | Mục 17 |
 | Luật mật khẩu: ≥ 6 ký tự, có chữ hoa và ký tự đặc biệt, khác mật khẩu cũ | v1.15 | Mục 5 |
 
-- **Đang làm:** v1.16 quản trị bổ sung (mục 18; plan [quan-tri-dang-nhap-nguoi-dung](../261218-0845-quan-tri-dang-nhap-nguoi-dung/plan.md)): cài đặt bảo mật, lịch sử đăng nhập, phòng ban, chức vụ, nhóm người dùng. "Quên mật khẩu" hoãn (chưa chốt kênh gửi).
-- **Kiểm tra gần nhất (18/12, trên main sau khi gộp dữ liệu thô):** build backend/frontend 0 warning; `dotnet test` 339/339; spec frontend 254/254. Đồng bộ lần đầu trên DB dev: 20,5 giây, số 5 bảng tổng hợp khớp bản đối chiếu.
+| Quản trị bổ sung: cài đặt bảo mật, lịch sử đăng nhập, phòng ban, chức vụ, nhóm người dùng | v1.16 | Mục 18. Nhóm không mang quyền `admin:*`. "Quên mật khẩu" hoãn (chưa chốt kênh gửi) |
+
+- **Kiểm tra gần nhất (18/12, main `7eac832`):** build backend/frontend 0 warning; `dotnet test` 383/383; spec frontend 287/287. Kiểm v1.16 trên app thật bằng Playwright: 7 màn quản trị mở đúng; thêm `tp.kythuat` vào nhóm có vai trò Tài chính thì thấy màn Tài chính, xoá nhóm thì mất; gắn vai trò hệ thống vào nhóm → 409.
 
 ## 2. Chạy
 Cần .NET 10 SDK, Node 22, Chrome, SQL Server Express `.\SQLEXPRESS`.
@@ -35,9 +36,8 @@ S=<thư mục tạm>; for f in $(find src -name "*.spec.ts"); do npx esbuild $f 
 ```
 
 ## 3. Việc tiếp theo
-1. Xong v1.16: gộp backend + frontend, VAN_DIJK review (bắt buộc vì chạm auth), kiểm trên app thật bằng Playwright.
-2. Chờ user chốt: cách "Quên mật khẩu"; màu ô Tỷ lệ rỗng; nhãn "Tháng/Lũy kế".
-3. Trước khi chạy thật: HTTPS + HSTS; ForwardedHeaders sau reverse proxy; khoá Data Protection không mã hoá (giới hạn quyền `App_Data`); `AccountLocks` và bộ gộp nhật ký nằm trong bộ nhớ (chỉ đúng 1 instance); `Cache-Control: no-store` cho `index.html`; nhật ký chưa có hạn lưu; file log DB tăng ~1 GB ở lần chép thô đầu.
+1. Chờ user chốt: cách "Quên mật khẩu"; màu ô Tỷ lệ rỗng; nhãn "Tháng/Lũy kế".
+2. Trước khi chạy thật: HTTPS + HSTS; ForwardedHeaders sau reverse proxy; khoá Data Protection không mã hoá (giới hạn quyền `App_Data`); `AccountLocks` và bộ gộp nhật ký nằm trong bộ nhớ (chỉ đúng 1 instance); `Cache-Control: no-store` cho `index.html`; nhật ký chưa có hạn lưu; file log DB tăng ~1 GB ở lần chép thô đầu.
 
 ## 4. Quy ước với user
 - Trả lời tiếng Việt, ngắn gọn. Chỉ chụp màn hình/tạo PDF gửi user khi user bảo.
