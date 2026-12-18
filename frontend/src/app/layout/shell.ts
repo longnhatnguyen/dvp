@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, afterNextRender, computed, inject, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth';
-import { AdminArea, FAVORITES_PATH, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
+import { AdminArea, FAVORITES_PATH, canOpen, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
 import { LIVE_TABS, ModuleInfo, NAV_ACTIVE, TABS, visibleModules } from '../core/tabs';
 import { Icon, IconName } from '../shared/icon';
 import { SyncButton } from '../features/sync/sync-button';
@@ -17,7 +18,7 @@ const SYNC_ICONS: IconName[] = ['refresh', 'anchor'];
 /** Khung sau đăng nhập: điều hướng theo quyền, thanh trên cùng, menu người dùng. Route cha của mọi màn trong app. */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FilterBar, Icon, ShellMenu, SyncButton],
+  imports: [NgTemplateOutlet, RouterOutlet, RouterLink, RouterLinkActive, FilterBar, Icon, ShellMenu, SyncButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
@@ -57,7 +58,8 @@ export class Shell {
     return new Set((live.length ? live : this.modules()).map(m => m.key));
   });
   /** Mục "Yêu thích" (contract 17.3): khi `me.tabs` có ít nhất 1 tab số liệu. */
-  protected readonly favorites = computed(() => visibleTabs(this.auth.me()).some(t => LIVE_TABS.includes(t)));
+  protected readonly favorites = computed(() => canOpen(this.auth.me(), FAVORITES_PATH));
+  protected readonly hasOverview = computed(() => this.modules().some(m => m.key === 'overview'));
   /** Menu tài khoản trên điện thoại: Yêu thích, module không có trên thanh đáy, rồi trang dữ liệu, quản trị. */
   protected readonly menuLinks = computed<MenuLink[]>(() => {
     if (!this.modules().length) return [];

@@ -63,6 +63,15 @@ export class ReportCard {
 
   /** Có trong danh sách Yêu thích (contract 17.2). */
   protected readonly favorite = computed(() => this.personal.favoriteSet().has(this.report().id));
+  /** Danh sách yêu thích chưa đồng bộ với máy chủ thì không ghi (đang tải: khoá nút; lỗi: bấm là tải lại). */
+  protected readonly favStatus = this.personal.favoriteStatus;
+  protected readonly starTitle = computed(() => {
+    switch (this.favStatus()) {
+      case 'loading': return 'Đang tải danh sách Yêu thích…';
+      case 'error': return 'Chưa tải được danh sách Yêu thích. Bấm để thử lại';
+      default: return this.favorite() ? 'Bỏ khỏi Yêu thích' : 'Thêm vào Yêu thích';
+    }
+  });
   /** Đang in riêng thẻ này (contract 17.4). */
   protected readonly printing = computed(() => this.print.cardId() === this.report().id);
 

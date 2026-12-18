@@ -12,6 +12,7 @@ import {
   requestError,
   requirementOf,
   retryAfterText,
+  requirementLabel,
   safeReturnUrl,
   toProblem,
   visibleSyncPages,
@@ -84,6 +85,15 @@ describe('canOpen / requirementOf', () => {
     assert.equal(canOpen(null, '/tong-quan'), false);
     assert.deepEqual(requirementOf('/quan-tri/tai-khoan/'), { kind: 'admin', area: 'users' });
     assert.equal(requirementOf('/doi-mat-khau'), null);
+  });
+  test('v1.15 /yeu-thich: cần ít nhất 1 tab số liệu (contract mục 10)', () => {
+    assert.deepEqual(requirementOf('/yeu-thich?period=week'), { kind: 'favorites' });
+    assert.equal(requirementLabel(requirementOf('/yeu-thich')), 'Yêu thích');
+    assert.equal(canOpen(ACCOUNTS['bgd'], '/yeu-thich'), true);
+    // Chỉ quản trị: không có tab nào.
+    assert.equal(canOpen(ACCOUNTS['admin'], '/yeu-thich'), false);
+    // Chỉ có tab chưa có số (Tài chính, Nhân sự): không phải tab số liệu.
+    assert.equal(canOpen({ ...ACCOUNTS['nhansu'], tabs: ['workforce', 'finance'] }, '/yeu-thich'), false);
   });
 });
 

@@ -1,5 +1,15 @@
 <a class="skip-link" href="#main">Bỏ qua tới nội dung chính</a>
 
+<ng-template #favLink>
+  <!-- Trên điện thoại nằm trong menu tài khoản. -->
+  <a class="nav__item nav__item--more" [class.nav__item--first]="!hasOverview()" routerLink="/yeu-thich" routerLinkActive="active"
+    [routerLinkActiveOptions]="navActive" ariaCurrentWhenActive="page" queryParamsHandling="preserve">
+    <app-icon name="star" [size]="20" />
+    <span class="nav__label">Yêu thích</span>
+    <span class="nav__short">Yêu thích</span>
+  </a>
+</ng-template>
+
 <div class="shell">
   <aside class="sidebar">
     <div class="brand">
@@ -18,16 +28,10 @@
           <span class="nav__label">{{ m.label }}</span>
           <span class="nav__short">{{ m.shortLabel }}</span>
         </a>
-        @if (m.key === 'overview' && favorites()) {
-          <!-- Contract 17.3: "Yêu thích" ngay dưới Tổng quan. Trên điện thoại nằm trong menu tài khoản. -->
-          <a class="nav__item nav__item--more" routerLink="/yeu-thich" routerLinkActive="active" [routerLinkActiveOptions]="navActive"
-            ariaCurrentWhenActive="page" queryParamsHandling="preserve">
-            <app-icon name="star" [size]="20" />
-            <span class="nav__label">Yêu thích</span>
-            <span class="nav__short">Yêu thích</span>
-          </a>
-        }
+        @if (m.key === 'overview' && favorites()) { <ng-container *ngTemplateOutlet="favLink" /> }
       }
+      <!-- Contract 17.3: "Yêu thích" ngay dưới Tổng quan; tài khoản không có Tổng quan thì đứng đầu (xem order). -->
+      @if (favorites() && !hasOverview()) { <ng-container *ngTemplateOutlet="favLink" /> }
       @for (g of [{ id: 'nav-data', label: 'Dữ liệu', pages: dataPages() }, { id: 'nav-admin', label: 'Quản trị', pages: adminPages() }]; track g.id) {
         @if (g.pages.length) {
           <div class="nav__group" role="group" [attr.aria-labelledby]="g.id" [class.nav__group--desktop]="modules().length > 0">

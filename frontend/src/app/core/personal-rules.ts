@@ -86,8 +86,9 @@ export function filterSummary(f: SavedFilterRequest): string {
   return `${period} · so ${effectiveCompare(f.periodType, f.compare) === 'prev' ? 'kỳ trước' : 'cùng kỳ'}`;
 }
 
+/** Khoá so trùng tên, như máy chủ: bỏ khoảng trắng hai đầu, chuẩn hoá NFC, chữ hoa. */
 function nameKey(name: string): string {
-  return name.trim().toLocaleLowerCase('vi-VN');
+  return name.trim().normalize('NFC').toUpperCase();
 }
 
 /** Kiểm tên trước khi gửi (máy chủ kiểm lại): rỗng, quá dài, trùng tên khác hoa thường trong cùng tài khoản. */
@@ -101,6 +102,8 @@ export function filterNameError(name: string, existing: readonly Pick<SavedFilte
 
 /** Lỗi của API bộ lọc: lỗi gắn với ô tên (`field: 'name'`) hay lỗi chung. */
 export function filterProblem(p: Problem): { field: 'name' | null; text: string } {
+  // Xét mã trước mã trạng thái: `xsrf_invalid` cũng là 400.
+  if (p.code === 'xsrf_invalid') return { field: null, text: 'Phiên làm việc vừa thay đổi. Tải lại trang rồi làm lại.' };
   if (p.code === 'filter_name_taken') return { field: 'name', text: 'Đã có bộ lọc trùng tên này.' };
   if (p.code === 'filter_limit') return { field: null, text: `Đã có ${FILTER_LIMIT} bộ lọc. Xoá bớt rồi lưu lại.` };
   if (p.status === 404) return { field: null, text: 'Bộ lọc này không còn, có thể đã bị xoá ở cửa sổ khác.' };
@@ -112,7 +115,6 @@ export function filterProblem(p: Problem): { field: 'name' | null; text: string 
   }
   if (p.status === 0) return { field: null, text: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.' };
   if (p.status >= 500) return { field: null, text: 'Máy chủ đang gặp sự cố. Thử lại sau ít phút.' };
-  if (p.code === 'xsrf_invalid') return { field: null, text: 'Phiên làm việc vừa thay đổi. Tải lại trang rồi làm lại.' };
   return { field: null, text: p.title ?? 'Không lưu được bộ lọc.' };
 }
 
@@ -161,6 +163,14 @@ export function pickFavorites<D extends { reports: readonly { id: string }[] }>(
     if (tab && dash && report) out.push({ id, tab, report, dash });
   }
   return out;
+}
+
+/**
+ * Danh sách làm gốc cho một lần ghi yêu thích: chỉ khi đã đồng bộ với máy chủ (GET đã về, không đang tải lại, không
+ * lỗi). Chưa có thì không được ghi: PUT là ghi thay cả danh sách, ghi từ danh sách rỗng sẽ xoá sạch của người dùng.
+ */
+export function writableFavorites(s: { loaded: boolean; loading: boolean; ids: readonly string[] }): readonly string[] | null {
+  return s.loaded && !s.loading ? s.ids : null;
 }
 
 /** Bật/tắt một báo cáo: thêm vào cuối, hoặc bỏ ra. Đủ `FAVORITE_LIMIT` thì không thêm (trả null). */

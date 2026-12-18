@@ -3,7 +3,7 @@ import { Injectable, computed, inject, linkedSignal, signal } from '@angular/cor
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth';
 import { requestError, toProblem } from './auth-rules';
-import { FAVORITE_LIMIT, SavedFilter, SavedFilterRequest, sortFilters, toggleFavorite } from './personal-rules';
+import { FAVORITE_LIMIT, SavedFilter, SavedFilterRequest, moveFavorite, sortFilters, toggleFavorite, writableFavorites } from './personal-rules';
 
 const FILTERS = '/api/me/filters';
 const FAVORITES = '/api/me/favorites';
@@ -55,11 +55,26 @@ export class PersonalData {
   readonly favoriteIds = linkedSignal<string[]>(() => (this.favorites.hasValue() ? this.favorites.value().reportIds : []));
   readonly favoriteSet = computed(() => new Set(this.favoriteIds()));
 
+  /**
+   * Trạng thái để ghi (C1): chỉ ghi khi danh sách đã đồng bộ với máy chủ. Đang tải thì khoá nút sao; tải lỗi thì bấm sao
+   * là thử tải lại, không ghi gì.
+   */
+  readonly favoriteStatus = computed<'loading' | 'error' | 'ready'>(() => {
+    if (this.favorites.error()) return 'error';
+    return this.writable() ? 'ready' : 'loading';
+  });
+  private readonly writable = computed(() =>
+    writableFavorites({ loaded: this.favorites.hasValue(), loading: this.favorites.isLoading(), ids: this.favoriteIds() }),
+  );
+
   private writes = Promise.resolve();
   private seq = 0;
 
   toggleFavorite(id: string): void {
-    const next = toggleFavorite(this.favoriteIds(), id);
+    if (this.retryIfFailed()) return;
+    const base = this.writable();
+    if (!base) return;
+    const next = toggleFavorite(base, id);
     if (!next) {
       this.reportFavoriteError(`Đã có ${FAVORITE_LIMIT} báo cáo yêu thích. Bỏ bớt rồi thêm lại.`);
       return;
@@ -67,7 +82,21 @@ export class PersonalData {
     this.saveFavorites(next);
   }
 
-  saveFavorites(next: string[]): void {
+  /** Đổi chỗ trên màn Yêu thích (`visible`: id đang hiện). */
+  moveFavorite(id: string, visible: readonly string[], delta: -1 | 1): boolean {
+    const base = this.writable();
+    const next = base ? moveFavorite(base, visible, id, delta) : null;
+    if (next) this.saveFavorites(next);
+    return !!next;
+  }
+
+  private retryIfFailed(): boolean {
+    if (!this.favorites.error()) return false;
+    this.favorites.reload();
+    return true;
+  }
+
+  private saveFavorites(next: string[]): void {
     this.favoriteIds.set(next);
     const my = ++this.seq;
     // Ghi lần lượt: lần ghi sau luôn tới máy chủ sau lần trước, danh sách cuối là danh sách người dùng thấy.

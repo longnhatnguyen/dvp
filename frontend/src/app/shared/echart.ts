@@ -11,7 +11,7 @@ import {
 } from 'echarts/components';
 import * as echarts from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
-import { PRINT_MEASURE_CLASS } from './print';
+import { PRINT_DONE_EVENT, PRINT_MEASURE_CLASS } from './print';
 
 // Chỉ nạp phần ECharts thực sự dùng → bundle nhỏ.
 echarts.use([
@@ -51,10 +51,12 @@ export class Echart {
     const after = () => this.unfitPrint();
     addEventListener('beforeprint', before);
     addEventListener('afterprint', after);
+    addEventListener(PRINT_DONE_EVENT, after);
 
     destroyRef.onDestroy(() => {
       removeEventListener('beforeprint', before);
       removeEventListener('afterprint', after);
+      removeEventListener(PRINT_DONE_EVENT, after);
       observer?.disconnect();
       this.chart?.dispose();
     });

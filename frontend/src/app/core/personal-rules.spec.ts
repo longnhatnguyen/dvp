@@ -5,7 +5,7 @@ import type { Problem } from './auth-rules';
 import { resolvePeriod } from './period-rules';
 import {
   FAVORITE_LIMIT, SavedFilterRequest, canLatest, favoriteTabs, filterNameError, filterProblem, filterQuery, filterRequest, filterSelection,
-  filterSummary, moveFavorite, pickFavorites, sortFilters, tabOfReport, toggleFavorite,
+  filterSummary, moveFavorite, pickFavorites, sortFilters, tabOfReport, toggleFavorite, writableFavorites,
 } from './personal-rules';
 
 const RANGE = { dataStart: '2025-01-01', dataEnd: '2026-12-17' };
@@ -126,4 +126,21 @@ test('moveFavorite: đổi chỗ với thẻ đang hiện kế bên, id ẩn gi�
   assert.equal(moveFavorite(ids, visible, 'a_1', -1), null);
   assert.equal(moveFavorite(ids, visible, 'c_1', 1), null);
   assert.equal(moveFavorite(ids, visible, 'zz_1', 1), null);
+});
+
+test('C1: chưa đồng bộ với máy chủ (đang tải, tải lại, lỗi) thì không có danh sách gốc để ghi', () => {
+  // Bấm sao lúc GET chưa về: trước đây ghi từ [] và xoá sạch danh sách trên máy chủ.
+  assert.equal(writableFavorites({ loaded: false, loading: true, ids: [] }), null);
+  assert.equal(writableFavorites({ loaded: false, loading: false, ids: [] }), null); // GET lỗi
+  assert.equal(writableFavorites({ loaded: true, loading: true, ids: ['tp_mix'] }), null); // đang tải lại
+  assert.deepEqual(writableFavorites({ loaded: true, loading: false, ids: ['tp_mix'] }), ['tp_mix']);
+});
+
+test('I2: xsrf_invalid ở 400 vẫn ra câu về phiên làm việc', () => {
+  assert.equal(filterProblem(problem({ status: 400, code: 'xsrf_invalid' })).text, 'Phiên làm việc vừa thay đổi. Tải lại trang rồi làm lại.');
+});
+
+test('I7: trùng tên so như máy chủ (NFC, chữ hoa)', () => {
+  // "Tháng" dựng sẵn (NFC) và tổ hợp (NFD) là cùng một tên.
+  assert.equal(filterNameError('Tha\u0301ng nay', [{ id: 1, name: 'Tháng nay' }]), 'Đã có bộ lọc trùng tên này.');
 });

@@ -4,6 +4,8 @@ import { ThemeService } from '../core/theme';
 
 /** Lớp trên `<html>` trong lúc đo bố cục in (xem `Echart`): bật cùng luật CSS như `@media print`. */
 export const PRINT_MEASURE_CLASS = 'print-measure';
+/** Sự kiện trên `window` khi đã dọn xong một lần in (kể cả khi trình duyệt không bắn `afterprint`): biểu đồ trả lại cỡ cũ. */
+export const PRINT_DONE_EVENT = 'dvp-print-done';
 
 /**
  * In / PDF bằng hộp in của trình duyệt (contract v1.15 mục 17.4), không có endpoint, không cài gói.
@@ -23,23 +25,35 @@ export class PrintService {
   readonly cardId = signal<string | null>(null);
   private restoreDark = false;
 
+  /** Đang có lớp tạm của một lần in (in thẻ, đổi giao diện) chờ dọn. */
+  private pending = false;
+
   constructor() {
     const win = this.document.defaultView;
     win?.addEventListener('beforeprint', () => this.stamp());
     win?.addEventListener('afterprint', () => this.cleanup());
+    // Dự phòng khi trình duyệt không bắn `afterprint`: hết chế độ in, hoặc người dùng thao tác lại trên trang
+    // (hộp in là modal, còn mở thì không bấm được vào trang).
+    win?.matchMedia?.('print').addEventListener('change', e => { if (!e.matches) this.cleanup(); });
+    const onUse = () => { if (this.pending) this.cleanup(); };
+    this.document.addEventListener('pointerdown', onUse, true);
+    this.document.addEventListener('keydown', onUse, true);
   }
 
   printPage(): void {
+    this.cleanup(); // bỏ dấu của lần in thẻ trước nếu chưa được dọn
     this.run();
   }
 
   printCard(id: string): void {
+    this.cleanup();
     this.cardId.set(id);
     this.document.body.classList.add('print-one');
     this.run();
   }
 
   private run(): void {
+    this.pending = true;
     if (this.theme.mode() === 'dark') {
       this.restoreDark = true;
       this.theme.mode.set('light');
@@ -57,6 +71,9 @@ export class PrintService {
   }
 
   private cleanup(): void {
+    const had = this.pending;
+    this.pending = false;
+    if (had) this.document.defaultView?.dispatchEvent(new Event(PRINT_DONE_EVENT));
     this.document.body.classList.remove('print-one');
     if (this.cardId()) this.cardId.set(null);
     if (this.restoreDark) {

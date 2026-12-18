@@ -8,9 +8,11 @@
     <div class="card__actions">
       <ng-content select="[cardTools]" />
       <button type="button" class="icon-btn star" [class.star--on]="favorite()" [attr.aria-pressed]="favorite()"
-        [attr.aria-label]="'Yêu thích: ' + report().title" [title]="favorite() ? 'Bỏ khỏi Yêu thích' : 'Thêm vào Yêu thích'" (click)="toggleFavorite()">
+        [disabled]="favStatus() === 'loading'" [attr.aria-label]="'Yêu thích: ' + report().title" [attr.aria-describedby]="favStatus() === 'ready' ? null : report().id + '-fav-note'"
+        [title]="starTitle()" (click)="toggleFavorite()">
         <app-icon name="star" />
       </button>
+      @if (favStatus() !== 'ready') { <span class="sr-only" [id]="report().id + '-fav-note'">{{ starTitle() }}</span> }
       <div class="seg" role="group" aria-label="Kiểu hiển thị">
         <button type="button" [class.active]="view() === 'chart'" [attr.aria-pressed]="view() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
           <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
