@@ -20,7 +20,7 @@ import { ThemeToggle } from './shared/theme-toggle';
             <div><b>Cảng Đình Vũ</b><span>DVP ONE</span></div>
           </div>
           <h1 id="offline-title">Không kết nối được máy chủ</h1>
-          <p class="auth-lead">Chưa kiểm tra được phiên đăng nhập. Kiểm tra mạng rồi thử lại; bạn không cần đăng nhập lại.</p>
+          <p class="auth-lead auth-lead--icon"><app-icon name="wrench" [size]="18" />Vui lòng chờ khắc phục sự cố.</p>
           <button type="button" class="btn btn--primary btn--block" [disabled]="retrying()" (click)="retry()">
             <app-icon name="refresh" [size]="16" />{{ retrying() ? 'Đang thử lại…' : 'Thử lại' }}
           </button>
