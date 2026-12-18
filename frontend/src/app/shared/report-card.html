@@ -120,9 +120,9 @@
   }
 </ng-template>
 
-<!-- Bảng: maxHeight null = không giới hạn (bản phóng to). -->
+<!-- Bảng: luôn hiện đủ mọi dòng, không cuộn trong thẻ (user 18/12). Tham số maxHeight giữ cho chỗ gọi, không dùng. -->
 <ng-template #tableTpl let-maxHeight let-tableRows="rows">
-  <div class="table-wrap" [style.max-height.px]="table().footer ? null : maxHeight">
+  <div class="table-wrap">
     <table class="data-table" [class.data-table--wide]="table().sortable">
       <thead>
         <tr>

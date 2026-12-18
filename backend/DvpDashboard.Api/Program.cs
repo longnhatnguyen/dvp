@@ -3,6 +3,7 @@ using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
 using DvpDashboard.Api.Data.Tos;
+using DvpDashboard.Api.Features.Me;
 using DvpDashboard.Api.Features.Sync;
 using DvpDashboard.Api.Features;
 using Mediator;
@@ -75,6 +76,8 @@ api.MapGet("/meta", (DashboardService service, HttpContext http) => service.GetM
     .RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
 // Đồng bộ TOS (contract mục 12), cần quyền data.sync (v1.9).
 api.MapSyncEndpoints();
+// Bộ lọc đã lưu và yêu thích của chính người đăng nhập (contract v1.15 mục 17).
+api.MapMeEndpoints();
 
 // Thứ tự kiểm tra theo contract mục 8: 401 → 403 must_change_password → 404 → 403 forbidden_tab → 400.
 // Endpoint chỉ kiểm màn và quyền xem màn, rồi gửi query; tham số kỳ (400) kiểm ở PeriodValidationBehavior.

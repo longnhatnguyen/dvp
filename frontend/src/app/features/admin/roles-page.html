@@ -45,13 +45,20 @@
     <h2 id="matrix-title" class="sr-only">Ma trận quyền theo vai trò</h2>
     <div class="scroll">
       <table class="data-table matrix">
+        <!-- Cột Vai trò và cột nút có độ rộng riêng; các cột quyền chia đều phần còn lại để bảng dàn kín. -->
+        <colgroup>
+          <col class="c-role" />
+          @for (m of modules(); track m.code) { <col /> }
+          @for (p of dataPerms(); track p.code) { <col /> }
+          @for (p of admins(); track p.code) { <col /> }
+          <col class="c-act" />
+        </colgroup>
         <thead>
           <tr class="groups">
             <th scope="col" rowspan="2" class="role-col">Vai trò</th>
-            @if (modules().length) { <th scope="colgroup" [attr.colspan]="modules().length">Báo cáo được xem / tổng số</th> }
+            @if (modules().length) { <th scope="colgroup" [attr.colspan]="modules().length">Báo cáo</th> }
             @if (dataPerms().length) { <th scope="col" rowspan="2" class="perm">Đồng bộ</th> }
             @if (admins().length) { <th scope="colgroup" [attr.colspan]="admins().length">Quản trị</th> }
-            <th scope="col" rowspan="2" class="num">Tài khoản</th>
             <th scope="col" rowspan="2"><span class="sr-only">Thao tác</span></th>
           </tr>
           <tr>
@@ -72,9 +79,8 @@
               @for (m of modules(); track m.code) {
                 <td class="mod">
                   @if (cell(r, m); as c) {
-                    <span class="mod__view">{{ c.view }}</span>
-                    <span class="mod__sub">Xuất {{ c.export }}</span>
-                    @if (c.scope) { <span class="mod__sub">{{ c.scope }}</span> }
+                    <!-- Tạm ẩn số "12/12", "Xuất 10/10" (user 18/12: rối mắt); cell() vẫn tính để bật lại khi cần. -->
+                    <app-icon name="check" [size]="18" /><span class="sr-only">Có</span>
                   } @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
                 </td>
               }
@@ -90,7 +96,6 @@
                   @else { <span class="none" aria-hidden="true">–</span><span class="sr-only">Không</span> }
                 </td>
               }
-              <td class="num">{{ r.userCount }}</td>
               <td class="actions">
                 <div class="actions__in">
                   <button type="button" class="icon-btn" (click)="open({ kind: 'form', roleId: r.id })" [attr.aria-label]="'Sửa vai trò ' + r.name">
@@ -117,7 +122,6 @@
               @if (r.system) { <span class="tag"><app-icon name="lock" [size]="12" />Hệ thống</span> }
             </span>
             <span class="compact__perms">{{ summary(r) }}</span>
-            <span class="desc">{{ r.userCount }} tài khoản</span>
           </div>
           <div class="actions__in">
             <button type="button" class="icon-btn" (click)="open({ kind: 'form', roleId: r.id })" [attr.aria-label]="'Sửa vai trò ' + r.name">
@@ -131,11 +135,6 @@
           </div>
         </li>
       }
-    </ul>
-    <ul class="legend">
-      <li><app-icon name="lock" [size]="13" />Vai trò hệ thống không xoá được và luôn giữ quyền Quản lý tài khoản, Quản lý vai trò, để hệ thống luôn có người quản trị được.</li>
-      <li>Cột module: số báo cáo được xem trên tổng số báo cáo của module, dòng dưới là số báo cáo được xuất Excel.</li>
-      <li>Chỉ xoá được vai trò chưa gán cho tài khoản nào. Đổi quyền có hiệu lực trong ≤ 1 phút, người dùng không cần đăng nhập lại.</li>
     </ul>
   </section>
 }
