@@ -44,7 +44,7 @@ export const routes: Routes = [
       // Module chưa có dữ liệu: "Đang phát triển".
       {
         path: 'hang-roi', title: 'Hàng rời · Cảng Đình Vũ', canActivate: [anyTabGuard(['throughput', 'operations'])], loadComponent: comingSoon,
-        data: { heading: 'Hàng rời', text: 'Số liệu hàng rời sẽ nhập từ file Excel. Chức năng nhập đang chờ mẫu file từ phòng nghiệp vụ.' },
+        data: { heading: 'Hàng rời' },
       },
       {
         path: 'tai-chinh', title: 'Tài chính · Cảng Đình Vũ', canActivate: [tabGuard('finance')], loadComponent: comingSoon,
