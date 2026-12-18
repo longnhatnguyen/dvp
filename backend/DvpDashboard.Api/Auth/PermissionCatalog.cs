@@ -166,7 +166,7 @@ public static class PermissionCatalog
     public static PermissionTreeDto Tree() => new(
         [
             new(View, "Xem", "active"),
-            new(Export, "Xuất Excel", "active"),
+            new(Export, "Xuất Excel/PDF", "active"),
             new("detail", "Xem chi tiết", "coming_soon"),
         ],
         Modules.Select(m => new PermissionModuleDto(
