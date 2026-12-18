@@ -20,7 +20,7 @@ role = admin.post(f"{base}/api/admin/roles", json={"name": f"Hỗ trợ TK {tag}
 created = admin.post(f"{base}/api/admin/users", json={"userName": f"helpdesk.{tag}", "fullName": "Thử N1", "departmentCode": None, "roleIds": [role["id"]]}).json()
 temp, hid = created["temporaryPassword"], created["user"]["id"]
 h = session(f"helpdesk.{tag}", temp)
-newpw = "Hd" + secrets.token_hex(5) + "9"
+newpw = "Hd" + secrets.token_hex(5) + "9!"
 h.post(f"{base}/api/auth/change-password", json={"currentPassword": temp, "newPassword": newpw})
 h = session(f"helpdesk.{tag}", newpw)
 users = h.get(f"{base}/api/admin/users").json()

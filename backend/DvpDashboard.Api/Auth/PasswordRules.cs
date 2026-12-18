@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 
@@ -12,8 +13,14 @@ public sealed class PasswordPolicyValidator : IPasswordValidator<AppUser>
 {
     public static bool HasUpper(string password) => password.Any(char.IsUpper);
 
-    /// <summary>Ký tự đặc biệt: không phải chữ, số, khoảng trắng (vd @ # ! .).</summary>
-    public static bool HasSpecial(string password) => password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c));
+    /// <summary>
+    /// Ký tự đặc biệt: không phải chữ, số, khoảng trắng (vd @ # ! .). Dấu tổ hợp (gõ tiếng Việt kiểu NFD) và ký tự vô hình
+    /// (định dạng, vd U+200B, U+FEFF) cũng không tính.
+    /// </summary>
+    public static bool HasSpecial(string password) => password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c) && !IsMarkOrFormat(c));
+
+    private static bool IsMarkOrFormat(char c) => CharUnicodeInfo.GetUnicodeCategory(c) is
+        UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format;
 
     public Task<IdentityResult> ValidateAsync(UserManager<AppUser> manager, AppUser user, string? password)
     {

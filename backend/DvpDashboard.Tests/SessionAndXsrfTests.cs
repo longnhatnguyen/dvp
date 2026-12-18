@@ -220,6 +220,9 @@ public sealed class SessionAndXsrfTests(DvpApiFactory factory) : IClassFixture<D
         { "newPassword", "", "Abcdefghij" },        // không có ký tự đặc biệt
         { "newPassword", "", "ABCDEFăê" },          // chữ có dấu không tính là ký tự đặc biệt
         { "newPassword", "", "Abc def" },           // khoảng trắng không tính là ký tự đặc biệt
+        { "newPassword", "", "Abcdef12" },          // chữ số không tính là ký tự đặc biệt
+        { "newPassword", "", "Matkha\u0302\u0301u" }, // dấu tổ hợp (gõ NFD) không tính
+        { "newPassword", "", "Abcdef\u200b" },      // ký tự vô hình không tính
         { "newPassword", "", "" },                  // trùng mật khẩu hiện tại (điền ở dưới)
     };
 

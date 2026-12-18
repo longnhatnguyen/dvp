@@ -212,6 +212,10 @@ describe('passwordChecks (contract mục 5)', () => {
     // Chữ có dấu và khoảng trắng không phải ký tự đặc biệt (khớp backend).
     assert.deepEqual(ok('x', 'ABCDEFăê'), { length: true, upper: true, special: false, different: true });
     assert.deepEqual(ok('x', 'Abc def'), { length: true, upper: true, special: false, different: true });
+    // Chữ số không phải ký tự đặc biệt; dấu tổ hợp (NFD) và ký tự vô hình cũng không.
+    assert.deepEqual(ok('x', 'Abcdef12'), { length: true, upper: true, special: false, different: true });
+    assert.deepEqual(ok('x', 'Matkha\u0302\u0301u'), { length: true, upper: true, special: false, different: true });
+    assert.deepEqual(ok('x', 'Abcdef\u200b\ufeff'), { length: true, upper: true, special: false, different: true });
   });
 });
 

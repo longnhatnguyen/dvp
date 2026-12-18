@@ -328,7 +328,7 @@ Vai trò mẫu chỉ được seed ở lần chạy đầu, khi bảng vai trò 
 - `modules` (v1.9): mục 4.2. FE dựng menu module từ đây.
 - `tabs`, `workforceScope`, `admin`: giữ, không bỏ. `tabs` là đơn vị route (mục 10); `workforceScope` phụ thuộc cả phòng ban nên không suy được từ `permissions`.
 - **Mật khẩu** (v1.15, user 18/12: đơn giản hơn)
-  - Dài ≥ 6 ký tự, có ít nhất 1 chữ viết hoa (kể cả có dấu, vd `Đ`) và 1 ký tự đặc biệt (không phải chữ, số, khoảng trắng; vd `@ # ! .`). Không bắt buộc chữ số.
+  - Dài ≥ 6 ký tự, có ít nhất 1 chữ viết hoa (kể cả có dấu, vd `Đ`) và 1 ký tự đặc biệt (không phải chữ, số, khoảng trắng, dấu tổ hợp hay ký tự vô hình; vd `@ # ! .`). Không bắt buộc chữ số.
   - Chỉ áp khi đặt mật khẩu mới; mật khẩu đang dùng theo luật cũ vẫn đăng nhập được.
   - Mật khẩu mới phải khác mật khẩu hiện tại.
   - Thông báo lỗi bằng tiếng Việt.

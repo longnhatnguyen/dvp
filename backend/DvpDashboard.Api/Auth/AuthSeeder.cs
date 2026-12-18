@@ -114,7 +114,7 @@ public static class AuthSeeder
             else if (!await db.Users.AnyAsync())
             {
                 throw new InvalidOperationException(
-                    "Chưa có tài khoản nào. Đặt biến môi trường Seed__AdminPassword (≥ 10 ký tự, có chữ và số) để tạo tài khoản admin lần đầu.");
+                    "Chưa có tài khoản nào. Đặt biến môi trường Seed__AdminPassword (≥ 6 ký tự, có chữ hoa và ký tự đặc biệt) để tạo tài khoản admin lần đầu.");
             }
         }
 

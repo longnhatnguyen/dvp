@@ -292,14 +292,15 @@ export interface PasswordCheck {
 
 /**
  * Quy tắc mật khẩu của contract mục 5 (v1.15), hiện sẵn và cập nhật khi gõ (báo cáo UX mục 3.4).
- * Khớp backend `PasswordPolicyValidator`: chữ hoa kể cả có dấu (Đ); ký tự đặc biệt = không phải chữ, số, khoảng trắng.
+ * Khớp backend `PasswordPolicyValidator`: chữ hoa kể cả có dấu (Đ); ký tự đặc biệt = không phải chữ, số, khoảng trắng,
+ * dấu tổ hợp, ký tự vô hình (U+0085 là khoảng trắng ở .NET nên cũng loại).
  * Độ dài đếm theo đơn vị UTF-16 như .NET `string.Length`.
  */
 export function passwordChecks(current: string, next: string): PasswordCheck[] {
   return [
     { id: 'length', label: `Ít nhất ${PASSWORD_MIN_LENGTH} ký tự`, ok: next.length >= PASSWORD_MIN_LENGTH },
     { id: 'upper', label: 'Có chữ viết hoa', ok: /\p{Lu}/u.test(next) },
-    { id: 'special', label: 'Có ký tự đặc biệt (vd @ # ! .)', ok: /[^\p{L}\p{Nd}\s]/u.test(next) },
+    { id: 'special', label: 'Có ký tự đặc biệt (vd @ # ! .)', ok: /[^\p{L}\p{Nd}\p{M}\p{Cf}\s\u0085]/u.test(next) },
     { id: 'different', label: 'Khác mật khẩu hiện tại', ok: next.length > 0 && next !== current },
   ];
 }
