@@ -132,11 +132,11 @@ export interface Gap {
   sign: -1 | 0 | 1;
   /** Coi như bằng mốc. */
   met: boolean;
-  /** Độ lớn, không dấu: "1,02 tỷ", "1.738", "2,3 điểm %". */
+  /** Độ lớn, không dấu: "1,02 tỷ", "1.738", "2,3" (chỉ tiêu dạng %: chênh thẳng, không đơn vị). */
   abs: string;
-  /** Độ lớn tương đối, không dấu: "3,7%". Null với chỉ tiêu dạng % (đã ghi bằng điểm %), khi mốc bằng 0 hoặc số âm. */
+  /** Độ lớn tương đối, không dấu: "3,7%". Null với chỉ tiêu dạng % (đã ghi bằng chênh thẳng), khi mốc bằng 0 hoặc số âm. */
   pct: string | null;
-  /** Đủ dấu, dùng trong ô và cảnh báo: "−1,02 tỷ (−3,7%)", "+1.738 (+2,6%)", "−2,3 điểm %". */
+  /** Đủ dấu, dùng trong ô và cảnh báo: "−1,02 tỷ (−3,7%)", "+1.738 (+2,6%)", "−2,3" (chỉ tiêu dạng %). */
   text: string;
 }
 
@@ -152,7 +152,8 @@ function signChar(v: number): string {
 /**
  * Chênh lệch giữa số thực hiện và mốc.
  * - Số tiền: số tuyệt đối theo contract mục 11 kèm % ("−1,02 tỷ (−3,7%)").
- * - Chỉ tiêu dạng %: chênh bằng điểm % ("−2,3 điểm %"), không ghi % tương đối.
+ * - Chỉ tiêu dạng %: chênh thẳng giữa hai tỷ lệ ("−2,3"), không đơn vị và không ghi % tương đối, để không đọc nhầm
+ *   thành tăng/giảm tương đối (user chốt 18/12/2026: bỏ chữ "điểm %").
  * - Số đếm: số tuyệt đối kèm % ("+3 (+3,8%)"), đơn vị đã có ở số chính.
  * % và điểm % luôn tính trên giá trị thô; số tuyệt đối là hiệu thô rồi mới làm tròn để hiện (CR7 chốt sau soát của
  * VAN_DIJK). "Coi như bằng mốc" thì xét như API (KpiRegistry.Status): trên số đã làm tròn theo decimals.
@@ -168,7 +169,7 @@ export function gap(value: number, reference: number, format: ValueFormat, decim
   const met = shown === 0 || (r !== 0 && (Math.abs(v - r) / Math.abs(r)) * 100 < MET_THRESHOLD_PCT);
 
   let abs: string;
-  if (format === 'percent') abs = `${formatNumber(Math.abs(shown), decimals)} điểm %`;
+  if (format === 'percent') abs = formatNumber(Math.abs(shown), decimals);
   else if (money) {
     const m = moneyParts(Math.abs(shown));
     abs = `${m.value} ${m.scale || 'đ'}`;

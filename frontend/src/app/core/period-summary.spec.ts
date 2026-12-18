@@ -73,13 +73,13 @@ test('mốc bằng 0: số tuyệt đối kèm đơn vị', () => {
 });
 
 test('cảnh báo ngưỡng định dạng như ô KPI', () => {
-  assert.equal(alertDetail(EMPTY_RATIO), '31,2% · ngưỡng 25,0% · +6,2 điểm %');
+  assert.equal(alertDetail(EMPTY_RATIO), '31,2% · ngưỡng 25,0% · +6,2');
   // Làm tròn ra chênh 0 thì thêm chữ số thập phân; thiếu referenceKind thì ghi "so với".
-  assert.equal(alertDetail({ ...EMPTY_RATIO, value: 25.04 }), '25,04% · ngưỡng 25,00% · +0,04 điểm %');
-  assert.equal(alertDetail({ ...EMPTY_RATIO, decimals: null, referenceKind: null }), '31,2% · so với 25,0% · +6,2 điểm %');
+  assert.equal(alertDetail({ ...EMPTY_RATIO, value: 25.04 }), '25,04% · ngưỡng 25,00% · +0,04');
+  assert.equal(alertDetail({ ...EMPTY_RATIO, decimals: null, referenceKind: null }), '31,2% · so với 25,0% · +6,2');
   // Thiếu số: giữ nguyên chuỗi của server.
   assert.equal(alertDetail({ ...EMPTY_RATIO, value: null }), EMPTY_RATIO.detail);
-  assert.equal(gap(31.2, 25, 'percent', 1).text, '+6,2 điểm %');
+  assert.equal(gap(31.2, 25, 'percent', 1).text, '+6,2');
 });
 
 test('v1.7 so kỳ trước: nhãn lấy từ compareLabel của API', () => {

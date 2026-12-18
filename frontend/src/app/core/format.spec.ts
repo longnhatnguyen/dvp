@@ -52,19 +52,19 @@ test('số âm dùng dấu trừ chuẩn', () => {
   assert.equal(formatValue(-18.9, 'number', 1, ''), '−18,9');
 });
 
-test('chênh lệch: số tiền ghi số tuyệt đối và %, chỉ tiêu % ghi điểm %', () => {
+test('chênh lệch: số tiền ghi số tuyệt đối và %, chỉ tiêu % ghi chênh thẳng, không đơn vị', () => {
   assert.equal(gap(26_467_289_696.35, 27_488_460_641.17, 'currency', 1).text, '−1,02 tỷ (−3,7%)');
   assert.equal(gap(70_434_469_690.98, 68_938_166_098.63, 'currency', 1).text, '+1,50 tỷ (+2,2%)');
   assert.equal(gap(1_041_498.635, 1_046_261.4372, 'currency', 0).text, '−4.763 đ (−0,5%)');
-  assert.equal(gap(37.5772, 39.8741, 'percent', 1).text, '−2,3 điểm %');
+  assert.equal(gap(37.5772, 39.8741, 'percent', 1).text, '−2,3');
   assert.equal(gap(67_628, 65_890, 'number', 0).text, '+1.738 (+2,6%)');
 });
 
-test('chênh lệch: % và điểm % tính trên giá trị thô, số tuyệt đối làm tròn sau', () => {
+test('chênh lệch: % và chênh tỷ lệ tính trên giá trị thô, số tuyệt đối làm tròn sau', () => {
   // Lượt tàu 76 so với KH 73,2111: hiệu thô 2,79 hiện "+3", % thô 3,8% (không phải 3/73 = 4,1%).
   assert.equal(gap(76, 73.2111, 'number', 0).text, '+3 (+3,8%)');
-  // Chiếm dụng 73,1734% so với 70%: 3,1734 điểm hiện "+3,2 điểm %".
-  assert.equal(gap(73.1734, 70, 'percent', 1).text, '+3,2 điểm %');
+  // Chiếm dụng 73,1734% so với 70%: 3,1734 điểm hiện "+3,2".
+  assert.equal(gap(73.1734, 70, 'percent', 1).text, '+3,2');
 });
 
 test('chênh lệch: mốc bằng 0 thì ghi số tuyệt đối kèm đơn vị, không ghi %', () => {

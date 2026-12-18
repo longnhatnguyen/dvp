@@ -24,7 +24,7 @@ function lowerFirst(s: string): string {
   return second && second !== second.toUpperCase() ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 }
 
-/** Độ lớn chênh lệch trong câu: số tiền ghi cả số tuyệt đối lẫn %, số % ghi điểm %, số đếm ghi %. */
+/** Độ lớn chênh lệch trong câu: số tiền ghi cả số tuyệt đối lẫn %, số % ghi chênh thẳng, số đếm ghi %. */
 function magnitude(k: KpiValue, g: Gap): string {
   if (k.format === 'currency') return g.pct ? `${g.abs} (${g.pct})` : g.abs;
   if (k.format === 'percent') return g.abs;
