@@ -1,6 +1,14 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.15)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.16)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.16 (18/12/2026, plan `plans/261218-0845-quan-tri-dang-nhap-nguoi-dung`): quản trị bổ sung theo Function List mục 1–2 (mục 18).** Chỉ thêm, trừ 2 điểm ⚠:
+- Cài đặt bảo mật (hết phiên, khoá tạm) lưu DB: `GET/PUT /api/admin/settings` (18.1).
+- Lịch sử đăng nhập: `GET /api/admin/login-history`, `GET /api/me/login-history`; nhật ký thêm User-Agent (18.2).
+- ⚠ Phòng ban thành danh mục sửa được (thêm, đổi tên, ngừng dùng; không xoá): `GET /api/admin/departments` thêm trường `active`, `userCount` và trả cả phòng ngừng dùng (18.3).
+- Chức vụ (không mang quyền), tài khoản thêm `positionCode` (18.4).
+- Nhóm người dùng; quyền hiệu lực = vai trò gán thẳng + vai trò qua nhóm; nhóm không được mang quyền `admin:*` (18.5).
+- ⚠ Mã quyền mới `admin:settings`, `admin:org`, `admin:groups`; bất biến tiền tố `admin:` thành 6 mã (18.6). Quên mật khẩu: hoãn.
 
 **v1.15 (18/12/2026, plan `plans/261218-0835-pdf-in-bo-loc-yeu-thich`): In/PDF, bộ lọc đã lưu, báo cáo yêu thích (Function List mục 4).** Chỉ thêm:
 - `GET/POST /api/me/filters`, `PUT/DELETE /api/me/filters/{id}`; `GET/PUT /api/me/favorites` (mục 17). Lưu theo tài khoản trong DB auth.
@@ -147,7 +155,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 - **Cookie phiên `dvp.auth`**
   - HttpOnly, SameSite=Strict.
   - Secure: ở Development theo request, ở Production luôn bật.
-  - Hết hạn trượt 60 phút. Không có "ghi nhớ đăng nhập".
+  - Hết hạn trượt 60 phút. Không có "ghi nhớ đăng nhập". (v1.16) Thời hạn, trượt hay không, số lần sai và thời gian khoá tạm chỉnh ở màn Cài đặt (18.1); số ở đây là mặc định.
 - **Làm mới quyền**
   - Claims được làm mới ít nhất mỗi phút (security stamp), nên đổi quyền có hiệu lực trong ≤ 1 phút.
   - Khoá tài khoản có hiệu lực ngay ở request kế tiếp: mọi request đã đăng nhập đều kiểm trạng thái khoá. Đặt lại mật khẩu huỷ phiên của người đó trong ≤ 1 phút.
@@ -164,7 +172,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
   - `POST /api/auth/logout`
 
 ## 3. Phòng ban
-(v1.6) Danh mục cố định trong code (`Data/DepartmentCatalog.cs`), seed vào bảng `port.Departments` khi khởi động nếu thiếu mã nào, không bao giờ xoá hay sửa tên đã có. Dùng cho tài khoản (`departmentCode`) và phạm vi `hr.scope.own` (trước v1.9: `tab:workforce:own`). Không phải số liệu, không lấy từ TOS.
+(v1.16: thành danh mục sửa được, xem 18.3; bảng dưới là 8 mã seed) (v1.6) Danh mục cố định trong code (`Data/DepartmentCatalog.cs`), seed vào bảng `port.Departments` khi khởi động nếu thiếu mã nào, không bao giờ xoá hay sửa tên đã có. Dùng cho tài khoản (`departmentCode`) và phạm vi `hr.scope.own` (trước v1.9: `tab:workforce:own`). Không phải số liệu, không lấy từ TOS.
 
 | code | name |
 |---|---|
@@ -226,15 +234,15 @@ Mã ngoài cây báo cáo:
 | `admin:roles` | Quản trị | Quản lý vai trò |
 | `admin:audit` | Quản trị | Xem nhật ký |
 
-Tổng 49 mã: 22 Container, 11 RoRo, 5 Tài chính, 7 Nhân sự, 1 Dữ liệu, 3 Quản trị. Vai trò rộng nhất (Ban Giám đốc) có 44 claim.
+(v1.16: 52 mã, thêm 3 mã quản trị ở 18.6.) Tổng 49 mã: 22 Container, 11 RoRo, 5 Tài chính, 7 Nhân sự, 1 Dữ liệu, 3 Quản trị. Vai trò rộng nhất (Ban Giám đốc) có 44 claim.
 
 - **Nút `*_summary` chỉ có `view`:** ô KPI không có nút tải. `*_summary.export` không có trong danh mục (400).
 - **Tổng quan không có mã riêng.** KPI ở Tổng quan theo nút summary của màn gốc (bảng "KPI theo màn" mục 8). `ov_teu` theo `container.tp_monthly`, `ov_roro_units` theo `roro.rr_units`: cùng biểu đồ, cùng số.
 - **Hàng rời chưa có mã:** chưa có báo cáo nào (mẫu Excel hàng rời đang chờ). Mã không mở gì là mã vô nghĩa admin vẫn tick được. Phase 5 thêm `bulk.<báo cáo>.view|export` (và quyền nhập Excel nếu cần) kèm migration. `bulk.*` gửi lên hiện giờ: 400.
-- **`data.sync` không phải quyền `admin:*`:** không chịu các luật riêng của quyền quản trị ở mục 6, không mở màn nào. Bất biến: **không mã nào ngoài 3 mã quản trị bắt đầu bằng `admin:`**, vì luật chống leo thang (mục 6) và các truy vấn kiểm quyền quản trị dựa trên tiền tố này.
+- **`data.sync` không phải quyền `admin:*`:** không chịu các luật riêng của quyền quản trị ở mục 6, không mở màn nào. Bất biến: **không mã nào ngoài các mã quản trị (v1.16: 6 mã, 18.6) bắt đầu bằng `admin:`**, vì luật chống leo thang (mục 6) và các truy vấn kiểm quyền quản trị dựa trên tiền tố này.
 
 ### 4.2 Quyền hiệu lực
-Hợp quyền của mọi vai trò tài khoản có.
+Hợp quyền của mọi vai trò tài khoản có (v1.16: gồm cả vai trò qua nhóm, 18.5).
 
 | Trường | Cách tính |
 |---|---|
@@ -1004,3 +1012,139 @@ Dữ liệu cá nhân của tài khoản đang đăng nhập: chỉ cần đăng
 | 5 | Yêu thích: id lạ, `tp_summary`, `TP_MONTHLY`, `" tp_monthly"`, 51 id → 400; trùng gộp giữ thứ tự; ghi rồi đọc ra đúng thứ tự; tài khoản khác không thấy |
 | 6 | Xoá tài khoản → bộ lọc, yêu thích bị xoá theo |
 | 7 | FE spec: suy tab từ id yêu thích; dựng URL áp bộ lọc (`latest` → không có tham số kỳ); kiểu nào cho `latest` |
+
+## 18. Quản trị bổ sung (v1.16, Function List mục 1–2)
+Plan `plans/261218-0845-quan-tri-dang-nhap-nguoi-dung`. "Quên mật khẩu" (A) **hoãn**, chưa có endpoint. Mọi POST/PUT/DELETE cần XSRF (mục 2), lỗi dạng ProblemDetails (mục 1). Chuỗi nhập vào: trim, bỏ ký tự điều khiển.
+
+### 18.1 Cài đặt bảo mật (B)
+| Method, path | Quyền | Request | Response |
+|---|---|---|---|
+| `GET /api/admin/settings` | admin:settings | | `SecuritySettingsDto` |
+| `PUT /api/admin/settings` | admin:settings | `SecuritySettingsDto` (bỏ `updatedAt`, `updatedBy`) | 200 `SecuritySettingsDto`; 400 `validation` (lỗi theo từng trường); 409 `concurrency_conflict` |
+
+```json
+// SecuritySettingsDto
+{ "sessionMinutes": 60, "slidingSession": true, "lockoutAttempts": 5, "lockoutMinutes": 15,
+  "updatedAt": null, "updatedBy": null, "concurrencyStamp": "…" }
+```
+| Trường | Miền | Mặc định (bằng giá trị trước v1.16) | Có hiệu lực |
+|---|---|---|---|
+| `sessionMinutes` | 15–480, số nguyên | 60 | Cookie cấp **sau** khi lưu (đăng nhập, đổi mật khẩu, gia hạn trượt). Phiên đang mở có thể giữ hạn cũ tới lần cấp cookie kế tiếp |
+| `slidingSession` | bool | `true` | Như trên. `false`: phiên hết hạn đúng `sessionMinutes` sau khi đăng nhập, dù đang dùng |
+| `lockoutAttempts` | 3–10 | 5 | Lần nhập sai kế tiếp (login và change-password, chung bộ đếm như mục 5) |
+| `lockoutMinutes` | 5–60 | 15 | Lần bị khoá tạm kế tiếp; khoá đang có giữ hạn cũ |
+
+- Lưu 1 dòng trong DB auth; DB chưa có dòng thì dùng mặc định (GET trả mặc định, `updatedAt` null). Đọc có cache trong tiến trình, PUT xoá cache ngay.
+- `concurrencyStamp` bắt buộc ở PUT (thiếu → 400); khác bản đang lưu → 409 như mục 6.
+- Nhật ký `settings.update`, `detail` ghi giá trị cũ → mới của trường đổi, ví dụ `"Hết phiên: 60 → 30 phút; Khoá sau: 5 → 3 lần"`.
+- Luật làm mới quyền (≤ 1 phút), khoá tài khoản, đăng xuất ở mục 2 không đổi.
+
+### 18.2 Lịch sử đăng nhập (C)
+Đọc từ nhật ký (mục 7), các action `login.success`, `login.failure`, `login.locked`, `logout`. Nhật ký thêm cột **User-Agent**: ghi cho mọi dòng có HTTP request, cắt 256 ký tự, bỏ ký tự điều khiển; dòng cũ là `null`. `AuditDto` thêm `"userAgent"`.
+
+| Method, path | Quyền | Query | Response |
+|---|---|---|---|
+| `GET /api/admin/login-history` | admin:audit | `from`, `to`, `user`, `page`, `pageSize`, `sort`, `dir` như mục 7; thêm `result` ∈ `success`, `failure`, `locked`, `logout` (nhiều mục cách bằng dấu phẩy) | `{ items: LoginHistoryDto[], total, page, pageSize }` |
+| `GET /api/me/login-history` | đăng nhập | `page`, `pageSize` (mặc định 20, tối đa 100) | Như trên, chỉ của chính mình, 90 ngày gần nhất, mới nhất trước |
+
+```json
+// LoginHistoryDto
+{ "at": "2026-12-18T02:05:00Z", "userName": "bgd", "result": "success", "ip": "10.0.0.5", "userAgent": "Mozilla/5.0 …", "detail": "…" }
+```
+- `result`: `login.success` → `success`, `login.failure` → `failure`, `login.locked` → `locked`, `logout` → `logout`. Giá trị `result` lạ → 400 `errors.result`.
+- `me/login-history` lọc theo `userName` của tài khoản (khớp đúng, không phân biệt hoa thường), gồm cả đăng nhập sai bằng tên mình. Không nhận tham số `user`.
+- FE đổi User-Agent thành chữ dễ đọc ("Chrome trên Windows"); không đoán được thì hiện "Trình duyệt khác" kèm chuỗi gốc ở `title`.
+
+### 18.3 Phòng ban (D)
+Mục 3 thôi là danh mục cố định: bảng `port.Departments` thêm `Active` (bool, mặc định `true`) và `SortOrder`. Seed 8 mã ở mục 3 khi thiếu mã (như cũ): không sửa tên, không đổi `Active` của mã đã có.
+
+| Method, path | Quyền | Request | Response |
+|---|---|---|---|
+| `GET /api/admin/departments` | admin:users **hoặc** admin:org | | ⚠ thêm trường: `[{ "code", "name", "active", "userCount" }]` theo `SortOrder`, rồi `code`. Có cả phòng ngừng dùng |
+| `POST /api/admin/departments` | admin:org | `{ "code", "name" }` | 201 `DepartmentDto`; 409 `department_code_taken` |
+| `PUT /api/admin/departments/{code}` | admin:org | `{ "name", "active" }` | 200 `DepartmentDto`; 404 |
+
+- `code`: 2–16 ký tự `[A-Z0-9_-]`, server chuyển chữ hoa; không đổi sau khi tạo; trùng (không phân biệt hoa thường) → 409.
+- `name`: 1–100 ký tự; trùng tên với phòng khác (không phân biệt hoa thường) → 400 `errors.name`.
+- **Không có DELETE.** Thôi dùng thì đặt `active = false`; người đang thuộc phòng đó giữ nguyên, `hr.scope.own` vẫn chạy.
+- Tài khoản (mục 6): `departmentCode` khi tạo phải là phòng đang dùng; khi sửa được giữ nguyên phòng hiện tại dù đã ngừng dùng, đổi sang phòng khác thì phòng đó phải đang dùng. Sai → 400 `errors.departmentCode`.
+- `userCount`: số tài khoản thuộc phòng (gồm tài khoản bị khoá).
+- Nhật ký `department.create`, `department.update`.
+
+### 18.4 Chức vụ (E)
+Bảng `auth.Positions` (`Code`, `Name`, `Active`, `SortOrder`). Seed khi bảng rỗng: `GD` Giám đốc, `PGD` Phó Giám đốc, `TP` Trưởng phòng, `PP` Phó phòng, `NV` Nhân viên. Chức vụ **không mang quyền**, chỉ để hiển thị và lọc.
+
+| Method, path | Quyền | Request | Response |
+|---|---|---|---|
+| `GET /api/admin/positions` | admin:users **hoặc** admin:org | | `[{ "code", "name", "active", "userCount" }]` |
+| `POST /api/admin/positions` | admin:org | `{ "code", "name" }` | 201; 409 `position_code_taken` |
+| `PUT /api/admin/positions/{code}` | admin:org | `{ "name", "active" }` | 200; 404 |
+
+Luật như 18.3 (mã, tên, không DELETE, chỉ gán chức vụ đang dùng). Nhật ký `position.create`, `position.update`.
+
+Tài khoản thêm `positionCode` (`null` được):
+- `POST/PUT /api/admin/users` nhận `"positionCode"`; **không gửi** trường này ở PUT = giữ nguyên (FE cũ không làm mất chức vụ).
+- `UserSummaryDto`, `MeDto` thêm `"position": { "code", "name" } | null`.
+- `GET /api/admin/users` nhận thêm `department`, `position` (mã, khớp đúng) để lọc.
+
+### 18.5 Nhóm người dùng (F)
+Bảng `auth.Groups` (`Id`, `Name`, `Description`, `ConcurrencyStamp`), `auth.GroupMembers` (`GroupId`, `UserId`), `auth.GroupRoles` (`GroupId`, `RoleId`). Một người ở nhiều nhóm; một nhóm gắn nhiều vai trò.
+
+| Method, path | Quyền | Request | Response |
+|---|---|---|---|
+| `GET /api/admin/groups` | admin:groups **hoặc** admin:users | | `GroupDto[]` theo tên |
+| `POST /api/admin/groups` | admin:groups | `{ "name", "description", "roleIds", "userIds" }` | 201 `GroupDto` |
+| `PUT /api/admin/groups/{id}` | admin:groups | như POST, thêm `concurrencyStamp` | 200 `GroupDto` |
+| `DELETE /api/admin/groups/{id}` | admin:groups | | 204 (thành viên mất quyền từ nhóm) |
+
+```json
+// GroupDto
+{ "id": "…", "name": "Trực ca khai thác", "description": "…",
+  "roles": [{ "id": "…", "name": "Khai thác" }],
+  "members": [{ "id": "…", "userName": "kt.moi1", "fullName": "…", "status": "active" }],
+  "concurrencyStamp": "…" }
+```
+- **Quyền hiệu lực** (sửa mục 4.2): hợp quyền của vai trò gán thẳng **và** vai trò của mọi nhóm người đó thuộc. `MeDto.roles`: tên mọi vai trò hiệu lực, không trùng; `MeDto` thêm `"groups": ["Trực ca khai thác"]`. Phạm vi Nhân sự vẫn tính theo tài khoản (mục 4.2): `hr.scope.own` qua nhóm mà tài khoản không có phòng thì `workforceScope = null`, không báo lỗi.
+- `UserSummaryDto` thêm `"groups": [{ "id", "name" }]` (chỉ đọc). Thành viên chỉ sửa ở form nhóm. `RoleDto` thêm `"groupCount"`.
+- **Chống leo thang:**
+  - Nhóm không được gắn vai trò có quyền `admin:*` → 409 `group_admin_role`. Quyền quản trị chỉ đi qua vai trò gán thẳng, nên mọi luật ở mục 6 (vai trò hệ thống, `last_admin`, `temporary_password`) không đổi.
+  - Thêm quyền `admin:*` vào vai trò đang gắn với nhóm nào đó → 409 `role_in_group` (PUT vai trò).
+  - Thêm hoặc bỏ một tài khoản đang giữ quyền `admin:*` khỏi nhóm: người thao tác phải giữ vai trò hệ thống, không thì 403 `forbidden` (như mục 6).
+- Xoá vai trò đang gắn với nhóm → 409 `role_in_use` (như khi còn người dùng). Xoá tài khoản thì xoá thành viên theo.
+- Đổi nhóm, thành viên, vai trò của nhóm: quyền mới có hiệu lực trong ≤ 1 phút (mục 2), không huỷ phiên. Kiểm khi làm mới claims phải tính cả vai trò qua nhóm.
+- Validate: `name` 2–64 ký tự, trùng (không phân biệt hoa thường) → 409 `group_name_taken`; `description` ≤ 200; `roleIds`, `userIds` có thể rỗng, mỗi id phải tồn tại (400 `errors.roleIds` / `errors.userIds`), trùng thì gộp; tối đa 500 thành viên.
+- Cookie: số mã quyền hiệu lực vẫn ≤ số mã trong danh mục, nên test 11 mục 16 vẫn đúng; thêm 1 test tài khoản ở 20 nhóm.
+- Nhật ký `group.create`, `group.update` (`detail` ghi vai trò và thành viên thêm/bớt), `group.delete`.
+
+### 18.6 Quyền mới và màn
+- Mã mới (nhóm "Quản trị", mục 4.1): `admin:settings` "Cài đặt bảo mật", `admin:org` "Phòng ban và chức vụ", `admin:groups` "Nhóm người dùng". Tổng danh mục 52 mã, **6 mã** bắt đầu bằng `admin:` (bất biến mục 4.1 đổi từ 3 thành 6). Mọi luật của quyền `admin:*` ở mục 6 áp cho cả 3 mã này.
+- `MeDto.admin` thêm `"settings"`, `"org"`, `"groups"`.
+- Migration Auth: thêm 3 mã cho vai trò hệ thống (`INSERT … WHERE NOT EXISTS`, đặt `ConcurrencyStamp` mới cho vai trò đó). Vai trò mẫu "Quản trị hệ thống" (4.5) có thêm 3 mã.
+
+| Route (mục 10) | Màn | Điều kiện |
+|---|---|---|
+| `/quan-tri/cai-dat` | Cài đặt bảo mật | `admin` có `settings` |
+| `/quan-tri/lich-su-dang-nhap` | Lịch sử đăng nhập | `admin` có `audit` |
+| `/quan-tri/to-chuc` | Phòng ban và chức vụ (2 bảng trên một màn) | `admin` có `org` |
+| `/quan-tri/nhom` | Nhóm người dùng | `admin` có `groups` |
+| (menu tài khoản) | "Lịch sử đăng nhập của tôi": hộp thoại, gọi `/api/me/login-history` | Đã đăng nhập |
+
+Thứ tự trang quản trị trong menu và cho "trang đầu" (mục 10): tài khoản, nhóm, vai trò, phòng ban và chức vụ, lịch sử đăng nhập, nhật ký, cài đặt, rồi đồng bộ. Form tài khoản thêm ô "Chức vụ" và dòng "Nhóm" chỉ đọc; danh sách tài khoản thêm lọc theo phòng, chức vụ.
+
+| action (mục 7) | Nhãn |
+|---|---|
+| settings.update | Sửa cài đặt bảo mật |
+| department.create / department.update | Thêm / sửa phòng ban |
+| position.create / position.update | Thêm / sửa chức vụ |
+| group.create / group.update / group.delete | Thêm / sửa / xoá nhóm |
+
+### 18.7 Test bắt buộc (v1.16)
+| # | Test |
+|---|---|
+| 1 | Cài đặt: từng trường ngoài miền → 400 đúng trường; stamp cũ → 409; đổi `lockoutAttempts` = 3 thì sai 3 lần bị khoá; đổi `sessionMinutes` thì cookie đăng nhập sau đó có hạn mới; `slidingSession = false` không gia hạn; thiếu quyền → 403; ghi nhật ký |
+| 2 | Lịch sử: admin lọc theo `result`, `user`; `me/login-history` chỉ có dòng của mình (kể cả đăng nhập sai bằng tên mình), không có của người khác; User-Agent được ghi và cắt 256 |
+| 3 | Phòng ban, chức vụ: tạo, đổi tên, ngừng dùng; mã trùng khác hoa thường → 409; không gán được phòng/chức vụ ngừng dùng cho tài khoản mới; sửa tài khoản giữ phòng ngừng dùng được; 8 mã cũ giữ nguyên sau migration; PUT tài khoản không gửi `positionCode` thì giữ chức vụ |
+| 4 | Nhóm, leo thang: gắn vai trò có `admin:*` vào nhóm → 409; thêm `admin:*` vào vai trò đang gắn nhóm → 409; người chỉ có `admin:groups` thêm/bỏ tài khoản quản trị khỏi nhóm → 403 |
+| 5 | Nhóm, quyền hiệu lực: vào nhóm có vai trò Khai thác → sau làm mới claims (test 0 giây) xem được `throughput`; bỏ khỏi nhóm / xoá nhóm / gỡ vai trò khỏi nhóm → mất quyền; xoá vai trò đang gắn nhóm → 409 `role_in_use`; tài khoản ở 20 nhóm: cookie < 8 KB |
+| 6 | Quyền mới: thiếu `admin:org` / `admin:groups` / `admin:settings` → 403 ở endpoint ghi; vai trò hệ thống có đủ 3 mã sau migration; bất biến "6 mã `admin:`" |
+| 7 | FE spec: đổi User-Agent thành chữ; thứ tự trang quản trị đầu; form tài khoản chỉ liệt kê phòng/chức vụ đang dùng (và giữ giá trị hiện tại) |
