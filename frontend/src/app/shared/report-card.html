@@ -7,10 +7,11 @@
     </div>
     <div class="card__actions">
       <div class="seg" role="group" aria-label="Kiểu hiển thị">
-        <button type="button" [class.active]="view() === 'chart'" [attr.aria-pressed]="view() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
+        <button type="button" [class.active]="shown() === 'chart'" [attr.aria-pressed]="shown() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
           <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
         </button>
-        <button type="button" [class.active]="view() === 'table'" [attr.aria-pressed]="view() === 'table'" (click)="view.set('table')" title="Xem bảng số liệu">
+        <button type="button" [class.active]="shown() === 'table'" [attr.aria-pressed]="shown() === 'table'" (click)="showTable()"
+          [attr.aria-haspopup]="longTable() ? 'dialog' : null" [title]="longTable() ? 'Xem bảng số liệu (mở bản phóng to)' : 'Xem bảng số liệu'">
           <app-icon name="table" [size]="15" /><span class="seg__label">Bảng</span>
         </button>
       </div>
@@ -44,7 +45,7 @@
       <span class="sr-only">Đang tải số liệu</span>
     } @else if (isEmpty()) {
       <div class="empty" [style.height.px]="chartHeight()">Chưa có dữ liệu cho kỳ này</div>
-    } @else if (view() === 'table') {
+    } @else if (shown() === 'table') {
       <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: tableHeight(), rows: cardRows() }" />
     } @else {
       <ng-container *ngTemplateOutlet="chartTpl; context: { $implicit: false }" />

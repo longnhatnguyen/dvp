@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { AuthService } from '../core/auth';
 import { canExport, reportHasData, vnDateTime } from '../core/data-source';
 import { Direction, Report } from '../core/models';
@@ -13,6 +13,8 @@ import { TOP_N, axisUnit, collapseRanked, isRanked, missingLabel, rankWithOther 
 import { DEPT_REPORT_ID, TableModel, buildTable, toSheet } from './report-table';
 import { toXlsx, xlsxFileName } from './xlsx';
 
+/** Bảng tối đa bấy nhiêu dòng thì hiện ngay trong thẻ (đủ 12 tháng); dài hơn thì mở bản phóng to. */
+const INLINE_TABLE_ROWS = 12;
 
 /**
  * Thẻ báo cáo. Nút ⤢ mở bản phóng to gần toàn màn (điện thoại: toàn màn): biểu đồ lớn, nhãn đủ
@@ -56,6 +58,8 @@ export class ReportCard {
   protected readonly sort = signal<{ col: number; dir: 'asc' | 'desc' } | null>(null);
   protected readonly showInfo = signal(false);
   protected readonly zoomed = signal(false);
+  /** Mở bản phóng to từ nút "Bảng": cuộn tới phần bảng số liệu. */
+  private readonly zoomToTable = signal(false);
 
   protected readonly isEmpty = computed(() => !reportHasData(this.report()));
   /** Nút tải Excel chỉ hiện khi có quyền xuất (`report.actions` có "export", contract v1.9 mục 8). */
@@ -77,6 +81,21 @@ export class ReportCard {
     if (all.length === this.table().rows.length) return this.rows();
     return [...this.sorted(all.slice(0, -1)), all[all.length - 1]];
   });
+
+  /**
+   * Bảng dài hơn {@link INLINE_TABLE_ROWS} dòng (vd theo ngày) không hiện trong thẻ, vì sẽ kéo giãn cả hàng thẻ và
+   * biểu đồ bên cạnh (user 18/12): bấm "Bảng" thì mở bản phóng to ở phần bảng.
+   */
+  protected readonly longTable = computed(() => this.cardRows().length > INLINE_TABLE_ROWS);
+  /** Kiểu đang hiện trong thẻ: bảng dài luôn hiện biểu đồ. */
+  protected readonly shown = computed<'chart' | 'table'>(() => (this.view() === 'table' && !this.longTable() ? 'table' : 'chart'));
+
+  protected showTable(): void {
+    if (!this.longTable()) return this.view.set('table');
+    if (this.isEmpty() || this.loading()) return;
+    this.zoomToTable.set(true);
+    this.zoomed.set(true);
+  }
 
   private sorted(rows: TableModel['rows']): TableModel['rows'] {
     const s = this.sort();
@@ -124,7 +143,13 @@ export class ReportCard {
     // Mở dialog sau khi @if đã dựng nó vào DOM.
     effect(() => {
       const d = this.dialog()?.nativeElement;
-      if (d && !d.open) d.showModal();
+      if (d && !d.open) {
+        d.showModal();
+        if (untracked(this.zoomToTable)) {
+          this.zoomToTable.set(false);
+          d.querySelector('.zoom__sub')?.scrollIntoView({ block: 'start' });
+        }
+      }
     });
   }
 
