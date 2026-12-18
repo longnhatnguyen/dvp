@@ -2,8 +2,11 @@ using System.Net;
 using DvpDashboard.Api.Data;
 using DvpDashboard.Api.Data.Tos;
 using DvpDashboard.Tests.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DvpDashboard.Tests;
 
@@ -73,6 +76,159 @@ public sealed class TosRawSyncTests
         Assert.Equal(4, await DayTeuAsync(bgd, "2026-11-10"));
         Assert.Equal(1, await DayTeuAsync(bgd, "2026-11-11"));
         Assert.Equal(9, await TeuAsync(bgd, Nov));
+    }
+
+    /// <summary>
+    /// Review C1: lần chạy tay có <c>to</c> cũ (lấy lại 01/2025) sau khi TOS sửa muộn 1 cont của 10/11/2026. Bước (b) không được chặn trên
+    /// theo <c>to</c>: chặn thì bản cũ bị xoá mà không ghi lại, 10/11 tính lại thiếu 1 cont mãi.
+    /// </summary>
+    [Fact]
+    public async Task Manual_run_with_an_old_to_keeps_late_edits_of_later_days()
+    {
+        await using var factory = new TosSyncFactory();
+        var tos = factory.Tos;
+        tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 10).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        var started = tos.Now = new DateTime(2026, 12, 1, 9, 0, 0);
+        var (admin, bgd) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+
+        (tos.QuayJobs[0].OprId, tos.QuayJobs[0].UpdateTime) = ("CMA", started.AddHours(1));
+        tos.Now = started.AddHours(2);
+        await SyncAsync(admin, "2025-01-01", "2025-01-31");
+
+        Assert.Equal(10, await DayTeuAsync(bgd, "2026-11-10"));
+        Assert.Equal(10, await RawCountAsync(factory, "QUAYJOB"));
+        Assert.Equal("CMA", await ScalarAsync(factory, $"SELECT OprID FROM tos.QUAYJOB WHERE ID = {tos.QuayJobs[0].Id};"));
+    }
+
+    /// <summary>
+    /// Ngày dòng sửa muộn chạm mà sau <c>to</c> lớn nhất đã đồng bộ thì chưa dựng số (bản chép ngày đó chưa đủ, độ phủ chưa tới);
+    /// dòng vẫn ở bản chép, lần chạy có khoảng chứa ngày đó dựng đủ.
+    /// </summary>
+    [Fact]
+    public async Task Late_edit_to_a_day_after_every_synced_to_waits_for_the_run_that_covers_it()
+    {
+        await using var factory = new TosSyncFactory();
+        var tos = factory.Tos;
+        tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 3).Move("2026-12-05", "SHIPB2026", "DS", "2", 2)
+            .Ship("SHIPA2026", atd: "2026-11-12 08:00").Ship("SHIPB2026", atd: "2026-12-06 08:00");
+        var started = tos.Now = new DateTime(2026, 12, 1, 9, 0, 0);
+        var (admin, _) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+
+        (tos.QuayJobs[0].Fdate, tos.QuayJobs[0].UpdateTime) = (new DateTime(2026, 12, 5, 12, 0, 0), started.AddHours(1));
+        tos.Now = started.AddHours(2);
+        await SyncAsync(admin, "2026-11-01", "2026-11-03");
+        Assert.Equal(2, await StoredTeuAsync(factory, "2026-11-10"));
+        Assert.Equal(0, await StoredTeuAsync(factory, "2026-12-05"));
+        Assert.Equal(1, await RawCountAsync(factory, "QUAYJOB", "Fdate >= '2026-12-01'"));
+
+        tos.Now = started.AddHours(3);
+        await SyncAsync(admin, "2026-12-01", "2026-12-10");
+        Assert.Equal(3, await StoredTeuAsync(factory, "2026-12-05"));
+    }
+
+    /// <summary>
+    /// Review I1: TOS chuyển 1 dòng ra khỏi khoảng ngay sau lần đọc khoảng (a), trước lần đọc phần đổi (b). Cùng khoá có ở cả 2 lần đọc;
+    /// lấy bản (b), đọc sau. Trước đây ghi cả 2 bản: lỗi trùng khoá 2627, lần chạy 502.
+    /// </summary>
+    [Fact]
+    public async Task Row_moved_between_the_window_read_and_the_change_read_takes_the_later_version()
+    {
+        await using var factory = new RacingTosFactory();
+        var tos = factory.Tos;
+        tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 3).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        var started = tos.Now = new DateTime(2026, 12, 1, 9, 0, 0);
+        var (admin, _) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+
+        tos.Now = started.AddHours(2);
+        factory.Racer.AfterWindowRead = () =>
+            (tos.QuayJobs[0].Fdate, tos.QuayJobs[0].UpdateTime) = (new DateTime(2026, 10, 5, 12, 0, 0), started.AddHours(2));
+        await SyncAsync(admin, "2026-11-01", "2026-11-30");
+
+        Assert.Null(factory.Racer.AfterWindowRead); // đã chạy đúng giữa 2 lần đọc
+        Assert.Equal(2, await StoredTeuAsync(factory, "2026-11-10"));
+        Assert.Equal(1, await StoredTeuAsync(factory, "2026-10-05"));
+        Assert.Equal(3, await RawCountAsync(factory, "QUAYJOB"));
+    }
+
+    /// <summary>Chi tiết hàng RoRo đổi chuyến, dòng tác nghiệp của nó ngoài khoảng: ngày RoRo đó vẫn tính lại theo chuyến mới.</summary>
+    [Fact]
+    public async Task Roro_cargo_change_recomputes_the_roro_day_outside_the_range()
+    {
+        await using var factory = new TosSyncFactory();
+        var tos = factory.Tos;
+        tos.Roro.Add(new TosRoroGroup(new DateOnly(2026, 11, 10), "SHIPR2026", "MSC", "DS", "1", 3, 30m, 0m));
+        tos.Ship("SHIPR2026", atd: "2026-11-12 08:00").Ship("SHIPS2026", atd: "2026-11-13 08:00");
+        tos.Now = new DateTime(2026, 12, 1, 9, 0, 0);
+        var (admin, _) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+        Assert.Equal("SHIPR2026", await ScalarAsync(factory, "SELECT MAX(ShipKey) FROM port.RoroDaily WHERE WorkDate = '2026-11-10';"));
+
+        tos.Roro[0] = tos.Roro[0] with { ShipKey = "SHIPS2026" };
+        tos.Now = tos.Now.AddHours(2);
+        await SyncAsync(admin, "2026-12-01", "2026-12-01");
+
+        Assert.Equal("SHIPS2026", await ScalarAsync(factory, "SELECT MAX(ShipKey) FROM port.RoroDaily WHERE WorkDate = '2026-11-10';"));
+    }
+
+    /// <summary>Cont rời bãi sửa muộn sang ngày khác, ngoài khoảng: số lưu bãi của cả ngày cũ và ngày mới tính lại.</summary>
+    [Fact]
+    public async Task Late_edit_of_a_yard_stay_recomputes_the_dwell_of_both_days()
+    {
+        await using var factory = new TosSyncFactory();
+        var tos = factory.Tos;
+        tos.Dwelled("2026-11-10", 2, 6m);
+        var started = tos.Now = new DateTime(2026, 12, 1, 9, 0, 0);
+        var (admin, _) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+        Assert.Equal(2, await StoredDwellAsync(factory, "2026-11-10"));
+
+        var stay = tos.Dwell[0];
+        (stay.DateOut, stay.UpdateTime) = (new DateTime(2026, 11, 12, 12, 0, 0), started.AddHours(1));
+        tos.Now = started.AddHours(2);
+        await SyncAsync(admin, "2026-12-01", "2026-12-01");
+
+        Assert.Equal(1, await StoredDwellAsync(factory, "2026-11-10"));
+        Assert.Equal(1, await StoredDwellAsync(factory, "2026-11-12"));
+    }
+
+    /// <summary>
+    /// Dòng TOS chỉ đổi hoa thường (cột chuỗi của TOS không phân biệt hoa thường): bản chép vẫn ghi lại theo TOS, cả bảng tác nghiệp
+    /// (so trong khoảng) lẫn lịch tàu (chép cả bảng).
+    /// </summary>
+    [Fact]
+    public async Task Rows_changing_only_letter_case_are_written_again()
+    {
+        await using var factory = new TosSyncFactory();
+        var tos = factory.Tos;
+        tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 1).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        var (admin, _) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+        Assert.Equal("SHIP", await ShipIdAsync(admin));
+
+        tos.QuayJobs[0].OprId = "msc";
+        tos.Vessels[0].ShipId = "Ship";
+        await SyncAsync(admin, "2026-11-01", "2026-11-30");
+
+        Assert.Equal("Ship", await ShipIdAsync(admin));
+        Assert.Equal("msc", await ScalarAsync(factory, $"SELECT OprID FROM tos.QUAYJOB WHERE ID = {tos.QuayJobs[0].Id};"));
+    }
+
+    /// <summary>(v1.14) Bản chép thô là gương của TOS từ 01/12/2024: <c>from</c> sớm hơn bị từ chối trước khi đọc TOS.</summary>
+    [Fact]
+    public async Task From_before_december_2024_is_rejected()
+    {
+        await using var factory = new TosSyncFactory();
+        var (admin, _) = await SessionsAsync(factory);
+        using var response = await admin.PostAsync("/api/sync/tos", new { from = "2024-11-30", to = "2024-12-31" });
+        var problem = await Expect.ValidationError(response, "from");
+        Assert.Equal("Dữ liệu chỉ đồng bộ từ 01/12/2024.", (string?)problem["errors"]!["from"]![0]);
+        Assert.False(factory.Tos.Entered.Task.IsCompleted);
+
+        using var floor = await admin.PostAsync("/api/sync/tos", new { from = "2024-12-01", to = "2024-12-31" });
+        await Expect.Status(floor, HttpStatusCode.OK);
     }
 
     /// <summary>
@@ -170,7 +326,7 @@ public sealed class TosRawSyncTests
         }
     }
 
-    private static async Task<(ApiSession Admin, ApiSession Bgd)> SessionsAsync(TosSyncFactory factory)
+    private static async Task<(ApiSession Admin, ApiSession Bgd)> SessionsAsync(DvpApiFactory factory)
     {
         var admin = new ApiSession(factory);
         await admin.LoginAsync(Demo.Admin, factory.DemoPassword);
@@ -191,13 +347,59 @@ public sealed class TosRawSyncTests
 
     private static Task<double?> DayTeuAsync(ApiSession session, string day) => TeuAsync(session, $"periodType=day&date={day}");
 
-    private static async Task<int> RawCountAsync(DvpApiFactory factory, string table)
+    private static async Task<int> RawCountAsync(DvpApiFactory factory, string table, string where = "1 = 1") =>
+        (int)(await ScalarAsync(factory, $"SELECT COUNT(*) FROM tos.[{table}] WHERE {where};"))!;
+
+    /// <summary>Số đã gom trong DB, kể cả ngày màn dashboard chưa cho xem (chưa phủ đủ tháng trước).</summary>
+    private static async Task<int> StoredTeuAsync(DvpApiFactory factory, string day) =>
+        (int)(await ScalarAsync(factory, $"SELECT ISNULL(SUM(Teu), 0) FROM port.ContainerDaily WHERE WorkDate = '{day}';"))!;
+
+    private static async Task<int> StoredDwellAsync(DvpApiFactory factory, string day) =>
+        (int)(await ScalarAsync(factory, $"SELECT ISNULL(SUM(Containers), 0) FROM port.DwellDaily WHERE Day = '{day}';"))!;
+
+    private static async Task<string?> ShipIdAsync(ApiSession admin) =>
+        (string?)Json.Objects((await admin.GetObjectAsync("/api/sync/vessels?month=2026-11"))["items"]).Single()["shipId"];
+
+    private static async Task<object?> ScalarAsync(DvpApiFactory factory, string sql)
     {
         await using var connection = new SqlConnection(TestDatabase.ConnectionString(factory.DatabaseName));
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        // Tên bảng là hằng trong test.
-        command.CommandText = $"SELECT COUNT(*) FROM tos.[{table}];";
-        return (int)(await command.ExecuteScalarAsync())!;
+        // SQL là hằng trong test (tên bảng, ngày, khoá số do TOS giả sinh).
+        command.CommandText = sql;
+        return await command.ExecuteScalarAsync();
+    }
+}
+
+/// <summary>TOS giả chạy 1 hành động ngay sau lần đọc khoảng (a) của QUAYJOB, trước lần đọc phần đổi (b): TOS sửa dòng giữa 2 lần đọc.</summary>
+public sealed class RacingTosSource(FakeTosSource inner) : ITosSource
+{
+    public Action? AfterWindowRead { get; set; }
+
+    public Task<DateTime> NowAsync(CancellationToken ct) => inner.NowAsync(ct);
+
+    public async Task<TosRows> ReadAsync(TosRawQuery query, CancellationToken ct)
+    {
+        var rows = await inner.ReadAsync(query, ct);
+        if (query.Table == TosRawTables.QuayJob && query.From is not null && AfterWindowRead is { } action)
+        {
+            AfterWindowRead = null;
+            action();
+        }
+        return rows;
+    }
+}
+
+public sealed class RacingTosFactory : DvpApiFactory
+{
+    public RacingTosFactory() => Racer = new RacingTosSource(Tos);
+
+    public FakeTosSource Tos { get; } = new();
+    public RacingTosSource Racer { get; }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureTestServices(services => services.AddFakeTos(Tos).AddSingleton<ITosSource>(Racer));
     }
 }

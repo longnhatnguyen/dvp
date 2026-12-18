@@ -20,13 +20,15 @@ public static class SyncScheduleRules
     /// <summary>
     /// Ngày bắt đầu khi đồng bộ không gửi <c>from</c> (contract v1.13 mục 12.1). <paramref name="lastTo"/>: <c>to</c> lớn nhất đã thành công.
     /// Lùi N ngày vẫn không sau <paramref name="lastTo"/>: lâu không đồng bộ thì lấy nối từ ngày cuối đã có, không để hở.
+    /// Không trước <see cref="TosRules.FirstSyncFrom"/> (v1.14): ngày mặc định không được tự gây lỗi 400, lịch tự động sẽ lỗi mãi.
     /// </summary>
     public static DateOnly DefaultFrom(DateOnly? lastTo, int? lookbackDays, DateOnly today)
     {
         if (lastTo is not { } last) return TosRules.FirstSyncFrom;
-        if (lookbackDays is not { } n) return TosRules.MonthOf(last).AddMonths(-1);
-        var back = today.AddDays(-n);
-        return back < last ? back : last;
+        var from = lookbackDays is { } n ? Min(today.AddDays(-n), last) : TosRules.MonthOf(last).AddMonths(-1);
+        return from < TosRules.FirstSyncFrom ? TosRules.FirstSyncFrom : from;
+
+        static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
     }
 
     public static string LookbackLabel(int? lookbackDays) =>

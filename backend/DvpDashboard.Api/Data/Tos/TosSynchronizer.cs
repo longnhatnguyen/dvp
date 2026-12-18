@@ -57,6 +57,8 @@ public sealed class TosSynchronizer(
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var startedAt = time.GetUtcNow().UtcDateTime;
+        // Đọc trước khi thêm dòng "running" của lần này; dòng running cũ còn sót không bao giờ là "succeeded".
+        var lastTo = await db.SyncRuns.Where(r => r.Status == SyncRun.Succeeded).MaxAsync(r => (DateOnly?)r.To, ct);
 
         // Đang giữ khoá nên không lần nào khác thật sự chạy: dòng "running" còn lại là của lần bị ngắt (máy chủ tắt giữa chừng).
         await db.SyncRuns.Where(r => r.Status == SyncRun.Running).ExecuteUpdateAsync(s => s
@@ -75,7 +77,7 @@ public sealed class TosSynchronizer(
             await db.Database.OpenConnectionAsync(ct);
             var connection = (SqlConnection)db.Database.GetDbConnection();
             // Đọc TOS trước khi mở transaction: phần chậm nhất (mạng, TOS) không giữ khoá trên bảng dashboard.
-            var staged = await copier.StageAsync(connection, from, to, ct);
+            var staged = await copier.StageAsync(connection, from, to, lastTo, ct);
 
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var sqlTx = (SqlTransaction)tx.GetDbTransaction();

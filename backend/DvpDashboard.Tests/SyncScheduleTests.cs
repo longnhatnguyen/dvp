@@ -135,6 +135,7 @@ public sealed class SyncScheduleTests
     [InlineData("2026-12-08", 3, "2026-12-08")]  // 10 ngày không đồng bộ, lùi 3: lấy nối từ ngày cuối đã có, không để hở
     [InlineData("2026-12-15", 3, "2026-12-15")]
     [InlineData("2026-12-16", 3, "2026-12-15")]
+    [InlineData("2024-12-10", null, "2024-12-01")] // (v1.14) đầu tháng trước rơi trước 01/12/2024: lấy 01/12/2024, không tự gây 400
     public void Default_from_follows_the_lookback_days_without_leaving_a_gap(string? lastTo, int? lookbackDays, string expected)
     {
         var today = new DateOnly(2026, 12, 18);

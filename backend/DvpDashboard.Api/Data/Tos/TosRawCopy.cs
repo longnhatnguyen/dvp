@@ -3,8 +3,12 @@ using Microsoft.Data.SqlClient;
 
 namespace DvpDashboard.Api.Data.Tos;
 
-/// <summary>Kết quả bước đọc TOS vào bảng tạm của 1 lần chạy. <see cref="RawFrom"/> sớm hơn <see cref="From"/> ở lần chép đầu.</summary>
-public sealed record StagedCopy(DateOnly From, DateOnly To, DateOnly RawFrom, DateTime TosNow);
+/// <summary>
+/// Kết quả bước đọc TOS vào bảng tạm của 1 lần chạy. <see cref="RawFrom"/> sớm hơn <see cref="From"/> ở lần chép đầu.
+/// <see cref="CoverEnd"/>: <c>to</c> lớn nhất đã đồng bộ thành công, kể cả lần này; ngày bị dòng sửa muộn chạm mà sau ngày này thì không
+/// tính lại (bản chép của nó chưa đủ, độ phủ cũng chưa tới).
+/// </summary>
+public sealed record StagedCopy(DateOnly From, DateOnly To, DateOnly RawFrom, DateOnly CoverEnd, DateTime TosNow);
 
 /// <summary>
 /// Chép dòng thô TOS về schema <c>tos</c> (contract v1.14 mục 12.1 "Cách chép"). Hai giai đoạn trên cùng 1 kết nối local (bảng tạm sống
@@ -31,7 +35,8 @@ public sealed class TosRawCopy(ITosSource tos)
     private const int TimeoutSeconds = 600;
     private const string Raw = TosRawTables.Schema;
 
-    public async Task<StagedCopy> StageAsync(SqlConnection local, DateOnly from, DateOnly to, CancellationToken ct)
+    /// <param name="lastTo"><c>to</c> lớn nhất của các lần đồng bộ đã thành công trước lần này; <c>null</c> nếu chưa có.</param>
+    public async Task<StagedCopy> StageAsync(SqlConnection local, DateOnly from, DateOnly to, DateOnly? lastTo, CancellationToken ct)
     {
         var marks = await ReadMarksAsync(local, ct);
         // Lần đầu chép từ FirstSyncFrom dù người gọi xin khoảng ngắn hơn: bước (b) về sau tính lại ngày cũ của dòng sửa muộn từ bản chép,
@@ -63,7 +68,7 @@ public sealed class TosRawCopy(ITosSource tos)
             await CreateStageAsync(local, table, Whole(table), ct);
             await CopyAsync(local, TosRawQuery.Whole(table), Whole(table), ct);
         }
-        return new StagedCopy(from, to, rawFrom, tosNow);
+        return new StagedCopy(from, to, rawFrom, lastTo > to ? lastTo.Value : to, tosNow);
     }
 
     /// <summary>
@@ -78,6 +83,7 @@ public sealed class TosRawCopy(ITosSource tos)
             DateParameter("@from", staged.From.ToDateTime(TimeOnly.MinValue)),
             DateParameter("@toExclusive", staged.To.AddDays(1).ToDateTime(TimeOnly.MinValue)),
             DateParameter("@keepFrom", TosRules.FirstSyncFrom.ToDateTime(TimeOnly.MinValue)),
+            DateParameter("@coverEndExclusive", staged.CoverEnd.AddDays(1).ToDateTime(TimeOnly.MinValue)),
         ];
 
         // Bảng tác nghiệp trước: ngày tính lại của chi tiết hàng RoRo đổi đọc từ RORO_QUAYJOB đã ghi xong.
@@ -106,7 +112,7 @@ public sealed class TosRawCopy(ITosSource tos)
                 await ExecAsync(local, tx, $"""
                     INSERT INTO {RoroDays} (Day)
                     SELECT DISTINCT CAST(rq.[Fdate] AS date) FROM {Raw}.[{TosRawTables.RoroQuayJob.Name}] AS rq
-                    WHERE rq.[Fdate] IS NOT NULL AND (rq.[Fdate] < @from OR rq.[Fdate] >= @toExclusive)
+                    WHERE rq.[Fdate] IS NOT NULL AND (rq.[Fdate] < @from OR rq.[Fdate] >= @toExclusive) AND rq.[Fdate] < @coverEndExclusive
                       AND CAST(TRY_CAST(rq.[MASTER_ROWGUID] AS uniqueidentifier) AS varbinary(200)) IN (SELECT kb FROM {diff})
                       AND NOT EXISTS (SELECT 1 FROM {RoroDays} AS e WHERE e.Day = CAST(rq.[Fdate] AS date));
                     """, Range(), ct);
@@ -125,10 +131,11 @@ public sealed class TosRawCopy(ITosSource tos)
     }
 
     /// <summary>
-    /// Bảng tác nghiệp: (a) bản chép của khoảng [rawFrom, to] phải bằng đúng dòng vừa đọc; (b) ghi đè theo khoá các dòng sửa muộn ngoài
-    /// khoảng, chỉ giữ dòng có ngày trong [FirstSyncFrom, to]. Chỉ xoá, ghi lại dòng khác nhau (so từng byte): khoảng 48 ngày có ~25.000 dòng
-    /// QUAYJOB, ghi lại hết mất ~1 giây mỗi bảng trong transaction (đo 18/12), mà thường gần như không dòng nào đổi. Ngày cũ của dòng bị
-    /// thay hay bị xoá và ngày mới của dòng sửa muộn, nếu ngoài [from, to], vào bảng ngày tính lại.
+    /// Bảng tác nghiệp: (a) bản chép của khoảng [rawFrom, to] phải bằng đúng dòng vừa đọc; (b) ghi đè theo khoá các dòng sửa muộn, giữ mọi
+    /// dòng có ngày từ FirstSyncFrom, không chặn trên theo <c>to</c>: chặn trên thì lần chạy tay có <c>to</c> cũ xoá bản cũ của dòng sửa muộn
+    /// mà không ghi lại, rồi tính lại ngày đó thiếu dòng mãi (review C1). Chỉ xoá, ghi lại dòng khác nhau (so từng byte): khoảng 48 ngày có
+    /// ~25.000 dòng QUAYJOB, ghi lại hết mất ~1 giây mỗi bảng trong transaction (đo 18/12), mà thường gần như không dòng nào đổi. Ngày cũ
+    /// của dòng bị thay hay bị xoá và ngày mới của dòng sửa muộn, nếu ngoài [from, to] và không sau CoverEnd, vào bảng ngày tính lại.
     /// </summary>
     private static string ApplyDatedSql(TosRawTable t, string extraDays)
     {
@@ -136,8 +143,9 @@ public sealed class TosRawCopy(ITosSource tos)
         var inRange = $"[{d}] >= @rawFrom AND [{d}] < @toExclusive";
         var bin = BinColumns(t);
         // Bảng tạm #K tạo và dùng trong cùng 1 lô: lô có tham số chạy qua sp_executesql, bảng tạm tạo trong đó mất khi lô xong.
+        // Dòng có ở cả #W và #C: TOS sửa nó giữa 2 lần đọc. #C đọc sau nên mới hơn; bỏ bản ở #W, không thì ghi 2 bản cùng khoá (review I1).
         return $"""
-            DELETE FROM {c} WHERE {inRange};
+            DELETE FROM {w} WHERE [{k}] IN (SELECT [{k}] FROM {c});
             SELECT n.[{k}] INTO {keys} FROM (
                 SELECT a.k AS [{k}] FROM (SELECT [{k}] AS k, {bin} FROM {w}
                                           EXCEPT SELECT [{k}], {bin} FROM {Raw}.[{t.Name}] WHERE {inRange}) AS a
@@ -147,15 +155,16 @@ public sealed class TosRawCopy(ITosSource tos)
             INSERT INTO {extraDays} (Day)
             SELECT n.Day FROM (
                 SELECT CAST(o.[{d}] AS date) AS Day FROM {Raw}.[{t.Name}] AS o JOIN {keys} AS x ON x.[{k}] = o.[{k}]
-                WHERE o.[{d}] IS NOT NULL AND (o.[{d}] < @from OR o.[{d}] >= @toExclusive)
+                WHERE o.[{d}] IS NOT NULL AND (o.[{d}] < @from OR o.[{d}] >= @toExclusive) AND o.[{d}] < @coverEndExclusive
                 UNION
-                SELECT CAST(x.[{d}] AS date) FROM {c} AS x WHERE x.[{d}] >= @keepFrom AND x.[{d}] < @toExclusive) AS n
+                SELECT CAST(x.[{d}] AS date) FROM {c} AS x
+                WHERE x.[{d}] >= @keepFrom AND (x.[{d}] < @from OR x.[{d}] >= @toExclusive) AND x.[{d}] < @coverEndExclusive) AS n
             WHERE NOT EXISTS (SELECT 1 FROM {extraDays} AS e WHERE e.Day = n.Day);
             DELETE o FROM {Raw}.[{t.Name}] AS o JOIN {keys} AS x ON x.[{k}] = o.[{k}];
             INSERT INTO {Raw}.[{t.Name}] ({t.ColumnList})
             SELECT {t.ColumnList} FROM {w} WHERE [{k}] IN (SELECT [{k}] FROM {keys});
             INSERT INTO {Raw}.[{t.Name}] ({t.ColumnList})
-            SELECT {t.ColumnList} FROM {c} WHERE [{d}] >= @keepFrom AND [{d}] < @toExclusive;
+            SELECT {t.ColumnList} FROM {c} WHERE [{d}] >= @keepFrom;
             DROP TABLE {keys};
             """;
     }
