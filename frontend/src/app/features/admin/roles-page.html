@@ -45,6 +45,14 @@
     <h2 id="matrix-title" class="sr-only">Ma trận quyền theo vai trò</h2>
     <div class="scroll">
       <table class="data-table matrix">
+        <!-- Cột Vai trò và cột nút có độ rộng riêng; các cột quyền chia đều phần còn lại để bảng dàn kín. -->
+        <colgroup>
+          <col class="c-role" />
+          @for (m of modules(); track m.code) { <col /> }
+          @for (p of dataPerms(); track p.code) { <col /> }
+          @for (p of admins(); track p.code) { <col /> }
+          <col class="c-act" />
+        </colgroup>
         <thead>
           <tr class="groups">
             <th scope="col" rowspan="2" class="role-col">Vai trò</th>

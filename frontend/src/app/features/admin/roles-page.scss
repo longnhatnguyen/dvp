@@ -17,18 +17,19 @@
 .matrix tbody tr:hover { background: transparent; }
 .matrix thead th { white-space: normal; text-align: center; line-height: 1.3; }
 .matrix .groups th[scope='colgroup'] { border-bottom: 1px solid var(--border-strong); color: var(--text-1); }
-.role-col { width: 23%; text-align: left !important; white-space: normal; }
+.role-col { text-align: left !important; white-space: normal; }
+.c-role { width: 22%; }
+.c-act { width: 88px; }
 tbody .role-col { position: sticky; left: 0; z-index: 1; background: var(--surface); }
-.perm { width: 8.5%; text-align: center; }
-.mod { width: 10%; text-align: center; }
+.perm { text-align: center; }
+.mod { text-align: center; }
 td.mod { line-height: 1.3; }
 .mod__view { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mod__sub { display: block; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .num { width: 7%; text-align: right; }
 .actions { width: 96px; }
 .actions__in { display: flex; justify-content: flex-end; gap: 4px; }
-/* Bảng: nút sát cột quyền cuối, không đẩy sang mép phải (user 18/12). */
-td.actions .actions__in { justify-content: flex-start; }
+td.actions .actions__in { justify-content: center; }
 .none { color: var(--text-3); }
 td.perm app-icon { color: var(--text-1); }
 
