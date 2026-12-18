@@ -53,7 +53,7 @@ public sealed class CreatePositionHandler(AuthDbContext db, AuditLog audit) : IC
             {
                 await db.SaveChangesAsync(cancellationToken);
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e, "PK_Positions"))
             {
                 return PositionQueries.CodeTaken(code);
             }

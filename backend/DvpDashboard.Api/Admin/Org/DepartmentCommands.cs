@@ -60,7 +60,7 @@ public sealed class CreateDepartmentHandler(IDbContextFactory<PortDbContext> fac
             {
                 await db.SaveChangesAsync(cancellationToken);
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e, "IX_Departments_Code"))
             {
                 return CodeTaken(code);
             }

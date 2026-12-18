@@ -204,6 +204,32 @@ public sealed class SecuritySettingsTests
         Assert.Equal(HttpStatusCode.OK, await MeStatusAsync(sliding));
     }
 
+    /// <summary>
+    /// VAN_DIJK M2: phiên cấp khi còn trượt, sau đó admin tắt trượt. Phiên đó thôi được gia hạn: hết đúng 60 phút sau đăng nhập dù đang dùng.
+    /// Cookie có 2 đường cấp lại, mỗi lần chạy kiểm 1 đường: làm mới claims 60 giây (mặc định) đi qua SecurityStampVerified; làm mới claims
+    /// rất thưa (1 ngày) thì chỉ còn gia hạn trượt của cookie (OnCheckSlidingExpiration).
+    /// </summary>
+    [Theory]
+    [InlineData(60)]
+    [InlineData(24 * 3600)]
+    public async Task Sliding_turned_off_after_login_stops_extending_existing_session(int claimsRefreshSeconds)
+    {
+        await using var factory = new ClockedApiFactory { ClaimsRefreshSeconds = claimsRefreshSeconds };
+        using var bgd = new ApiSession(factory);
+        await bgd.LoginAsync(Demo.Bgd, factory.DemoPassword);
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+        await SaveAsync(admin.Session, sessionMinutes: 60, slidingSession: false);
+
+        for (var i = 0; i < 4; i++)
+        {
+            factory.Clock.Advance(TimeSpan.FromMinutes(14));
+            Assert.Equal(HttpStatusCode.OK, await MeStatusAsync(bgd)); // phút 14, 28, 42, 56
+        }
+        factory.Clock.Advance(TimeSpan.FromMinutes(5)); // phút 61
+        Assert.Equal(HttpStatusCode.Unauthorized, await MeStatusAsync(bgd));
+    }
+
     [Fact]
     public async Task Settings_need_admin_settings_permission()
     {

@@ -1,8 +1,22 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace DvpDashboard.Api.Admin;
+
+/// <summary>Nhận dạng lỗi ghi DB cụ thể, để chỉ lỗi đó thành 409; lỗi khác vẫn ném ra (500) như mọi chỗ khác.</summary>
+internal static class DbErrors
+{
+    /// <summary>
+    /// Trùng khoá unique đúng chỉ mục hoặc ràng buộc <paramref name="name"/>: SQL Server 2601 (chỉ mục unique) hoặc 2627 (khoá chính,
+    /// ràng buộc unique); message nêu tên chỉ mục/ràng buộc. Tên lấy từ migration: đổi tên chỉ mục thì phải sửa nơi gọi, không thì
+    /// lỗi trùng thành 500 thay vì 409.
+    /// </summary>
+    public static bool IsUniqueViolation(DbUpdateException e, string name) =>
+        e.InnerException is SqlException { Number: 2601 or 2627 } sql && sql.Message.Contains(name, StringComparison.Ordinal);
+}
 
 /// <summary>Làm sạch chuỗi nhập ở các màn quản trị v1.16 (contract mục 18: trim, bỏ ký tự điều khiển).</summary>
 internal static class InputText

@@ -36,6 +36,7 @@ public sealed class UpdateUserHandler(UserManager<AppUser> users, AuthDbContext 
         {
             // Đọc lại vai trò trong transaction: vai trò có thể vừa bị xoá hoặc đổi tên sau bước validate.
             if (await UserAdmin.FreshRolesAsync(db, profile.Roles) is not { } fresh) return UserAdmin.RoleGone();
+            if (await UserAdmin.PositionUnavailableAsync(db, profile.PositionCode, before.PositionCode) is { } position) return position;
             newRoles = fresh;
             var addsSystemRole = await db.Roles.AsNoTracking().AnyAsync(r => newRoles.Contains(r.Name!) && r.IsSystem);
             currentRoles = await users.GetRolesAsync(user);

@@ -28,7 +28,9 @@ public sealed class CreateGroupHandler(AuthDbContext db, AuditLog audit) : IComm
 
         await using (var tx = await AdminWriteLock.BeginAsync(db, cancellationToken))
         {
-            if (await GroupAdmin.MissingAsync(db, input, cancellationToken) is { } missing) return missing;
+            var resolved = await GroupAdmin.ResolveIdsAsync(db, input, cancellationToken);
+            if (resolved.Error is { } missing) return missing;
+            input = resolved.Value!;
             if (await AdminProblems.AnyRoleIdHasAdminPermissionAsync(db, input.RoleIds)) return GroupAdmin.AdminRole();
             if (await AdminProblems.AnyUserHasAdminPermissionAsync(db, input.UserIds)
                 && !await AdminProblems.HoldsSystemRoleAsync(db, command.Actor.Id))
@@ -42,7 +44,7 @@ public sealed class CreateGroupHandler(AuthDbContext db, AuditLog audit) : IComm
             {
                 await db.SaveChangesAsync(cancellationToken);
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e, GroupAdmin.NameIndex))
             {
                 return GroupAdmin.NameTaken(input.Name); // Chỉ mục unique của tên chặn người tạo trùng đến sau.
             }
@@ -76,7 +78,9 @@ public sealed class UpdateGroupHandler(AuthDbContext db, AuditLog audit) : IComm
             if (group is null) return GroupAdmin.NotFound();
             // Form mở trước khi người khác sửa nhóm thì không được lưu đè, kẻo thêm lại người hay vai trò người kia vừa bỏ.
             if (command.Body!.ConcurrencyStamp != group.ConcurrencyStamp) return GroupAdmin.Stale();
-            if (await GroupAdmin.MissingAsync(db, input, cancellationToken) is { } missing) return missing;
+            var resolved = await GroupAdmin.ResolveIdsAsync(db, input, cancellationToken);
+            if (resolved.Error is { } missing) return missing;
+            input = resolved.Value!;
             if (await AdminProblems.AnyRoleIdHasAdminPermissionAsync(db, input.RoleIds)) return GroupAdmin.AdminRole();
 
             var roleRows = await db.GroupRoles.Where(r => r.GroupId == group.Id).ToListAsync(cancellationToken);
@@ -111,7 +115,7 @@ public sealed class UpdateGroupHandler(AuthDbContext db, AuditLog audit) : IComm
             {
                 return GroupAdmin.Stale();
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e, GroupAdmin.NameIndex))
             {
                 return GroupAdmin.NameTaken(input.Name);
             }

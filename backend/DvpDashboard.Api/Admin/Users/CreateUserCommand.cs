@@ -38,6 +38,7 @@ public sealed class CreateUserHandler(UserManager<AppUser> users, AuthDbContext 
         {
             // Đọc lại vai trò trong transaction: vai trò có thể vừa bị xoá hoặc đổi tên sau bước validate.
             if (await UserAdmin.FreshRolesAsync(db, profile.Roles) is not { } roleNames) return UserAdmin.RoleGone();
+            if (await UserAdmin.PositionUnavailableAsync(db, profile.PositionCode, current: null) is { } position) return position;
             var actorIsSystem = await AdminProblems.HoldsSystemRoleAsync(db, command.Actor.Id);
             if (!actorIsSystem && await AdminProblems.AnyRoleHasAdminPermissionAsync(db, roleNames))
                 return AdminProblems.AdminRoleNeedsSystem();

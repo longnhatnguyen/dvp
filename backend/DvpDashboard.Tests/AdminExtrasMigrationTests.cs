@@ -1,6 +1,7 @@
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Data;
 using DvpDashboard.Tests.Infrastructure;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -141,6 +142,40 @@ public sealed class AdminExtrasMigrationTests : IAsyncLifetime
             Assert.Equal("CG", rows[^1].Code);
             Assert.True(rows[^1].Active);
             Assert.Equal(9, rows[^1].SortOrder);
+        }
+    }
+
+    /// <summary>
+    /// VAN_DIJK M3: lỗi trùng khi lưu nhóm/phòng ban/chức vụ chỉ thành 409 khi là SQL 2601/2627 và message nêu đúng tên chỉ mục/khoá
+    /// (DbErrors.IsUniqueViolation). Test này giữ tên đó khớp với DB thật: đổi tên chỉ mục mà quên sửa code thì đỏ ở đây.
+    /// </summary>
+    [Fact]
+    public async Task Unique_violations_name_the_index_the_409_mapping_relies_on()
+    {
+        await MigrateAuthAsync(AuthTarget);
+        await MigratePortAsync(PortTarget);
+
+        await using (var db = Auth())
+        {
+            await db.Database.ExecuteSqlAsync($"INSERT INTO auth.Groups (Id, Name, NameNormalized, Description, ConcurrencyStamp) VALUES ({"g1"}, {"A"}, {"A"}, {""}, {"s"})");
+            var group = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlAsync(
+                $"INSERT INTO auth.Groups (Id, Name, NameNormalized, Description, ConcurrencyStamp) VALUES ({"g2"}, {"a"}, {"A"}, {""}, {"s"})"));
+            Assert.Equal(2601, group.Number);
+            Assert.Contains("IX_Groups_NameNormalized", group.Message, StringComparison.Ordinal);
+
+            await db.Database.ExecuteSqlAsync($"INSERT INTO auth.Positions (Code, Name, Active, SortOrder) VALUES ({"KTV"}, {"Kỹ thuật viên"}, {true}, {1})");
+            var position = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlAsync(
+                $"INSERT INTO auth.Positions (Code, Name, Active, SortOrder) VALUES ({"ktv"}, {"Khác"}, {true}, {2})"));
+            Assert.Equal(2627, position.Number);
+            Assert.Contains("PK_Positions", position.Message, StringComparison.Ordinal);
+        }
+        await using (var db = Port())
+        {
+            await db.Database.ExecuteSqlAsync($"INSERT INTO port.Departments (Id, Code, Name, Active, SortOrder) VALUES ({1L}, {"IT"}, {"CNTT"}, {true}, {1})");
+            var department = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlAsync(
+                $"INSERT INTO port.Departments (Id, Code, Name, Active, SortOrder) VALUES ({2L}, {"it"}, {"Khác"}, {true}, {2})"));
+            Assert.Equal(2601, department.Number);
+            Assert.Contains("IX_Departments_Code", department.Message, StringComparison.Ordinal);
         }
     }
 }

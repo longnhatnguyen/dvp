@@ -188,6 +188,24 @@ internal static partial class UserAdmin
         return names.Count == ids.Count ? names : null;
     }
 
+    /// <summary>
+    /// Kiểm lại chức vụ mới chọn trong khoá quản trị (VAN_DIJK M1): sửa/ngừng dùng chức vụ cũng đi qua <see cref="AdminWriteLock"/>, nên đọc ở đây
+    /// thấy trạng thái mới nhất. Giữ nguyên chức vụ hiện tại thì không kiểm (được giữ cả khi đã ngừng dùng).
+    /// Phòng ban không kiểm lại ở đây: danh mục ở DB port, khoá riêng (DepartmentWrites.Gate); nếu chen ngang thì kết quả là tài khoản thuộc
+    /// phòng vừa ngừng dùng, đúng trạng thái contract 18.3 vẫn cho phép, nên không đáng thêm một tầng khoá chéo.
+    /// </summary>
+    internal static async Task<ApiError?> PositionUnavailableAsync(AuthDbContext db, string? position, string? current)
+    {
+        if (position is null || position == current) return null;
+        var active = await db.Positions.AsNoTracking().Where(p => p.Code == position).Select(p => (bool?)p.Active).FirstOrDefaultAsync();
+        return active switch
+        {
+            true => null,
+            null => ApiError.Validation("positionCode", "Chức vụ không tồn tại."),
+            false => ApiError.Validation("positionCode", "Chức vụ vừa ngừng dùng. Chọn chức vụ khác."),
+        };
+    }
+
     internal static ApiError RoleGone() =>
         ApiError.Validation("roleIds", "Có vai trò vừa bị xoá hoặc đổi tên. Tải lại danh sách vai trò rồi thử lại.");
 

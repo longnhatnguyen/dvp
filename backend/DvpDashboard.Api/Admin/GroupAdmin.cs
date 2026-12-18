@@ -16,6 +16,9 @@ internal static class GroupAdmin
 {
     internal const string Subject = "Nhóm";
 
+    /// <summary>Chỉ mục unique của tên nhóm (AuthDbContext, migration AdminExtrasV116).</summary>
+    internal const string NameIndex = "IX_Groups_NameNormalized";
+
     internal sealed record GroupInput(string Name, string NameKey, string Description, List<string> RoleIds, List<string> UserIds);
 
     public static void Map(RouteGroupBuilder admin)
@@ -59,15 +62,38 @@ internal static class GroupAdmin
     private static List<string>? Ids(IReadOnlyList<string?>? raw) =>
         raw is null ? [] : raw.Any(string.IsNullOrWhiteSpace) ? null : raw.Select(id => id!).Distinct(StringComparer.Ordinal).ToList();
 
-    /// <summary>Id không tồn tại (đọc trong khoá quản trị): 400 đúng trường.</summary>
-    internal static async Task<ApiError?> MissingAsync(AuthDbContext db, GroupInput input, CancellationToken ct)
+    /// <summary>
+    /// Kiểm id tồn tại (đọc trong khoá quản trị; thiếu → 400 đúng trường) và thay id gửi lên bằng id lưu trong DB. SQL Server so khoá chuỗi
+    /// không phân biệt hoa thường nên "ABC…" vẫn tìm thấy "abc…"; lưu nguyên id gửi lên thì mọi phép so Ordinal về sau (thêm/bớt, nhật ký,
+    /// nhóm của tài khoản, groupCount) lệch với DB. Giữ thứ tự gửi lên, gộp trùng sau chuẩn hoá. Mọi bước sau chỉ dùng id đã chuẩn hoá.
+    /// </summary>
+    internal static async Task<Result<GroupInput>> ResolveIdsAsync(AuthDbContext db, GroupInput input, CancellationToken ct)
     {
+        var roleIds = input.RoleIds.Count == 0 ? [] : await db.Roles.Where(r => input.RoleIds.Contains(r.Id)).Select(r => r.Id).ToListAsync(ct);
+        var userIds = input.UserIds.Count == 0 ? [] : await db.Users.Where(u => input.UserIds.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct);
+        var roles = Canonical(input.RoleIds, roleIds);
+        var users = Canonical(input.UserIds, userIds);
         var errors = new Dictionary<string, string[]>();
-        if (input.RoleIds.Count > 0 && await db.Roles.CountAsync(r => input.RoleIds.Contains(r.Id), ct) != input.RoleIds.Count)
-            errors["roleIds"] = ["Có vai trò không tồn tại hoặc vừa bị xoá."];
-        if (input.UserIds.Count > 0 && await db.Users.CountAsync(u => input.UserIds.Contains(u.Id), ct) != input.UserIds.Count)
-            errors["userIds"] = ["Có tài khoản không tồn tại."];
-        return errors.Count > 0 ? ApiError.Validation(errors) : null;
+        if (roles is null) errors["roleIds"] = ["Có vai trò không tồn tại hoặc vừa bị xoá."];
+        if (users is null) errors["userIds"] = ["Có tài khoản không tồn tại."];
+        if (errors.Count > 0) return ApiError.Validation(errors);
+        return input with { RoleIds = roles!, UserIds = users! };
+    }
+
+    /// <summary>
+    /// Id trong DB ứng với từng id gửi lên (không phân biệt hoa thường, như SQL Server tìm); null nếu có id không tìm thấy. Khoá chính không
+    /// thể có 2 id chỉ khác hoa thường (collation CI), nên mỗi id gửi lên ứng với tối đa 1 id trong DB.
+    /// </summary>
+    private static List<string>? Canonical(List<string> requested, List<string> stored)
+    {
+        var byKey = stored.ToDictionary(id => id, StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>(requested.Count);
+        foreach (var id in requested)
+        {
+            if (!byKey.TryGetValue(id, out var canonical)) return null;
+            if (!result.Contains(canonical, StringComparer.Ordinal)) result.Add(canonical);
+        }
+        return result;
     }
 
     internal static ApiError AdminRole() => ApiError.Conflict("group_admin_role",
