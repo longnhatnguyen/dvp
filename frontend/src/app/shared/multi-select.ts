@@ -53,9 +53,13 @@ let nextId = 0;
     </div>
   `,
   styles: `
-    :host { display: block; }
+    /*
+     * min-width: 0 và nút width: 100%: chọn một mục tên dài (vd. "Tạm khoá do nhập sai") thì chữ cắt "…",
+     * không đẩy ô lọc (grid/flex cha) rộng ra làm tràn ngang trên điện thoại.
+     */
+    :host { display: block; min-width: 0; }
     .ms__trigger {
-      display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 12px;
+      display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 10px 0 12px;
       text-align: left; cursor: pointer; font-size: 14px;
       &:hover { border-color: var(--text-3); }
       &[aria-expanded='true'] { border-color: var(--brand-accent); }

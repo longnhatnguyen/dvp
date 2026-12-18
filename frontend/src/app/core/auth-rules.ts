@@ -3,7 +3,8 @@
 import type { TabId } from './models';
 import { LIVE_TABS, TABS } from './tabs';
 
-export type AdminArea = 'users' | 'roles' | 'audit';
+/** `me.admin` (contract mục 5; v1.16 thêm settings, org, groups). */
+export type AdminArea = 'users' | 'groups' | 'roles' | 'org' | 'audit' | 'settings';
 export type WorkforceScope = 'all' | 'own' | null;
 
 export interface Department {
@@ -27,6 +28,10 @@ export interface Me {
   permissions?: string[];
   /** Contract v1.9 mục 4.2: module có ít nhất 1 màn xem được, thứ tự container, roro, finance, hr. Dựng menu từ đây. */
   modules?: ModuleCode[];
+  /** Contract v1.16 mục 18.4. Thiếu (API cũ) coi như null. */
+  position?: { code: string; name: string } | null;
+  /** Contract v1.16 mục 18.5: tên các nhóm người này thuộc. */
+  groups?: string[];
 }
 
 export type ModuleCode = 'container' | 'roro' | 'finance' | 'hr';
@@ -43,7 +48,11 @@ export const FORBIDDEN_PATH = '/khong-co-quyen';
 /** Màn báo cáo yêu thích (contract v1.15 mục 10, 17.3). */
 export const FAVORITES_PATH = '/yeu-thich';
 
+export type AdminPageKey = 'users' | 'groups' | 'roles' | 'org' | 'login-history' | 'audit' | 'settings';
+
 export interface AdminPage {
+  /** Khoá riêng của trang (hai trang có thể chung một quyền: Lịch sử đăng nhập và Nhật ký cùng cần `audit`). */
+  key: AdminPageKey;
   area: AdminArea;
   path: string;
   /** Tên quyền ở contract mục 4. */
@@ -51,12 +60,27 @@ export interface AdminPage {
   navLabel: string;
 }
 
-/** Thứ tự này cũng là thứ tự chọn trang đầu khi tài khoản không có màn số liệu (contract mục 10). */
+/**
+ * Thứ tự này cũng là thứ tự chọn trang đầu khi tài khoản không có màn số liệu (contract v1.16 mục 18.6):
+ * tài khoản, nhóm, vai trò, phòng ban và chức vụ, lịch sử đăng nhập, nhật ký, cài đặt; đồng bộ đứng sau (SYNC_PAGES).
+ */
 export const ADMIN_PAGES: readonly AdminPage[] = [
-  { area: 'users', path: 'quan-tri/tai-khoan', label: 'Quản lý tài khoản', navLabel: 'Tài khoản' },
-  { area: 'roles', path: 'quan-tri/vai-tro', label: 'Quản lý vai trò', navLabel: 'Vai trò' },
-  { area: 'audit', path: 'quan-tri/nhat-ky', label: 'Xem nhật ký', navLabel: 'Nhật ký' },
+  { key: 'users', area: 'users', path: 'quan-tri/tai-khoan', label: 'Quản lý tài khoản', navLabel: 'Tài khoản' },
+  { key: 'groups', area: 'groups', path: 'quan-tri/nhom', label: 'Nhóm người dùng', navLabel: 'Nhóm' },
+  { key: 'roles', area: 'roles', path: 'quan-tri/vai-tro', label: 'Quản lý vai trò', navLabel: 'Vai trò' },
+  { key: 'org', area: 'org', path: 'quan-tri/to-chuc', label: 'Phòng ban và chức vụ', navLabel: 'Phòng ban, chức vụ' },
+  { key: 'login-history', area: 'audit', path: 'quan-tri/lich-su-dang-nhap', label: 'Lịch sử đăng nhập', navLabel: 'Lịch sử đăng nhập' },
+  { key: 'audit', area: 'audit', path: 'quan-tri/nhat-ky', label: 'Xem nhật ký', navLabel: 'Nhật ký' },
+  { key: 'settings', area: 'settings', path: 'quan-tri/cai-dat', label: 'Cài đặt bảo mật', navLabel: 'Cài đặt' },
 ];
+
+/**
+ * Đường dẫn và quyền của một trang quản trị: nguồn duy nhất cho route (`adminRoute` ở auth-guards), menu, trang đầu
+ * và trang "không có quyền". Route không tự viết chuỗi đường dẫn hay quyền.
+ */
+export function adminPageOf(key: AdminPageKey): AdminPage {
+  return ADMIN_PAGES.find(p => p.key === key)!;
+}
 
 export interface SyncPage {
   path: string;
@@ -64,7 +88,7 @@ export interface SyncPage {
   navLabel: string;
 }
 
-/** Trang cần quyền `data.sync` (contract v1.9 mục 12), nằm trong khu quản trị, sau 3 trang quản trị. */
+/** Trang cần quyền `data.sync` (contract v1.9 mục 12), nằm trong khu quản trị, sau các trang quản trị. */
 export const SYNC_PAGES: readonly SyncPage[] = [
   { path: 'quan-tri/dong-bo', label: 'Đồng bộ dữ liệu', navLabel: 'Đồng bộ' },
   { path: 'quan-tri/ky-ghi-nhan', label: 'Kỳ ghi nhận chuyến tàu', navLabel: 'Kỳ ghi nhận' },
@@ -102,7 +126,7 @@ export function homePath(me: Me | null): string {
 
 export type Requirement =
   | { kind: 'tab'; tab: TabId }
-  | { kind: 'admin'; area: AdminArea }
+  | { kind: 'admin'; area: AdminArea; label: string }
   | { kind: 'sync'; label: string }
   /** Màn Yêu thích (v1.15): cần ít nhất 1 tab số liệu. */
   | { kind: 'favorites' };
@@ -114,7 +138,7 @@ export function requirementOf(url: string): Requirement | null {
   if (tab) return { kind: 'tab', tab: tab.id };
   if ('/' + path === FAVORITES_PATH) return { kind: 'favorites' };
   const admin = ADMIN_PAGES.find(p => p.path === path);
-  if (admin) return { kind: 'admin', area: admin.area };
+  if (admin) return { kind: 'admin', area: admin.area, label: admin.label };
   const sync = SYNC_PAGES.find(p => p.path === path);
   return sync ? { kind: 'sync', label: sync.label } : null;
 }
@@ -124,7 +148,7 @@ export function requirementLabel(req: Requirement | null): string | null {
   if (req.kind === 'tab') return TABS.find(t => t.id === req.tab)?.label ?? null;
   if (req.kind === 'sync') return req.label;
   if (req.kind === 'favorites') return 'Yêu thích';
-  return ADMIN_PAGES.find(p => p.area === req.area)?.label ?? null;
+  return req.label;
 }
 
 export function canOpen(me: Me | null, url: string): boolean {

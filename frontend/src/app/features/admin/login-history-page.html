@@ -1,0 +1,120 @@
+<div class="page-head">
+  <h1>Lịch sử đăng nhập</h1>
+  @if (total()) { <span class="page-head__period">{{ total() }} lượt · {{ rangeLabel() }}</span> }
+  @if (history.isLoading()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>{{ result() ? 'Đang cập nhật…' : 'Đang tải…' }}</span> }
+</div>
+
+<form class="card filters" role="search" aria-label="Lọc lịch sử đăng nhập" (submit)="$event.preventDefault()">
+  <div class="field">
+    <span class="field__label" id="lh-range">Khoảng thời gian</span>
+    <div class="seg" role="group" aria-labelledby="lh-range">
+      @for (p of presets; track p.id) {
+        <button type="button" [class.active]="filters().preset === p.id" [attr.aria-pressed]="filters().preset === p.id"
+          (click)="setPreset(p.id)">{{ p.label }}</button>
+      }
+    </div>
+  </div>
+  <div class="field">
+    <label for="lh-from">Từ ngày</label>
+    <app-date-input inputId="lh-from" [value]="filters().from" [max]="filters().to" [min]="minFrom()"
+      (valueChange)="setDate('from', $event)" [invalid]="!!rangeError()" describedBy="lh-range-err" />
+  </div>
+  <div class="field">
+    <label for="lh-to">Đến ngày</label>
+    <app-date-input inputId="lh-to" [value]="filters().to" [min]="filters().from" [max]="maxTo()"
+      (valueChange)="setDate('to', $event)" [invalid]="!!rangeError()" describedBy="lh-range-err" />
+  </div>
+  <div class="field">
+    <label for="lh-user">Người dùng</label>
+    <input id="lh-user" class="input" type="search" autocomplete="off" autocapitalize="none" spellcheck="false"
+      name="user" placeholder="vd. tp.kythuat…" [value]="filters().user" (input)="onUserInput($any($event.target).value)"
+      (keydown.enter)="endTyping($any($event.target).value)" (blur)="endTyping($any($event.target).value)" />
+  </div>
+  <div class="field">
+    <label for="lh-result">Kết quả</label>
+    <app-multi-select inputId="lh-result" [groups]="groups" [value]="filters().result" allLabel="Mọi kết quả" noun="kết quả"
+      dialogLabel="Chọn kết quả" (valueChange)="setResult($event)" />
+  </div>
+  @if (rangeError(); as e) {
+    <p class="field__error range-err" id="lh-range-err" role="alert"><app-icon name="critical" [size]="16" />{{ e }}</p>
+  }
+</form>
+
+@if (rangeError()) {
+  <!-- Khoảng ngày sai: không gọi API; lỗi đã nêu dưới hai ô ngày. -->
+} @else if (!result() && loadFailure(); as f) {
+  <div class="card error-box" role="alert">
+    <app-icon [name]="f.forbidden ? 'lock' : 'critical'" [size]="22" />
+    <div>
+      <b>{{ f.forbidden ? 'Không có quyền xem lịch sử đăng nhập' : 'Không tải được lịch sử đăng nhập' }}</b>
+      <p>{{ f.message }}</p>
+    </div>
+    @if (f.forbidden) {
+      <a class="btn" routerLink="/">Về trang đầu</a>
+    } @else if (f.retry) {
+      <button type="button" class="btn" (click)="history.reload()"><app-icon name="refresh" [size]="16" />Thử lại</button>
+    } @else {
+      <button type="button" class="btn" (click)="resetFilters()">Xoá bộ lọc</button>
+    }
+  </div>
+} @else if (!result()) {
+  <div class="card" aria-busy="true" aria-label="Đang tải lịch sử đăng nhập">
+    @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) { <div class="skel skel-block"></div> }
+  </div>
+} @else if (result()!.total === 0) {
+  <div class="card empty">
+    <p><b>{{ hasExtraFilters() ? 'Không có lượt đăng nhập khớp bộ lọc' : 'Không có lượt đăng nhập nào' }}</b> trong {{ rangeLabel() }}.</p>
+    <div class="empty__actions">
+      @if (canWiden()) { <button type="button" class="btn btn--primary" (click)="widen()">Mở rộng 30 ngày</button> }
+      @if (hasExtraFilters()) { <button type="button" class="btn" (click)="clearFilters()">Xoá lọc người dùng và kết quả</button> }
+    </div>
+  </div>
+} @else {
+  <section class="card" [attr.aria-busy]="history.isLoading()" aria-labelledby="lh-title">
+    <h2 id="lh-title" class="sr-only" tabindex="-1">Danh sách lượt đăng nhập</h2>
+    @if (history.error()) {
+      <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>Không tải được trang này. Danh sách dưới đây là kết quả trước đó.</p></div>
+    }
+    <table class="data-table log">
+      <thead>
+        <tr>
+          <th scope="col" class="t">Giờ</th>
+          <th scope="col">Người dùng</th>
+          <th scope="col">Kết quả</th>
+          <th scope="col">Trình duyệt</th>
+          <th scope="col">IP</th>
+        </tr>
+      </thead>
+      @if (history.isLoading()) {
+        <tbody aria-hidden="true">
+          @for (i of skelRows(); track i) {
+            <tr class="skel-row"><td colspan="5"><span class="skel-line"></span></td></tr>
+          }
+        </tbody>
+      } @else {
+        @for (g of days(); track g.day) {
+          <tbody>
+            <tr class="day"><th scope="rowgroup" colspan="5">{{ g.heading }}</th></tr>
+            @for (r of g.rows; track $index) {
+              <tr>
+                <td class="t">{{ r.time }}</td>
+                <td class="user" translate="no">{{ r.userName }}</td>
+                <td class="result">
+                  <span [class]="'act act--' + r.tone">
+                    @if (r.icon; as i) { <app-icon [name]="i" [size]="14" /> }
+                    {{ r.label }}
+                  </span>
+                  @if (r.detail) { <span class="sub">{{ r.detail }}</span> }
+                </td>
+                <td class="ua" [attr.title]="r.ua.title">{{ r.ua.label }}</td>
+                <td class="ip" translate="no">{{ r.ip ?? '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        }
+      }
+    </table>
+    <app-pager label="Phân trang lịch sử đăng nhập" [total]="total()" [page]="filters().page" [pageSize]="filters().pageSize"
+      (pageChange)="goPage($event)" (pageSizeChange)="setPageSize($event)" />
+  </section>
+}

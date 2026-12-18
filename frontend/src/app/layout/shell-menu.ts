@@ -4,6 +4,7 @@ import { AuthService } from '../core/auth';
 import { ThemeService } from '../core/theme';
 import { Message, requestError, toProblem } from '../core/auth-rules';
 import { Icon, IconName } from '../shared/icon';
+import { MyLoginHistory } from '../features/auth/my-login-history';
 
 export interface MenuLink {
   key: string;
@@ -18,7 +19,7 @@ export interface MenuLink {
  */
 @Component({
   selector: 'app-shell-menu',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, MyLoginHistory],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(keydown.escape)': 'close(true)',
@@ -42,6 +43,9 @@ export interface MenuLink {
         <a class="item" routerLink="/doi-mat-khau" [queryParams]="{ returnUrl: router.url }" (click)="close()">
           <app-icon name="key" [size]="18" />Đổi mật khẩu
         </a>
+        <button type="button" class="item" (click)="openHistory()">
+          <app-icon name="history" [size]="18" />Lịch sử đăng nhập của tôi
+        </button>
         <button type="button" class="item" (click)="theme.toggle()">
           <app-icon [name]="theme.mode() === 'dark' ? 'sun' : 'moon'" [size]="18" />
           {{ theme.mode() === 'dark' ? 'Giao diện sáng' : 'Giao diện tối' }}
@@ -57,6 +61,7 @@ export interface MenuLink {
         </div>
       </div>
     }
+    @if (history()) { <app-my-login-history (closed)="closeHistory()" /> }
   `,
   styles: `
     :host { position: relative; display: block; }
@@ -108,6 +113,8 @@ export class ShellMenu {
   protected readonly open = signal(false);
   protected readonly leaving = signal(false);
   protected readonly error = signal<Message | null>(null);
+  /** Hộp thoại "Lịch sử đăng nhập của tôi" (contract v1.16 mục 18.6), nằm ngoài panel để panel đóng được. */
+  protected readonly history = signal(false);
 
   protected readonly initials = computed(() => {
     const words = (this.me()?.fullName ?? '').trim().split(/\s+/).filter(Boolean);
@@ -125,6 +132,17 @@ export class ShellMenu {
     if (!this.open()) return;
     this.open.set(false);
     if (returnFocus) this.trigger().nativeElement.focus();
+  }
+
+  protected openHistory(): void {
+    this.close();
+    this.history.set(true);
+  }
+
+  /** Nút đã mở hộp thoại nằm trong panel đã đóng: trả focus về nút tài khoản. */
+  protected closeHistory(): void {
+    this.history.set(false);
+    this.trigger().nativeElement.focus();
   }
 
   protected onFocusOut(event: FocusEvent): void {

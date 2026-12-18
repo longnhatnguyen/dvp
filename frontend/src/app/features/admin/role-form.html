@@ -88,6 +88,9 @@
             @if (adminLocked() && !readOnly()) {
               <p class="field__hint"><app-icon name="lock" [size]="13" /> Nhóm này chỉ đọc: chỉ người giữ vai trò hệ thống mới thêm hoặc bỏ quyền quản trị.</p>
             }
+            @if (inGroupBlocked()) {
+              <div class="alert alert--warning" role="alert"><app-icon name="warning" [size]="18" /><p>{{ roleInGroupMessage }}</p></div>
+            }
           </fieldset>
         }
       </div>
@@ -105,7 +108,7 @@
     } @else {
       <button type="button" class="btn" (click)="dlg.close()" [disabled]="busy()">Huỷ</button>
       <button type="submit" form="role-form" class="btn btn--primary"
-        [disabled]="busy() || !tree() || (!!role() && !changes().length && description().trim() === (role()!.description ?? ''))">
+        [disabled]="busy() || !tree() || inGroupBlocked() || (!!role() && !changes().length && description().trim() === (role()!.description ?? ''))">
         {{ busy() ? 'Đang lưu…' : role() ? 'Lưu thay đổi' : 'Tạo vai trò' }}
       </button>
     }

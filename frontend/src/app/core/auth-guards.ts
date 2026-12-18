@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Params, RedirectFunction, Router, UrlTree } from '@angular/router';
+import { CanActivateFn, Params, RedirectFunction, Route, Router, UrlTree } from '@angular/router';
 import { AuthService, trangParam } from './auth';
-import { AdminArea, CHANGE_PASSWORD_PATH, FORBIDDEN_PATH, LOGIN_PATH, safeReturnUrl } from './auth-rules';
+import { AdminArea, AdminPageKey, CHANGE_PASSWORD_PATH, FORBIDDEN_PATH, LOGIN_PATH, adminPageOf, safeReturnUrl } from './auth-rules';
 import { TabId } from './models';
 import { CONTAINER_TABS, TABS, tabPath } from './tabs';
 
@@ -44,6 +44,12 @@ export const redirectContainer: RedirectFunction = ({ queryParams }) => {
 
 export function adminGuard(area: AdminArea): CanActivateFn {
   return (_route, state) => inject(AuthService).canAdmin(area) || forbiddenTree(state.url);
+}
+
+/** Route của một trang quản trị: đường dẫn và quyền lấy từ `ADMIN_PAGES` (cùng nguồn với menu và spec). */
+export function adminRoute(key: AdminPageKey): Pick<Route, 'path' | 'canActivate'> {
+  const page = adminPageOf(key);
+  return { path: page.path, canActivate: [adminGuard(page.area)] };
 }
 
 /** Trang đồng bộ và kỳ ghi nhận: cần `data.sync` (contract v1.9 mục 10). */

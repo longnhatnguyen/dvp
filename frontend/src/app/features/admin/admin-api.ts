@@ -2,8 +2,8 @@ import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/htt
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
-  AuditPage, AuditQuery, CreateUserRequest, CreateUserResponse, Department, MeLite, Role, RoleRequest,
-  UpdateUserRequest, UserSummary,
+  AuditPage, AuditQuery, CreateUserRequest, CreateUserResponse, Department, Group, GroupRequest, LoginHistoryPage,
+  LoginHistoryQuery, MeLite, OrgItem, Position, Role, RoleRequest, SecuritySettings, UpdateUserRequest, UserSummary,
 } from './admin.models';
 import { temporaryPasswordMessage } from './admin-rules';
 import { PermissionTree } from './permission-tree';
@@ -33,6 +33,35 @@ export class AdminApi {
   }
   departmentsResource() {
     return httpResource<Department[]>(() => `${BASE}/departments`);
+  }
+  /** v1.16 mục 18.4: cần `admin:users` hoặc `admin:org`. */
+  positionsResource() {
+    return httpResource<Position[]>(() => `${BASE}/positions`);
+  }
+  /** v1.16 mục 18.5: cần `admin:groups` hoặc `admin:users`. */
+  groupsResource() {
+    return httpResource<Group[]>(() => `${BASE}/groups`);
+  }
+  settingsResource() {
+    return httpResource<SecuritySettings>(() => `${BASE}/settings`);
+  }
+  /** v1.16 mục 18.2. `user` cũng chỉ là tìm chuỗi con như nhật ký (mục 7). */
+  loginHistoryResource(query: () => LoginHistoryQuery | undefined) {
+    return httpResource<LoginHistoryPage>(() => {
+      const q = query();
+      if (!q) return undefined;
+      const params: Record<string, string | number> = { from: q.from, to: q.to, page: q.page, pageSize: q.pageSize };
+      if (q.user) params['user'] = q.user;
+      if (q.result) params['result'] = q.result;
+      return { url: `${BASE}/login-history`, params };
+    });
+  }
+  /** Lịch sử của chính mình (90 ngày gần nhất), mọi tài khoản đã đăng nhập. */
+  myLoginHistoryResource(page: () => { page: number; pageSize: number } | undefined) {
+    return httpResource<LoginHistoryPage>(() => {
+      const p = page();
+      return p ? { url: '/api/me/login-history', params: { page: p.page, pageSize: p.pageSize } } : undefined;
+    });
   }
   auditResource(query: () => AuditQuery | undefined) {
     return httpResource<AuditPage>(() => {
@@ -66,7 +95,28 @@ export class AdminApi {
   deleteRole(id: string) {
     return firstValueFrom(this.http.delete<void>(`${BASE}/roles/${encodeURIComponent(id)}`));
   }
+  createGroup(body: GroupRequest) {
+    return firstValueFrom(this.http.post<Group>(`${BASE}/groups`, body));
+  }
+  updateGroup(id: string, body: GroupRequest) {
+    return firstValueFrom(this.http.put<Group>(`${BASE}/groups/${encodeURIComponent(id)}`, body));
+  }
+  deleteGroup(id: string) {
+    return firstValueFrom(this.http.delete<void>(`${BASE}/groups/${encodeURIComponent(id)}`));
+  }
+  /** Phòng ban (`departments`) hoặc chức vụ (`positions`): cùng luật (v1.16 mục 18.3, 18.4). */
+  createOrgItem(kind: OrgKind, body: { code: string; name: string }) {
+    return firstValueFrom(this.http.post<OrgItem>(`${BASE}/${kind}`, body));
+  }
+  updateOrgItem(kind: OrgKind, code: string, body: { name: string; active: boolean }) {
+    return firstValueFrom(this.http.put<OrgItem>(`${BASE}/${kind}/${encodeURIComponent(code)}`, body));
+  }
+  updateSettings(body: Omit<SecuritySettings, 'updatedAt' | 'updatedBy'>) {
+    return firstValueFrom(this.http.put<SecuritySettings>(`${BASE}/settings`, body));
+  }
 }
+
+export type OrgKind = 'departments' | 'positions';
 
 // ----- Lỗi (contract mục 1) -----
 
@@ -99,12 +149,22 @@ export function toProblem(err: unknown): Problem {
 export const CONFLICT_MESSAGES: Record<string, string> = {
   username_taken: 'Tên đăng nhập này đã có người dùng. Hãy chọn tên khác.',
   role_name_taken: 'Đã có vai trò mang tên này (không phân biệt chữ hoa, chữ thường). Hãy đặt tên khác.',
-  role_in_use: 'Không xoá được: vai trò vẫn đang được gán cho tài khoản. Gỡ vai trò khỏi các tài khoản đó trước.',
+  role_in_use: 'Không xoá được: vai trò vẫn đang được gán cho tài khoản hoặc nhóm. Gỡ vai trò khỏi các tài khoản, nhóm đó trước.',
   system_role: 'Vai trò hệ thống không xoá được và luôn phải giữ quyền Quản lý tài khoản, Quản lý vai trò.',
   last_admin: 'Không thực hiện được: hệ thống phải còn ít nhất một tài khoản đang hoạt động có vai trò hệ thống.',
   self_action: 'Bạn không thể tự khoá hoặc tự đặt lại mật khẩu của mình. Để đổi mật khẩu, dùng trang Đổi mật khẩu.',
   concurrency_conflict: 'Tài khoản vừa được người khác sửa. Đã tải lại thông tin mới nhất, hãy kiểm tra rồi làm lại.',
+  // v1.16 mục 18
+  group_admin_role: 'Nhóm không được gắn vai trò có quyền quản trị. Quyền quản trị chỉ gán thẳng cho tài khoản.',
+  role_in_group: 'Vai trò đang gắn với nhóm nên không thêm được quyền quản trị. Gỡ vai trò khỏi các nhóm đó trước.',
+  group_name_taken: 'Đã có nhóm mang tên này (không phân biệt chữ hoa, chữ thường). Hãy đặt tên khác.',
+  department_code_taken: 'Mã phòng ban này đã có (không phân biệt chữ hoa, chữ thường). Hãy chọn mã khác.',
+  position_code_taken: 'Mã chức vụ này đã có (không phân biệt chữ hoa, chữ thường). Hãy chọn mã khác.',
 };
+
+/** concurrency_conflict ở nhóm và cài đặt: cùng ý, khác đối tượng. */
+export const GROUP_CONFLICT = 'Nhóm vừa được người khác sửa. Đã tải lại bản mới nhất, hãy kiểm tra rồi làm lại.';
+export const SETTINGS_CONFLICT = 'Cài đặt vừa được người khác sửa. Đã tải lại bản mới nhất, hãy kiểm tra rồi làm lại.';
 
 /** concurrency_conflict khi sửa vai trò: cùng ý, khác đối tượng. */
 export const ROLE_CONFLICT = 'Vai trò vừa được người khác sửa. Đã tải lại quyền mới nhất, hãy kiểm tra rồi làm lại.';

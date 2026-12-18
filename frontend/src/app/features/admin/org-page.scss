@@ -1,0 +1,34 @@
+:host { display: block; container-type: inline-size; }
+.notice { display: flex; align-items: center; gap: 6px; min-height: 20px; margin: -8px 0 8px; font-size: 13px; color: var(--good-text); }
+
+// Rộng: hai bảng cạnh nhau. Hẹp: xếp chồng.
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@container (max-width: 1040px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.sec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 12px; }
+.sec-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.head-action { margin-left: auto; }
+.count { font-size: 13px; }
+
+.org th, .org td { vertical-align: middle; }
+.org tbody tr:hover { background: transparent; }
+.c-code { width: 1%; font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--text-2); }
+.name { font-weight: 500; white-space: normal; text-align: left; }
+.num { width: 1%; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.actions { width: 1%; padding-top: 2px; padding-bottom: 2px; text-align: right; }
+.off .name, .off .c-code, .off .num { color: var(--text-3); }
+.badge--off { margin-left: 6px; background: var(--surface-2); color: var(--text-2); }
+
+.error-box--inline { box-shadow: none; border: 0; padding: 8px 0; }
+.empty { display: grid; justify-items: center; gap: 12px; padding: 24px 16px; text-align: center; color: var(--text-2); p { margin: 0; } }
+.skel { height: 40px; margin-top: 8px; border-radius: 8px; }
+
+@container (max-width: 520px) {
+  .org thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .org, .org tbody, .org tr, .org th, .org td { display: block; }
+  .org tr { position: relative; padding: 10px 52px 10px 0; border-bottom: 1px solid var(--border); }
+  .org tbody tr:last-child { border-bottom: 0; }
+  .org th, .org td { width: auto; padding: 1px 0; border: 0; text-align: left; }
+  .org td[data-label]::before { content: attr(data-label) ': '; color: var(--text-3); }
+  .org .actions { position: absolute; top: 6px; right: 0; }
+}

@@ -1,10 +1,12 @@
 // Chạy: npx esbuild src/app/features/admin/admin-rules.spec.ts --bundle --platform=node --format=esm --outfile=<tmp>/admin-rules.mjs
 //       node --test <tmp>/admin-rules.mjs
-import { strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  TEMP_PASSWORD_FALLBACK, adminTargetReadOnly, sameRoleContent, sameUserContent, savedUserPermissions, temporaryPasswordMessage,
+  TEMP_PASSWORD_FALLBACK, adminTargetReadOnly, assignableOptions, matchUser, roleInGroupBlocked, sameGroupContent, sameGroupName, sameRoleContent,
+  sameUserContent, savedUserPermissions, temporaryPasswordMessage,
 } from './admin-rules';
+import { SETTINGS_RANGES, parseSetting } from './settings-rules';
 import { AUDIT_LABELS, Role, UserSummary, describePermissions, parseLeaf } from './admin.models';
 
 const role = (id: string, permissions: string[], over: Partial<Role> = {}): Role => ({
@@ -130,5 +132,95 @@ describe('tóm tắt quyền theo mã 3 cấp (contract v1.9 mục 4), không c�
     strictEqual(AUDIT_LABELS['sync.tos'], 'Đồng bộ TOS');
     strictEqual(AUDIT_LABELS['vessel.period'], 'Sửa kỳ ghi nhận chuyến tàu');
     strictEqual(AUDIT_LABELS['sync.schedule'], 'Sửa lịch đồng bộ tự động');
+  });
+});
+
+describe('form tài khoản: chỉ phòng / chức vụ đang dùng, giữ giá trị hiện tại (contract v1.16 mục 18.3, 18.4)', () => {
+  const DEPTS = [
+    { code: 'KTCT', name: 'Khai thác cầu tàu', active: true },
+    { code: 'CU', name: 'Phòng cũ', active: false },
+    { code: 'KTB', name: 'Khai thác bãi', active: true },
+    { code: 'XX', name: 'Ngừng khác', active: false },
+  ];
+  const codes = (xs: { code: string }[]) => xs.map(x => x.code);
+
+  it('tạo mới: chỉ mục đang dùng, giữ thứ tự server', () => {
+    deepStrictEqual(codes(assignableOptions(DEPTS, null)), ['KTCT', 'KTB']);
+  });
+  it('sửa: tài khoản đang ở phòng ngừng dùng thì vẫn thấy đúng phòng đó (không thấy phòng ngừng dùng khác)', () => {
+    deepStrictEqual(codes(assignableOptions(DEPTS, 'CU')), ['KTCT', 'CU', 'KTB']);
+  });
+  it('sửa: giá trị hiện tại đang dùng thì không thêm gì', () => {
+    deepStrictEqual(codes(assignableOptions(DEPTS, 'KTB')), ['KTCT', 'KTB']);
+  });
+  it('API cũ thiếu `active`: coi như đang dùng', () => {
+    deepStrictEqual(codes(assignableOptions([{ code: 'A' }, { code: 'B', active: false }], null)), ['A']);
+  });
+  it('mã hiện tại không còn trong danh mục: không bịa ra mục', () => {
+    deepStrictEqual(codes(assignableOptions(DEPTS, 'MAT')), ['KTCT', 'KTB']);
+  });
+});
+
+describe('lọc danh sách tài khoản theo phòng, chức vụ (contract v1.16 mục 18.6)', () => {
+  const u = (dept: string | null, pos: string | null) => ({
+    department: dept ? { code: dept, name: dept } : null,
+    position: pos ? { code: pos, name: pos } : null,
+  });
+  const f = (department = '', position = '', query = '') => ({ query, department, position });
+  it('rỗng là không lọc', () => strictEqual(matchUser(u(null, null), 'x', f()), true));
+  it('khớp đúng mã phòng, chức vụ; kết hợp được', () => {
+    strictEqual(matchUser(u('KTB', 'TP'), '', f('KTB')), true);
+    strictEqual(matchUser(u('KTB', 'TP'), '', f('KTCT')), false);
+    strictEqual(matchUser(u('KTB', 'TP'), '', f('KTB', 'TP')), true);
+    strictEqual(matchUser(u('KTB', 'NV'), '', f('KTB', 'TP')), false);
+    strictEqual(matchUser(u(null, null), '', f('', 'TP')), false);
+  });
+  it('kết hợp với chuỗi tìm', () => {
+    strictEqual(matchUser(u('KTB', 'TP'), 'nguyen van a tp.ktb', f('KTB', '', 'van a')), true);
+    strictEqual(matchUser(u('KTB', 'TP'), 'nguyen van a tp.ktb', f('KTB', '', 'tran')), false);
+  });
+  it('sameUserContent phân biệt đổi chức vụ (để không ghép stamp mới với chức vụ cũ)', () => {
+    const a = { fullName: 'A', department: null, roles: [], position: { code: 'TP', name: 'TP' } };
+    strictEqual(sameUserContent(a, { ...a, position: { code: 'NV', name: 'NV' } }), false);
+    strictEqual(sameUserContent(a, { ...a }), true);
+  });
+});
+
+describe('vai trò đang gắn nhóm (contract v1.16 mục 18.5, role_in_group)', () => {
+  it('thêm admin:* mới khi groupCount > 0 thì chặn', () => {
+    strictEqual(roleInGroupBlocked({ permissions: ['container.tp_monthly.view'], groupCount: 2 }, new Set(['container.tp_monthly.view', 'admin:audit'])), true);
+  });
+  it('không gắn nhóm, hoặc không thêm admin:* mới: không chặn', () => {
+    strictEqual(roleInGroupBlocked({ permissions: [], groupCount: 0 }, new Set(['admin:audit'])), false);
+    strictEqual(roleInGroupBlocked({ permissions: [], groupCount: undefined }, new Set(['admin:audit'])), false);
+    strictEqual(roleInGroupBlocked({ permissions: ['admin:audit'], groupCount: 1 }, new Set(['admin:audit'])), false);
+    strictEqual(roleInGroupBlocked(null, new Set(['admin:audit'])), false);
+  });
+  it('trùng tên nhóm: không phân biệt hoa thường, CÓ phân biệt dấu (contract 18.5)', () => {
+    strictEqual(sameGroupName('ca đêm', 'Ca Đêm'), true);
+    strictEqual(sameGroupName(' Trực ca ', 'trực ca'), true);
+    strictEqual(sameGroupName('Ca đêm', 'Cà đêm'), false);
+    strictEqual(sameGroupName('Ca dem', 'Ca đêm'), false);
+  });
+  it('sameGroupContent bỏ qua thứ tự, phân biệt thành viên', () => {
+    const g = { name: 'N', description: null, roles: [{ id: 'r1', name: 'R' }], members: [{ id: 'u1', userName: 'a', fullName: 'A', status: 'active' as const }] };
+    strictEqual(sameGroupContent(g, { ...g, description: '' }), true);
+    strictEqual(sameGroupContent(g, { ...g, members: [] }), false);
+  });
+});
+
+describe('cài đặt bảo mật: miền từng trường (contract v1.16 mục 18.1)', () => {
+  it('trong miền thì ra số; biên hai đầu hợp lệ', () => {
+    strictEqual(parseSetting('sessionMinutes', '15'), 15);
+    strictEqual(parseSetting('sessionMinutes', ' 480 '), 480);
+    strictEqual(parseSetting('lockoutAttempts', '3'), 3);
+    strictEqual(parseSetting('lockoutMinutes', '60'), 60);
+  });
+  it('ngoài miền, rỗng, thập phân, âm, chữ: câu lỗi', () => {
+    for (const [f, v] of [['sessionMinutes', '14'], ['sessionMinutes', '481'], ['lockoutAttempts', '11'], ['lockoutMinutes', '4'],
+      ['lockoutMinutes', ''], ['sessionMinutes', '30.5'], ['lockoutAttempts', '-3'], ['lockoutAttempts', 'năm']] as const) {
+      strictEqual(typeof parseSetting(f, v), 'string', `${f}=${v}`);
+    }
+    strictEqual(parseSetting('lockoutAttempts', '2'), `Nhập số nguyên từ ${SETTINGS_RANGES.lockoutAttempts.min} đến 10 lần.`);
   });
 });

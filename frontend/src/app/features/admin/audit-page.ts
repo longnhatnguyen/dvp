@@ -59,6 +59,27 @@ export const ACTION_TREE: MsGroup[] = [
     ],
   },
   {
+    label: 'Nhóm người dùng',
+    options: [
+      { value: 'group.create', label: 'Thêm nhóm' },
+      { value: 'group.update', label: 'Sửa nhóm' },
+      { value: 'group.delete', label: 'Xoá nhóm' },
+    ],
+  },
+  {
+    label: 'Phòng ban và chức vụ',
+    options: [
+      { value: 'department.create', label: 'Thêm phòng ban' },
+      { value: 'department.update', label: 'Sửa phòng ban' },
+      { value: 'position.create', label: 'Thêm chức vụ' },
+      { value: 'position.update', label: 'Sửa chức vụ' },
+    ],
+  },
+  {
+    label: 'Cài đặt bảo mật',
+    options: [{ value: 'settings.update', label: 'Sửa cài đặt bảo mật' }],
+  },
+  {
     label: 'Xem số liệu nhạy cảm',
     options: [
       { value: 'view.workforce', label: 'Xem Nhân sự & Lương' },

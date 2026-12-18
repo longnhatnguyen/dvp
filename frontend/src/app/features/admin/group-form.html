@@ -1,0 +1,95 @@
+<app-admin-dialog #dlg [heading]="heading()" [busy]="busy()" [wide]="true" (closed)="closed.emit()">
+  <form id="group-form" class="form" novalidate (submit)="$event.preventDefault(); submit()">
+    <div class="cols">
+      <div class="col">
+        <div class="field">
+          <label for="gf-name">Tên nhóm</label>
+          <input id="gf-name" class="input" maxlength="64" autocomplete="off" autofocus [value]="name()" (input)="setName($any($event.target).value)"
+            [attr.aria-invalid]="!!shownErrors().name" aria-describedby="gf-name-err" />
+          @if (shownErrors().name; as e) { <p class="field__error" id="gf-name-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+        </div>
+        <div class="field">
+          <label for="gf-description">Mô tả <span class="muted">(không bắt buộc)</span></label>
+          <input id="gf-description" class="input" maxlength="200" autocomplete="off" [value]="description()"
+            (input)="setDescription($any($event.target).value)" [attr.aria-invalid]="!!shownErrors().description" aria-describedby="gf-description-err" />
+          @if (shownErrors().description; as e) { <p class="field__error" id="gf-description-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+        </div>
+
+        <fieldset class="roles" [attr.aria-describedby]="shownErrors().roleIds ? 'gf-roleIds-err' : null">
+          <legend class="field__label">Vai trò của nhóm</legend>
+          @for (r of roleOptions(); track r.id) {
+            <label class="role" [class.role--locked]="r.locked">
+              <input type="checkbox" [checked]="roleIds().includes(r.id)" [disabled]="r.locked" (change)="toggleRole(r.id, $any($event.target).checked)" />
+              <span class="role__text">
+                <span class="role__name">
+                  {{ r.name }}
+                  @if (r.admin) { <span class="tag"><app-icon name="lock" [size]="12" />Quyền quản trị</span> }
+                </span>
+                @if (r.summary) { <span class="role__perms">{{ r.summary }}</span> }
+              </span>
+            </label>
+          } @empty {
+            <p class="muted">Chưa có vai trò nào.</p>
+          }
+          @if (anyAdminRole()) {
+            <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />Vai trò có quyền quản trị chỉ gán thẳng cho tài khoản, không gắn vào nhóm.</p>
+          }
+          @if (shownErrors().roleIds; as e) { <p class="field__error" id="gf-roleIds-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+        </fieldset>
+      </div>
+
+      <fieldset class="col members" [attr.aria-describedby]="shownErrors().userIds ? 'gf-userIds-err' : null">
+        <legend class="field__label">Thành viên <span class="muted">· đã chọn {{ userIds().size }}</span></legend>
+        <div class="members__bar">
+          <label class="search">
+            <app-icon name="adminSearch" [size]="16" />
+            <span class="sr-only">Tìm tài khoản</span>
+            <input id="gf-search" class="input" type="search" autocomplete="off" placeholder="Tên đăng nhập hoặc họ tên"
+              [value]="query()" (input)="query.set($any($event.target).value)" />
+          </label>
+          <label class="only">
+            <input type="checkbox" [checked]="onlySelected()" (change)="onlySelected.set($any($event.target).checked)" />Chỉ đã chọn
+          </label>
+        </div>
+        <div class="members__list" role="group" aria-label="Danh sách tài khoản">
+          @for (m of visibleMembers(); track m.id) {
+            <label class="member" [class.member--locked]="m.locked">
+              <input type="checkbox" [checked]="isMember(m.id)" [disabled]="m.locked" (change)="toggleMember(m, $any($event.target).checked)" />
+              <span class="member__text">
+                <span class="member__name">{{ m.fullName }}</span>
+                <span class="member__user" translate="no">{{ m.userName }}</span>
+              </span>
+              @if (m.status === 'disabled') { <span class="tag">Đã khoá</span> }
+              @if (m.locked) { <app-icon name="lock" [size]="14" /> }
+            </label>
+          } @empty {
+            <p class="muted members__empty">
+              {{ query() ? 'Không có tài khoản nào khớp “' + query() + '”.' : onlySelected() ? 'Chưa chọn thành viên nào.' : 'Chưa có tài khoản nào.' }}
+            </p>
+          }
+        </div>
+        @if (anyLockedMember()) {
+          <p class="field__hint lock-note"><app-icon name="lock" [size]="13" />{{ lockedReason }}</p>
+        }
+        @if (shownErrors().userIds; as e) { <p class="field__error" id="gf-userIds-err"><app-icon name="critical" [size]="16" />{{ e }}</p> }
+      </fieldset>
+    </div>
+
+    @if (gone()) {
+      <div class="alert alert--warning" role="alert"><app-icon name="warning" [size]="18" /><p>Nhóm này vừa bị người khác xoá. Đóng hộp thoại; muốn dùng lại thì tạo nhóm mới.</p></div>
+    } @else if (group()) {
+      <p class="note">Thành viên nhận hoặc mất quyền của nhóm trong ≤ 1 phút, không bị đăng xuất.</p>
+    }
+    <div aria-live="assertive">
+      @if (reloaded(); as m) { <div class="alert alert--warning" role="status"><app-icon name="warning" [size]="18" /><p>{{ m }}</p></div> }
+      @if (formError(); as e) { <div class="alert" role="alert"><app-icon name="critical" [size]="18" /><p>{{ e }}</p></div> }
+    </div>
+  </form>
+
+  <div actions>
+    <button type="button" class="btn" (click)="dlg.close()" [disabled]="busy()">{{ gone() ? 'Đóng' : 'Huỷ' }}</button>
+    <button type="submit" form="group-form" class="btn btn--primary" [disabled]="busy() || gone()">
+      {{ busy() ? 'Đang lưu…' : group() ? 'Lưu thay đổi' : 'Tạo nhóm' }}
+    </button>
+  </div>
+</app-admin-dialog>

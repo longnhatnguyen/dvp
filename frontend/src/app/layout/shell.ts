@@ -4,14 +4,17 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth';
-import { AdminArea, FAVORITES_PATH, canOpen, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
+import { FAVORITES_PATH, canOpen, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
 import { LIVE_TABS, ModuleInfo, NAV_ACTIVE, TABS, visibleModules } from '../core/tabs';
 import { Icon, IconName } from '../shared/icon';
 import { SyncButton } from '../features/sync/sync-button';
 import { FilterBar } from './filter-bar';
 import { MenuLink, ShellMenu } from './shell-menu';
 
-export const ADMIN_ICONS: Record<AdminArea, IconName> = { users: 'user', roles: 'shield', audit: 'history' };
+/** Theo `AdminPage.key` (contract v1.16 mục 18.6). */
+export const ADMIN_ICONS: Record<string, IconName> = {
+  users: 'user', groups: 'users', roles: 'shield', org: 'building', 'login-history': 'logIn', audit: 'history', settings: 'gear',
+};
 /** Theo thứ tự SYNC_PAGES: Đồng bộ, Kỳ ghi nhận. */
 const SYNC_ICONS: IconName[] = ['refresh', 'anchor'];
 
@@ -42,12 +45,12 @@ export class Shell {
   protected readonly dataPages = computed<MenuLink[]>(() =>
     visibleSyncPages(this.auth.me()).map((p, i) => ({ key: p.path, path: p.path, navLabel: p.navLabel, icon: SYNC_ICONS[i] })),
   );
-  /** Nhóm "Quản trị": 3 trang theo `me.admin`. */
+  /** Nhóm "Quản trị": các trang theo `me.admin`, thứ tự contract v1.16 mục 18.6. */
   protected readonly adminPages = computed<MenuLink[]>(() =>
-    visibleAdminPages(this.auth.me()).map(p => ({ key: p.area, path: p.path, navLabel: p.navLabel, icon: ADMIN_ICONS[p.area] })),
+    visibleAdminPages(this.auth.me()).map(p => ({ key: p.key, path: p.path, navLabel: p.navLabel, icon: ADMIN_ICONS[p.key] ?? 'shield' })),
   );
   /** Trang dữ liệu và quản trị: trên điện thoại nằm trong menu tài khoản khi thanh đáy đã dành cho module. */
-  protected readonly extraLinks = computed(() => [...this.dataPages(), ...this.adminPages()]);
+  protected readonly extraLinks = computed(() => [...this.adminPages(), ...this.dataPages()]);
   protected readonly canSync = computed(() => canSync(this.auth.me()));
   /**
    * Thanh đáy trên điện thoại chỉ gồm module đã có số; module "Đang phát triển" chuyển vào menu tài khoản.

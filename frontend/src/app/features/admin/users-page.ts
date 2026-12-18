@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../../shared/icon';
 import { AdminApi, fold, formatVnDateTime, loadError, problemMessage, toProblem } from './admin-api';
 import { AdminDialog } from './admin-dialog';
-import { ADMIN_TARGET_REASON, adminTargetReadOnly, savedUserPermissions } from './admin-rules';
+import { ADMIN_TARGET_REASON, adminTargetReadOnly, matchUser, savedUserPermissions } from './admin-rules';
 import { UserSummary, actorIsSystem } from './admin.models';
 import { MenuItem, RowMenu } from './row-menu';
 import { TempPassword } from './temp-password';
@@ -32,8 +32,15 @@ export class AdminUsersPage {
   protected readonly users = this.api.usersResource();
   protected readonly roles = this.api.rolesResource();
   protected readonly departments = this.api.departmentsResource();
+  /** v1.16: chức vụ (lọc, form) và nhóm (để form tính quyền qua nhóm). Lỗi thì form vẫn mở, phần đó chỉ đọc. */
+  protected readonly positions = this.api.positionsResource();
+  protected readonly groups = this.api.groupsResource();
 
   protected readonly query = signal('');
+  /** Lọc theo mã phòng / chức vụ (contract 18.6); rỗng = tất cả. Lọc tại chỗ vì danh sách đã tải đủ. */
+  protected readonly deptFilter = signal('');
+  protected readonly posFilter = signal('');
+  protected readonly filtered = computed(() => !!(this.query() || this.deptFilter() || this.posFilter()));
   protected readonly dialog = signal<DialogState | null>(null);
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
@@ -54,9 +61,9 @@ export class AdminUsersPage {
   });
 
   protected readonly rows = computed(() => {
-    const q = fold(this.query());
+    const f = { query: fold(this.query()), department: this.deptFilter(), position: this.posFilter() };
     return this.list()
-      .filter(u => !q || fold(`${u.userName} ${u.fullName}`).includes(q))
+      .filter(u => matchUser(u, fold(`${u.userName} ${u.fullName}`), f))
       .sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi'));
   });
 
@@ -70,8 +77,26 @@ export class AdminUsersPage {
     return parts.join(' · ');
   });
 
-  /** Dữ liệu dialog tạo/sửa cần đủ vai trò và phòng ban. */
-  protected readonly formReady = computed(() => this.roles.hasValue() && this.departments.hasValue());
+  /** Dữ liệu dialog tạo/sửa cần đủ vai trò và phòng ban; chức vụ, nhóm thì chỉ cần đã tải xong (lỗi cũng được). */
+  protected readonly formReady = computed(
+    () =>
+      this.roles.hasValue() &&
+      this.departments.hasValue() &&
+      (this.positions.hasValue() || !!this.positions.error()) &&
+      (this.groups.hasValue() || !!this.groups.error()),
+  );
+  protected readonly deptOptions = computed(() => (this.departments.hasValue() ? this.departments.value() : []));
+  protected readonly posOptions = computed(() => (this.positions.hasValue() ? this.positions.value() : []));
+
+  protected clearFilters(): void {
+    this.query.set('');
+    this.deptFilter.set('');
+    this.posFilter.set('');
+  }
+
+  protected groupNames(u: UserSummary): string {
+    return (u.groups ?? []).map(g => g.name).join(', ');
+  }
   protected readonly formUser = computed(() => {
     const d = this.dialog();
     if (d?.kind !== 'form' || !d.userId) return null;

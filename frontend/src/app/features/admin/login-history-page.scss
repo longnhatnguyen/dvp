@@ -1,0 +1,11 @@
+// Dùng chung bố cục với màn Nhật ký (audit-page.scss); ở đây chỉ phần riêng.
+#lh-user { width: 200px; }
+app-multi-select { width: 220px; }
+.result { white-space: normal; }
+.sub { display: block; font-size: 12px; color: var(--text-3); }
+.ua { color: var(--text-2); }
+
+@container (max-width: 760px) {
+  #lh-user, app-multi-select { width: 100%; }
+  .log .result { flex-basis: 100%; }
+}

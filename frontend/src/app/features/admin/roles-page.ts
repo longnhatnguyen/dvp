@@ -79,9 +79,12 @@ export class AdminRolesPage {
     };
   }
 
-  /** Vai trò có quyền admin:* chỉ người giữ vai trò hệ thống mới xoá được (contract mục 6); form sửa ghi lý do. */
+  /**
+   * Vai trò có quyền admin:* chỉ người giữ vai trò hệ thống mới xoá được (contract mục 6); form sửa ghi lý do.
+   * Còn người dùng hoặc còn gắn với nhóm thì xoá bị 409 role_in_use (v1.16 mục 18.5): ẩn nút.
+   */
   protected canDelete(r: Role): boolean {
-    return !r.system && r.userCount === 0 && !adminTargetReadOnly(r.permissions, this.actorSystem());
+    return !r.system && r.userCount === 0 && !r.groupCount && !adminTargetReadOnly(r.permissions, this.actorSystem());
   }
 
   protected open(state: DialogState): void {

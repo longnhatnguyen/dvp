@@ -39,14 +39,34 @@
         <input class="input" type="search" name="q" placeholder="Tên đăng nhập hoặc họ tên, vd. nguyen van…" autocomplete="off"
           [value]="query()" (input)="query.set($any($event.target).value)" />
       </label>
-      @if (query() && rows().length) { <span class="muted count">{{ rows().length }} kết quả</span> }
+      <label class="filter">
+        <span class="sr-only">Lọc theo phòng ban</span>
+        <select class="input" (change)="deptFilter.set($any($event.target).value)">
+          <option value="" [selected]="!deptFilter()">Mọi phòng ban</option>
+          @for (d of deptOptions(); track d.code) {
+            <option [value]="d.code" [selected]="d.code === deptFilter()">{{ d.name }}{{ d.active === false ? ' (ngừng dùng)' : '' }}</option>
+          }
+        </select>
+      </label>
+      @if (posOptions().length) {
+        <label class="filter">
+          <span class="sr-only">Lọc theo chức vụ</span>
+          <select class="input" (change)="posFilter.set($any($event.target).value)">
+            <option value="" [selected]="!posFilter()">Mọi chức vụ</option>
+            @for (p of posOptions(); track p.code) {
+              <option [value]="p.code" [selected]="p.code === posFilter()">{{ p.name }}{{ p.active === false ? ' (ngừng dùng)' : '' }}</option>
+            }
+          </select>
+        </label>
+      }
+      @if (filtered() && rows().length) { <span class="muted count">{{ rows().length }} kết quả</span> }
     </div>
 
     @if (rows().length === 0) {
       <div class="empty">
-        @if (query()) {
-          <p>Không có tài khoản nào khớp “{{ query() }}”.</p>
-          <button type="button" class="btn" (click)="query.set('')">Xoá tìm kiếm</button>
+        @if (filtered()) {
+          <p>{{ query() ? 'Không có tài khoản nào khớp “' + query() + '”' : 'Không có tài khoản nào khớp bộ lọc' }}.</p>
+          <button type="button" class="btn" (click)="clearFilters()">Xoá tìm kiếm và bộ lọc</button>
         } @else {
           <p>Chưa có tài khoản nào.</p>
           <button type="button" class="btn btn--primary" (click)="openCreate()"><app-icon name="adminPlus" [size]="16" />Thêm tài khoản</button>
@@ -58,6 +78,7 @@
           <tr>
             <th scope="col">Tài khoản</th>
             <th scope="col">Phòng ban</th>
+            <th scope="col">Chức vụ</th>
             <th scope="col">Vai trò</th>
             <th scope="col">Trạng thái</th>
             <th scope="col">Đăng nhập gần nhất</th>
@@ -73,8 +94,10 @@
                 <span class="uname" translate="no">{{ u.userName }}</span>
               </th>
               <td data-label="Phòng ban">{{ u.department?.name ?? '—' }}</td>
+              <td data-label="Chức vụ">{{ u.position?.name ?? '—' }}</td>
               <td data-label="Vai trò" class="wrap">
                 @if (u.roles.length) { {{ roleNames(u) }} } @else { <span class="muted">Chưa có</span> }
+                @if (u.groups?.length) { <span class="sub">Nhóm: {{ groupNames(u) }}</span> }
               </td>
               <td data-label="Trạng thái">
                 @switch (u.status) {
@@ -106,6 +129,7 @@
   @if (d.kind === 'form') {
     @if (formReady()) {
       <app-user-form [user]="formUser()" [users]="list()" [roles]="roles.value()!" [departments]="departments.value()!"
+        [positions]="positions.hasValue() ? positions.value() : null" [groups]="groups.hasValue() ? groups.value() : null"
         [selfUserName]="self()" [actorSystem]="actorSystem()" [listLoading]="users.isLoading()" (saved)="onSaved($event)" (stale)="users.reload()" (closed)="dialog.set(null)" />
     } @else {
       <app-admin-dialog heading="Tài khoản" (closed)="dialog.set(null)">

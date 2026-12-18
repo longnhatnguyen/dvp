@@ -43,6 +43,10 @@
               <span class="field__label">Phòng ban</span>
               <p class="readonly">{{ user()?.department?.name ?? 'Không thuộc phòng nào' }}</p>
             </div>
+            <div class="field">
+              <span class="field__label">Chức vụ</span>
+              <p class="readonly">{{ user()?.position?.name ?? 'Chưa có' }}</p>
+            </div>
           } @else {
             <div class="field">
               <label for="uf-fullName">Họ và tên</label>
@@ -59,13 +63,39 @@
               <select id="uf-departmentCode" name="departmentCode" class="input" (change)="setDepartment($any($event.target).value)"
                 [attr.aria-invalid]="!!shownErrors().departmentCode" aria-describedby="uf-departmentCode-err">
                 <option value="" [selected]="!departmentCode()">Không thuộc phòng nào</option>
-                @for (d of departments(); track d.code) {
-                  <option [value]="d.code" [selected]="d.code === departmentCode()">{{ d.name }}</option>
+                @for (d of departmentOptions(); track d.code) {
+                  <option [value]="d.code" [selected]="d.code === departmentCode()">{{ d.name }}{{ d.active === false ? ' (ngừng dùng)' : '' }}</option>
                 }
               </select>
               @if (shownErrors().departmentCode; as e) {
                 <p class="field__error" id="uf-departmentCode-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
               }
+            </div>
+
+            <div class="field">
+              @if (positions()) {
+                <label for="uf-positionCode">Chức vụ</label>
+                <select id="uf-positionCode" name="positionCode" class="input" (change)="setPosition($any($event.target).value)"
+                  [attr.aria-invalid]="!!shownErrors().positionCode" aria-describedby="uf-positionCode-err">
+                  <option value="" [selected]="!positionCode()">Chưa có</option>
+                  @for (p of positionOptions(); track p.code) {
+                    <option [value]="p.code" [selected]="p.code === positionCode()">{{ p.name }}{{ p.active === false ? ' (ngừng dùng)' : '' }}</option>
+                  }
+                </select>
+                @if (shownErrors().positionCode; as e) {
+                  <p class="field__error" id="uf-positionCode-err"><app-icon name="critical" [size]="16" />{{ e }}</p>
+                }
+              } @else {
+                <span class="field__label">Chức vụ</span>
+                <p class="readonly">{{ user()?.position?.name ?? 'Chưa có' }}</p>
+                <p class="field__hint">Không tải được danh mục chức vụ; chức vụ giữ nguyên.</p>
+              }
+            </div>
+          }
+          @if (user(); as u) {
+            <div class="field">
+              <span class="field__label">Nhóm</span>
+              <p class="readonly readonly--plain">{{ groupNames() || 'Không thuộc nhóm nào' }}</p>
             </div>
           }
         </div>
@@ -108,6 +138,9 @@
           </dl>
         } @else {
           <p class="muted">Chưa thấy màn nào. {{ roleIds().length ? '' : 'Chọn ít nhất một vai trò.' }}</p>
+        }
+        @if (groupsUnknown()) {
+          <p class="warn"><app-icon name="warning" [size]="15" />Chưa tính quyền từ nhóm (không tải được).</p>
         }
         @if (visibility().needsDepartment) {
           <p class="warn"><app-icon name="warning" [size]="15" />Màn Nhân sự chưa hiện vì chưa chọn phòng ban.</p>
