@@ -129,6 +129,58 @@ public sealed class TosRawSyncTests
     }
 
     /// <summary>
+    /// Review C2 (R6): DB đã đồng bộ bằng bản trước v1.14 tới 30/11/2026, lần v1.14 đầu là chạy tay với <c>to</c> cũ. Lần chép đầu phải
+    /// chép tới ngày đã đồng bộ (30/11), không chỉ tới <c>to</c>: không thì sửa muộn 1 cont của 10/11 làm ngày đó dựng lại từ 1 dòng.
+    /// </summary>
+    [Fact]
+    public async Task First_raw_copy_on_a_db_synced_before_v114_copies_through_the_last_synced_day()
+    {
+        await using var factory = new TosSyncFactory();
+        var tos = factory.Tos;
+        tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 10).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        var started = tos.Now = new DateTime(2026, 12, 1, 9, 0, 0);
+        await LegacySync.SeedAsync(factory, "2024-12-01", "2026-11-30",
+            LegacySync.Containers("2026-11-10", "SHIPA2026", "DS", "1", "2", boxes: 10, teu: 10));
+        var (admin, bgd) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2025-01-01", "2025-01-31");
+        Assert.Contains(tos.Reads, r => r.Table == TosRawTables.QuayJob && r.From == new DateTime(2024, 12, 1) && r.ToExclusive == new DateTime(2026, 12, 1));
+
+        (tos.QuayJobs[0].OprId, tos.QuayJobs[0].UpdateTime) = ("CMA", started.AddHours(1));
+        tos.Now = started.AddHours(2);
+        await SyncAsync(admin, "2026-12-01", "2026-12-01");
+
+        Assert.Equal(10, await StoredTeuAsync(factory, "2026-11-10"));
+        Assert.Equal(10, await DayTeuAsync(bgd, "2026-11-10"));
+    }
+
+    /// <summary>
+    /// Review I5 (R4): chạy tay <c>from</c> sau ngày cuối đã chép (bỏ hở 01–09/12). Lần chép lấp luôn khoảng hở, nên sửa muộn 1 cont của
+    /// 05/12 về sau dựng ngày đó từ bản chép đủ, không phải từ 1 dòng (số đó lọt vào TEU của danh sách chuyến dù màn chặn theo độ phủ).
+    /// </summary>
+    [Fact]
+    public async Task Run_starting_after_a_gap_fills_the_raw_copy_of_the_gap()
+    {
+        await using var factory = new TosSyncFactory();
+        var tos = factory.Tos;
+        tos.Move("2026-11-10", "SHIPA2026", "DS", "2", 3).Ship("SHIPA2026", atd: "2026-11-11 08:00")
+            .Move("2026-12-05", "SHIPG2026", "DS", "2", 10).Move("2026-12-12", "SHIPG2026", "DS", "2", 5)
+            .Ship("SHIPG2026", atd: "2026-12-12 20:00");
+        var started = tos.Now = new DateTime(2026, 12, 16, 9, 0, 0);
+        var (admin, _) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-10-01", "2026-11-30");
+        tos.Now = started.AddHours(1);
+        await SyncAsync(admin, "2026-12-10", "2026-12-15");
+        Assert.Equal(10, await RawCountAsync(factory, "QUAYJOB", "Fdate >= '2026-12-05' AND Fdate < '2026-12-06'"));
+
+        var row = tos.QuayJobs.First(q => q.ShipKey == "SHIPG2026");
+        (row.OprId, row.UpdateTime) = ("CMA", started.AddHours(2));
+        tos.Now = started.AddHours(3);
+        await SyncAsync(admin, "2026-12-16", "2026-12-16");
+
+        Assert.Equal(10, await StoredTeuAsync(factory, "2026-12-05"));
+    }
+
+    /// <summary>
     /// Review I1: TOS chuyển 1 dòng ra khỏi khoảng ngay sau lần đọc khoảng (a), trước lần đọc phần đổi (b). Cùng khoá có ở cả 2 lần đọc;
     /// lấy bản (b), đọc sau. Trước đây ghi cả 2 bản: lỗi trùng khoá 2627, lần chạy 502.
     /// </summary>
@@ -225,6 +277,10 @@ public sealed class TosRawSyncTests
         using var response = await admin.PostAsync("/api/sync/tos", new { from = "2024-11-30", to = "2024-12-31" });
         var problem = await Expect.ValidationError(response, "from");
         Assert.Equal("Dữ liệu chỉ đồng bộ từ 01/12/2024.", (string?)problem["errors"]!["from"]![0]);
+        // Chỉ gửi `to`: lỗi ở ô người dùng đã nhập (review I6).
+        using var onlyTo = await admin.PostAsync("/api/sync/tos", new { to = "2024-11-15" });
+        problem = await Expect.ValidationError(onlyTo, "to");
+        Assert.Equal("Dữ liệu chỉ đồng bộ từ 01/12/2024.", (string?)problem["errors"]!["to"]![0]);
         Assert.False(factory.Tos.Entered.Task.IsCompleted);
 
         using var floor = await admin.PostAsync("/api/sync/tos", new { from = "2024-12-01", to = "2024-12-31" });

@@ -4,11 +4,13 @@ using Microsoft.Data.SqlClient;
 namespace DvpDashboard.Api.Data.Tos;
 
 /// <summary>
-/// Kết quả bước đọc TOS vào bảng tạm của 1 lần chạy. <see cref="RawFrom"/> sớm hơn <see cref="From"/> ở lần chép đầu.
-/// <see cref="CoverEnd"/>: <c>to</c> lớn nhất đã đồng bộ thành công, kể cả lần này; ngày bị dòng sửa muộn chạm mà sau ngày này thì không
-/// tính lại (bản chép của nó chưa đủ, độ phủ cũng chưa tới).
+/// Kết quả bước đọc TOS vào bảng tạm của 1 lần chạy. Bước (a) chép [<see cref="RawFrom"/>, <see cref="RawTo"/>], có thể rộng hơn
+/// [<see cref="From"/>, <see cref="To"/>] để giữ bất biến "bản chép đủ, liền mạch từ FirstSyncFrom tới <see cref="CopiedThrough"/>".
+/// <see cref="CoverEnd"/>: <c>to</c> lớn nhất đã đồng bộ thành công, kể cả lần này (≤ <see cref="CopiedThrough"/>); ngày bị dòng sửa muộn
+/// chạm mà sau ngày này thì không tính lại (bản chép của nó chưa đủ, độ phủ cũng chưa tới).
 /// </summary>
-public sealed record StagedCopy(DateOnly From, DateOnly To, DateOnly RawFrom, DateOnly CoverEnd, DateTime TosNow);
+public sealed record StagedCopy(DateOnly From, DateOnly To, DateOnly RawFrom, DateOnly RawTo, DateOnly CopiedThrough, DateOnly CoverEnd,
+    DateTime TosNow);
 
 /// <summary>
 /// Chép dòng thô TOS về schema <c>tos</c> (contract v1.14 mục 12.1 "Cách chép"). Hai giai đoạn trên cùng 1 kết nối local (bảng tạm sống
@@ -35,13 +37,26 @@ public sealed class TosRawCopy(ITosSource tos)
     private const int TimeoutSeconds = 600;
     private const string Raw = TosRawTables.Schema;
 
+    /// <summary>
+    /// Dòng riêng trong <c>tos.SyncWatermark</c> (không trùng tên bảng TOS nào): <c>UpdateTime</c> là 00:00 của ngày cuối bản chép đã đủ
+    /// (contract v1.14 mục 12.1, <c>copiedThrough</c>). Thiếu dòng này là chưa chép lần nào theo bất biến, kể cả DB đã đồng bộ bằng bản cũ.
+    /// </summary>
+    public const string CopiedThroughMark = "@copiedThrough";
+
     /// <param name="lastTo"><c>to</c> lớn nhất của các lần đồng bộ đã thành công trước lần này; <c>null</c> nếu chưa có.</param>
     public async Task<StagedCopy> StageAsync(SqlConnection local, DateOnly from, DateOnly to, DateOnly? lastTo, CancellationToken ct)
     {
         var marks = await ReadMarksAsync(local, ct);
-        // Lần đầu chép từ FirstSyncFrom dù người gọi xin khoảng ngắn hơn: bước (b) về sau tính lại ngày cũ của dòng sửa muộn từ bản chép,
-        // nên mọi ngày nó có thể chạm (từ FirstSyncFrom) phải có bản chép đủ. Không thì 1 dòng sửa muộn thay số cả ngày bằng số của 1 dòng.
-        var rawFrom = marks.Count == 0 && TosRules.FirstSyncFrom < from ? TosRules.FirstSyncFrom : from;
+        // Bất biến: bản chép đủ, liền mạch từ FirstSyncFrom tới copiedThrough, và copiedThrough ≥ mọi `to` đã thành công. Bước (b) về sau
+        // tính lại ngày cũ của dòng sửa muộn (≤ CoverEnd) từ bản chép; ngày chép thiếu thì 1 dòng sửa muộn thay số cả ngày bằng số của
+        // 1 dòng (review C2, I5). Lần đầu (kể cả DB đã đồng bộ bằng bản cũ: có lastTo mà chưa có bản chép) chép từ FirstSyncFrom tới
+        // max(to, lastTo); các lần sau lấp khoảng hở từ copiedThrough + 1 khi `from` sau đó.
+        var copied = marks.TryGetValue(CopiedThroughMark, out var copiedMark) ? DateOnly.FromDateTime(copiedMark) : (DateOnly?)null;
+        var coverEnd = lastTo > to ? lastTo.Value : to;
+        var (rawFrom, rawTo) = copied is { } through
+            ? (through.AddDays(1) < from ? through.AddDays(1) : from, to)
+            : (TosRules.FirstSyncFrom, coverEnd);
+        var copiedThrough = copied > rawTo ? copied.Value : rawTo;
         // Lấy giờ TOS trước khi đọc: dòng sửa trong lúc đang đọc có update_time sau mốc này, lần sau lấy lại.
         var tosNow = await tos.NowAsync(ct);
 
@@ -55,7 +70,7 @@ public sealed class TosRawCopy(ITosSource tos)
         {
             await CreateStageAsync(local, table, Window(table), ct);
             await CreateStageAsync(local, table, Changed(table), ct);
-            await CopyAsync(local, TosRawQuery.Window(table, rawFrom, to), Window(table), ct);
+            await CopyAsync(local, TosRawQuery.Window(table, rawFrom, rawTo), Window(table), ct);
             if (marks.TryGetValue(table.Name, out var mark))
                 await CopyAsync(local, TosRawQuery.Changes(table, mark - Overlap), Changed(table), ct);
             await ExecAsync(local, null, $"""
@@ -68,7 +83,7 @@ public sealed class TosRawCopy(ITosSource tos)
             await CreateStageAsync(local, table, Whole(table), ct);
             await CopyAsync(local, TosRawQuery.Whole(table), Whole(table), ct);
         }
-        return new StagedCopy(from, to, rawFrom, lastTo > to ? lastTo.Value : to, tosNow);
+        return new StagedCopy(from, to, rawFrom, rawTo, copiedThrough, coverEnd, tosNow);
     }
 
     /// <summary>
@@ -80,6 +95,7 @@ public sealed class TosRawCopy(ITosSource tos)
         SqlParameter[] Range() =>
         [
             DateParameter("@rawFrom", staged.RawFrom.ToDateTime(TimeOnly.MinValue)),
+            DateParameter("@rawToExclusive", staged.RawTo.AddDays(1).ToDateTime(TimeOnly.MinValue)),
             DateParameter("@from", staged.From.ToDateTime(TimeOnly.MinValue)),
             DateParameter("@toExclusive", staged.To.AddDays(1).ToDateTime(TimeOnly.MinValue)),
             DateParameter("@keepFrom", TosRules.FirstSyncFrom.ToDateTime(TimeOnly.MinValue)),
@@ -124,14 +140,20 @@ public sealed class TosRawCopy(ITosSource tos)
         }
 
         await ExecAsync(local, tx, $"DELETE FROM {Raw}.[SyncWatermark];\n" + string.Join("\n", TosRawTables.Dated.Select((t, i) =>
-                $"INSERT INTO {Raw}.[SyncWatermark] ([TableName], [UpdateTime]) VALUES (@t{i}, @now);")),
-            [DateParameter("@now", staged.TosNow), .. TosRawTables.Dated.Select((t, i) => new SqlParameter($"@t{i}", SqlDbType.NVarChar, 64) { Value = t.Name })],
+                $"INSERT INTO {Raw}.[SyncWatermark] ([TableName], [UpdateTime]) VALUES (@t{i}, @now);"))
+                + $"\nINSERT INTO {Raw}.[SyncWatermark] ([TableName], [UpdateTime]) VALUES (@copiedName, @copiedThrough);",
+            [
+                DateParameter("@now", staged.TosNow),
+                DateParameter("@copiedThrough", staged.CopiedThrough.ToDateTime(TimeOnly.MinValue)),
+                new SqlParameter("@copiedName", SqlDbType.NVarChar, 64) { Value = CopiedThroughMark },
+                .. TosRawTables.Dated.Select((t, i) => new SqlParameter($"@t{i}", SqlDbType.NVarChar, 64) { Value = t.Name }),
+            ],
             ct);
         return ships;
     }
 
     /// <summary>
-    /// Bảng tác nghiệp: (a) bản chép của khoảng [rawFrom, to] phải bằng đúng dòng vừa đọc; (b) ghi đè theo khoá các dòng sửa muộn, giữ mọi
+    /// Bảng tác nghiệp: (a) bản chép của khoảng [rawFrom, rawTo] phải bằng đúng dòng vừa đọc; (b) ghi đè theo khoá các dòng sửa muộn, giữ mọi
     /// dòng có ngày từ FirstSyncFrom, không chặn trên theo <c>to</c>: chặn trên thì lần chạy tay có <c>to</c> cũ xoá bản cũ của dòng sửa muộn
     /// mà không ghi lại, rồi tính lại ngày đó thiếu dòng mãi (review C1). Chỉ xoá, ghi lại dòng khác nhau (so từng byte): khoảng 48 ngày có
     /// ~25.000 dòng QUAYJOB, ghi lại hết mất ~1 giây mỗi bảng trong transaction (đo 18/12), mà thường gần như không dòng nào đổi. Ngày cũ
@@ -140,7 +162,7 @@ public sealed class TosRawCopy(ITosSource tos)
     private static string ApplyDatedSql(TosRawTable t, string extraDays)
     {
         var (d, k, w, c, keys) = (t.BusinessDate, t.Key, Window(t), Changed(t), $"#K_{t.Name}");
-        var inRange = $"[{d}] >= @rawFrom AND [{d}] < @toExclusive";
+        var inRange = $"[{d}] >= @rawFrom AND [{d}] < @rawToExclusive";
         var bin = BinColumns(t);
         // Bảng tạm #K tạo và dùng trong cùng 1 lô: lô có tham số chạy qua sp_executesql, bảng tạm tạo trong đó mất khi lô xong.
         // Dòng có ở cả #W và #C: TOS sửa nó giữa 2 lần đọc. #C đọc sau nên mới hơn; bỏ bản ở #W, không thì ghi 2 bản cùng khoá (review I1).

@@ -73,6 +73,7 @@ public sealed class TosVesselScheduleRow
 /// <summary>
 /// Mốc <c>update_time</c> của từng bảng tác nghiệp: giờ TOS lúc bắt đầu đọc của lần đồng bộ thành công gần nhất. Lần sau lấy dòng có
 /// <c>update_time</c> sau mốc trừ 15 phút. Bảng trống nghĩa là chưa chép lần nào (lần đầu chép từ <see cref="TosRules.FirstSyncFrom"/>).
+/// Thêm 1 dòng <see cref="TosRawCopy.CopiedThroughMark"/>: ngày cuối bản chép đã đủ (00:00), không phải giờ TOS.
 /// </summary>
 public sealed class TosSyncWatermark
 {

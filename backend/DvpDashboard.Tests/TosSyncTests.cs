@@ -281,7 +281,10 @@ public sealed class TosSyncTests
     [InlineData("{\"from\":\"2026-13-01\"}", "from")]
     [InlineData("{\"from\":\"2026-11-30\",\"to\":\"2026-11-01\"}", "from")]
     [InlineData("{\"from\":\"2014-12-31\",\"to\":\"2015-01-31\"}", "from")]
-    [InlineData("{\"from\":\"2020-01-01\",\"to\":\"2026-11-30\"}", "to")]
+    // (v1.14, review I6) Mốc 01/12/2024 kiểm trước độ dài 1.096 ngày: trước đây ca này báo `to` (quá dài). Với `to` không sau hôm nay,
+    // khoảng bắt đầu từ 01/12/2024 chỉ quá 1.096 ngày từ 12/2027, nên lỗi độ dài chưa có ca test được với ngày thật.
+    [InlineData("{\"from\":\"2020-01-01\",\"to\":\"2026-11-30\"}", "from")]
+    [InlineData("{\"to\":\"2024-11-15\"}", "to")]
     [InlineData("{\"to\":\"2099-01-01\"}", "to")]
     public async Task Invalid_range_is_rejected_before_reading_tos(string body, string field)
     {
