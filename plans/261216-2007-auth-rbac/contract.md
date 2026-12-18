@@ -954,7 +954,7 @@ Dữ liệu cá nhân của tài khoản đang đăng nhập: chỉ cần đăng
 
 ### 17.4 In / PDF
 - Không có endpoint. FE dùng `window.print()` với CSS `@media print`: khổ A4 ngang; ẩn menu, thanh lọc, nút; đầu trang: tên màn, nhãn kỳ (`period.label`), kiểu so sánh, "Cập nhật lúc" (`meta.lastSyncAt`), tên người in, thời điểm in. Biểu đồ vẽ lại theo khổ in trước khi in (`beforeprint`) và trả lại sau (`afterprint`).
-- Nút "In / PDF" ở đầu màn số liệu (Tổng quan, các màn module, Yêu thích): in cả màn, ai xem được màn đều in được (Ctrl+P không chặn được).
+- (Bỏ 18/12, user: chỉ in từng báo cáo) Không có nút in cả màn. Ctrl+P vẫn in cả màn theo CSS in (không chặn được).
 - "In / PDF" trong thẻ (cạnh nút tải Excel, cả bản phóng to): chỉ in thẻ đó (kèm bảng số), hiện theo `ReportDto.actions` có `"export"` như nút Excel.
 - Chọn "Lưu thành PDF" trong hộp in của trình duyệt là ra PDF; không cài gói.
 

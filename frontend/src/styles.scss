@@ -742,8 +742,6 @@ select.input {
 // ===== In / PDF (contract v1.15 mục 17.4) =====
 // Dòng chỉ có trên giấy: so sánh, người in, thời điểm in (page-state.ts).
 .print-only { display: none; }
-.page-head__print { margin-left: auto; }
-.page-head__meta ~ .page-head__print { margin-left: 0; }
 
 // Bố cục trang in. Dùng cho `@media print` và cho lớp `print-measure` (echart.ts bật tạm để đo khung biểu đồ theo khổ in).
 @mixin print-layout {

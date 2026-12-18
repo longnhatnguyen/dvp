@@ -37,12 +37,6 @@ export interface LoadState {
           <span>Số liệu đến {{ asOf(m.dataEnd) }}</span>
         </span>
       }
-      @if (hasData() && !blocked()) {
-        <!-- Contract 17.4: in cả màn, ai xem được màn đều in được. -->
-        <button type="button" class="btn page-head__print no-print" (click)="print.printPage()">
-          <app-icon name="printer" [size]="16" />In / PDF
-        </button>
-      }
       <p class="print-only print-line">
         @if (compareLabel(); as c) { <span>So với: {{ c }}</span> }
         <span>Người in: {{ printer() }}</span>
@@ -119,6 +113,7 @@ export class PageState {
   /** Nhãn so sánh của response (`compareLabel`), ghi trên đầu trang in. */
   readonly compareLabel = input<string | null>(null);
 
+  /** Không còn nút in cả màn (user 18/12: chỉ in từng báo cáo); vẫn tạo service để Ctrl+P có giờ in, người in. */
   protected readonly print = inject(PrintService);
   private readonly auth = inject(AuthService);
   protected readonly printer = computed(() => {
