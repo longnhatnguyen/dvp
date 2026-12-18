@@ -7,6 +7,8 @@ import { buildChartOption } from './chart-options';
 import { NgTemplateOutlet } from '@angular/common';
 import { Echart } from './echart';
 import { Icon } from './icon';
+import { PersonalData } from '../core/personal';
+import { PrintService } from './print';
 import { RANK_NOUN, ReportRank } from './report-rank';
 import { ReportSegments } from './report-segments';
 import { TOP_N, axisUnit, collapseRanked, isRanked, missingLabel, rankWithOther } from './report-rules';
@@ -25,7 +27,7 @@ import { toXlsx, xlsxFileName } from './xlsx';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './report-card.html',
   styleUrl: './report-card.scss',
-  host: { '[class.wide]': 'wide()' },
+  host: { '[class.wide]': 'wide()', '[class.print-target]': 'printing()' },
 })
 export class ReportCard {
   readonly report = input.required<Report>();
@@ -47,6 +49,8 @@ export class ReportCard {
 
   private readonly theme = inject(ThemeService);
   private readonly auth = inject(AuthService);
+  private readonly personal = inject(PersonalData);
+  private readonly print = inject(PrintService);
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('zoomDlg');
 
   protected readonly view = linkedSignal<string, 'chart' | 'table'>({
@@ -56,6 +60,11 @@ export class ReportCard {
   protected readonly sort = signal<{ col: number; dir: 'asc' | 'desc' } | null>(null);
   protected readonly showInfo = signal(false);
   protected readonly zoomed = signal(false);
+
+  /** Có trong danh sách Yêu thích (contract 17.2). */
+  protected readonly favorite = computed(() => this.personal.favoriteSet().has(this.report().id));
+  /** Đang in riêng thẻ này (contract 17.4). */
+  protected readonly printing = computed(() => this.print.cardId() === this.report().id);
 
   protected readonly isEmpty = computed(() => !reportHasData(this.report()));
   /** Nút tải Excel chỉ hiện khi có quyền xuất (`report.actions` có "export", contract v1.9 mục 8). */
@@ -139,6 +148,17 @@ export class ReportCard {
   /** Bấm nền (vùng ngoài khung nội dung của dialog) thì đóng. */
   protected onDialogClick(e: MouseEvent): void {
     if (e.target === e.currentTarget) this.closeZoom();
+  }
+
+  protected toggleFavorite(): void {
+    this.personal.toggleFavorite(this.report().id);
+  }
+
+  /** In riêng thẻ. Từ bản phóng to: đóng hộp phóng to trước, để trang in chỉ có thẻ và bảng số. */
+  protected printCard(): void {
+    if (!canExport(this.report())) return;
+    this.closeZoom();
+    this.print.printCard(this.report().id);
   }
 
   protected download(): void {

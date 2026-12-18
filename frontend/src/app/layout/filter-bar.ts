@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { DashboardState } from '../core/dashboard-state';
 import { CompareMode, PeriodType } from '../core/models';
@@ -6,6 +6,7 @@ import { DEV_PERIODS, PERIOD_LABEL } from '../core/period-rules';
 import { Icon } from '../shared/icon';
 import { PeriodPicker } from './period-picker';
 import { PeriodSheet } from './period-sheet';
+import { SavedFilters } from './saved-filters';
 
 const COMPARE_LABEL: Record<CompareMode, string> = { prev: 'Kỳ trước', yoy: 'Cùng kỳ' };
 const COMPARE_TITLE: Record<CompareMode, string> = { prev: 'So với kỳ liền trước', yoy: 'So với cùng kỳ năm trước' };
@@ -18,10 +19,12 @@ const COMPARE_TITLE: Record<CompareMode, string> = { prev: 'So với kỳ liền
  */
 /** Ngưỡng thu bộ lọc về nút tóm tắt: dưới mức này bộ lọc đầy đủ + tài khoản không vừa một hàng (khoảng 1100px có sidebar). */
 const COMPACT_QUERY = '(max-width: 1100px)';
+/** Bề rộng ô bật lên "Bộ lọc đã lưu". */
+const SF_W = 340;
 
 @Component({
   selector: 'app-filter-bar',
-  imports: [NgTemplateOutlet, PeriodPicker, PeriodSheet, Icon],
+  imports: [NgTemplateOutlet, PeriodPicker, PeriodSheet, Icon, SavedFilters],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (compact()) {
@@ -60,12 +63,31 @@ const COMPACT_QUERY = '(max-width: 1100px)';
           }
           <button type="button" class="filters__soon" aria-disabled="true" title="So kế hoạch: Đang phát triển">Kế hoạch<span class="sr-only">: đang phát triển</span></button>
         </div>
+
+        <!-- Contract 17.1: bộ lọc đã lưu. Popover API: trình duyệt lo Esc, bấm ra ngoài để đóng, lớp trên cùng. -->
+        <button #sfBtn type="button" class="btn sf-btn" popovertarget="saved-filters-pop" aria-haspopup="dialog" [attr.aria-expanded]="sfOpen()"
+          [disabled]="!state.selection()" aria-label="Bộ lọc đã lưu" title="Bộ lọc đã lưu">
+          <app-icon name="bookmark" [size]="16" /><span class="sf-btn__label" aria-hidden="true">Bộ lọc đã lưu</span>
+        </button>
+        <div #sfPop id="saved-filters-pop" popover class="sf-pop" role="dialog" aria-label="Bộ lọc đã lưu" (beforetoggle)="placeSaved($event)" (toggle)="sfToggled($event)">
+          @if (sfOpen()) {
+            <app-saved-filters [selection]="state.selection()" [compare]="state.compare()" (applied)="closeSaved()" />
+          }
+        </div>
       </div>
     </ng-template>
   `,
   styles: `
     .filters { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
     .filters__soon { opacity: 0.55; cursor: not-allowed; }
+    .sf-btn { min-height: 38px; font-size: 13px; color: var(--text-1); }
+    /* Màn vừa (1101–1399px): chỉ còn biểu tượng để thanh lọc vẫn một hàng. */
+    @media (max-width: 1399px) { .sf-btn { padding: 0 10px; } .sf-btn__label { display: none; } }
+    .sf-pop {
+      position: fixed; inset: auto; margin: 0; width: ${SF_W}px; max-height: min(520px, calc(100dvh - 96px)); overflow-y: auto;
+      padding: 10px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text-1);
+      box-shadow: 0 10px 30px rgba(10, 15, 40, 0.18);
+    }
     @media (pointer: coarse) { .filters__cmp button { min-height: 38px; } }
     /* Điện thoại: nút tóm tắt kỳ, hai dòng (kỳ, so sánh) căn giữa theo chiều dọc trong 44px. */
     .sum {
@@ -105,6 +127,34 @@ export class FilterBar {
   });
 
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
+
+  /** Ô "Bộ lọc đã lưu" đang mở: chỉ dựng nội dung (và tải danh sách) khi mở. */
+  protected readonly sfOpen = signal(false);
+  private readonly injector = inject(Injector);
+  private readonly sfBtn = viewChild<ElementRef<HTMLButtonElement>>('sfBtn');
+  private readonly sfPop = viewChild<ElementRef<HTMLElement>>('sfPop');
+
+  /** Đặt ô ngay dưới nút, canh phải theo nút, không tràn khỏi màn. */
+  protected placeSaved(e: Event): void {
+    if ((e as ToggleEvent).newState !== 'open') return;
+    const r = this.sfBtn()?.nativeElement.getBoundingClientRect();
+    const s = this.sfPop()?.nativeElement.style;
+    if (!r || !s) return;
+    s.top = `${r.bottom + 6}px`;
+    s.left = `${Math.min(Math.max(8, r.right - SF_W), innerWidth - SF_W - 8)}px`;
+  }
+
+  protected sfToggled(e: Event): void {
+    const open = (e as ToggleEvent).newState === 'open';
+    this.sfOpen.set(open);
+    // Đưa focus vào ô vừa mở để đi tiếp bằng bàn phím.
+    if (open) afterNextRender(() => this.sfPop()?.nativeElement.querySelector<HTMLElement>('button:not(:disabled), input')?.focus(), { injector: this.injector });
+  }
+
+  protected closeSaved(): void {
+    this.sfPop()?.nativeElement.hidePopover();
+    this.sfBtn()?.nativeElement.focus();
+  }
 
   constructor() {
     const destroy = inject(DestroyRef);

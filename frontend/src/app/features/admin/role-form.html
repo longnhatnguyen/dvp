@@ -33,7 +33,7 @@
 
     <section class="perms" aria-labelledby="rf-perms-t">
       <h3 id="rf-perms-t" class="perms__title">Quyền xem số liệu</h3>
-      <p class="field__hint">Tick ô của module hay của cột để chọn cả nhánh. Tick Xuất Excel thì tự có quyền Xem; bỏ Xem thì bỏ luôn Xuất Excel.</p>
+      <p class="field__hint">Tick ô của module hay của cột để chọn cả nhánh. Tick Xuất Excel/PDF thì tự có quyền Xem; bỏ Xem thì bỏ luôn Xuất Excel/PDF.</p>
 
       @if (permErrors().length || (submitted() && shownErrors().permissions)) {
         <div class="alert" role="alert" id="rf-perm-errors" tabindex="-1">
@@ -51,7 +51,7 @@
           (permsChange)="setPerms($event)" />
         <p class="field__hint export-note">
           <app-icon name="info" [size]="13" />
-          <span>Xuất Excel hiện chỉ ẩn nút tải: người chỉ có quyền Xem vẫn chép được số trên màn hình. Máy chủ chặn thật khi có chức năng xuất ở máy chủ.</span>
+          <span>Xuất Excel/PDF hiện chỉ ẩn nút tải Excel và nút In / PDF của từng thẻ: người chỉ có quyền Xem vẫn chép được số hoặc in cả màn. Máy chủ chặn thật khi có chức năng xuất ở máy chủ.</span>
         </p>
       } @else if (treeFailure(); as f) {
         <div class="alert" role="alert">

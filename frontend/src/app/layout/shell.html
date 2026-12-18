@@ -18,6 +18,15 @@
           <span class="nav__label">{{ m.label }}</span>
           <span class="nav__short">{{ m.shortLabel }}</span>
         </a>
+        @if (m.key === 'overview' && favorites()) {
+          <!-- Contract 17.3: "Yêu thích" ngay dưới Tổng quan. Trên điện thoại nằm trong menu tài khoản. -->
+          <a class="nav__item nav__item--more" routerLink="/yeu-thich" routerLinkActive="active" [routerLinkActiveOptions]="navActive"
+            ariaCurrentWhenActive="page" queryParamsHandling="preserve">
+            <app-icon name="star" [size]="20" />
+            <span class="nav__label">Yêu thích</span>
+            <span class="nav__short">Yêu thích</span>
+          </a>
+        }
       }
       @for (g of [{ id: 'nav-data', label: 'Dữ liệu', pages: dataPages() }, { id: 'nav-admin', label: 'Quản trị', pages: adminPages() }]; track g.id) {
         @if (g.pages.length) {
@@ -41,7 +50,7 @@
       <a class="topbar__brand" routerLink="/" aria-label="Cảng Đình Vũ, về trang đầu">
         <img src="logo.png" alt="" width="28" height="28" /><span>Cảng Đình Vũ</span>
       </a>
-      @if (dataTab()) { <app-filter-bar class="topbar__filters" /> }
+      @if (dataTab() || onFavorites()) { <app-filter-bar class="topbar__filters" /> }
       <div class="topbar__right">
         @if (scope(); as d) {
           <span class="chip--scope" [title]="'Số nhân sự chỉ tính trên phòng ' + d.name">

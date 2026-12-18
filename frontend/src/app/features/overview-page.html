@@ -1,5 +1,5 @@
 <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" title="Tổng quan" [periodLabel]="dash.data()?.period?.label ?? null"
-  [syncLine]="syncLine()">
+  [syncLine]="syncLine()" [compareLabel]="dash.data()?.compareLabel ?? null">
   @if (dash.data(); as d) {
     @if (noBlocks()) {
     <!-- Contract v1.9 mục 8: Tổng quan chỉ có chỉ tiêu, báo cáo Container và RoRo mà vai trò được xem. -->

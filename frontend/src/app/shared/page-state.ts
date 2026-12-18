@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, Signal, computed, inject, input } from '@angular/core';
+import { AuthService } from '../core/auth';
 import { errorKind, retryAfterText, toProblem } from '../core/auth-rules';
 import { DashboardState } from '../core/dashboard-state';
 import { formatDate } from '../core/format';
 import { Icon } from './icon';
+import { PrintService } from './print';
 
 /** Phần tối thiểu của 1 resource mà khung trang cần. */
 export interface LoadState {
@@ -35,6 +37,17 @@ export interface LoadState {
           <span>Số liệu đến {{ asOf(m.dataEnd) }}</span>
         </span>
       }
+      @if (hasData() && !blocked()) {
+        <!-- Contract 17.4: in cả màn, ai xem được màn đều in được. -->
+        <button type="button" class="btn page-head__print no-print" (click)="print.printPage()">
+          <app-icon name="printer" [size]="16" />In / PDF
+        </button>
+      }
+      <p class="print-only print-line">
+        @if (compareLabel(); as c) { <span>So với: {{ c }}</span> }
+        <span>Người in: {{ printer() }}</span>
+        <span>In lúc: <span class="print-time"></span></span>
+      </p>
     </div>
 
     @if (blocked(); as b) {
@@ -103,6 +116,15 @@ export class PageState {
   readonly periodLabel = input<string | null>(null);
   /** "Cập nhật lúc …" hoặc "Chưa đồng bộ": chỉ màn đọc số TOS (Tổng quan, Sản lượng) truyền vào. */
   readonly syncLine = input<string | null>(null);
+  /** Nhãn so sánh của response (`compareLabel`), ghi trên đầu trang in. */
+  readonly compareLabel = input<string | null>(null);
+
+  protected readonly print = inject(PrintService);
+  private readonly auth = inject(AuthService);
+  protected readonly printer = computed(() => {
+    const me = this.auth.me();
+    return me ? `${me.fullName} (${me.userName})` : '';
+  });
 
   protected readonly placeholders = [1, 2, 3, 4, 5, 6];
   private readonly state = inject(DashboardState);

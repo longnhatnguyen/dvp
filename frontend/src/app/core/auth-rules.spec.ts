@@ -95,6 +95,8 @@ describe('safeReturnUrl (contract mục 10)', () => {
     assert.equal(safeReturnUrl('/quan-tri/nhat-ky?page=2'), '/quan-tri/nhat-ky?page=2');
     assert.equal(safeReturnUrl('/doi-mat-khau'), '/doi-mat-khau');
     assert.equal(safeReturnUrl('/./tai-chinh'), '/tai-chinh');
+    // v1.15: hết phiên ở màn Yêu thích thì đăng nhập lại về đúng màn đó.
+    assert.equal(safeReturnUrl('/yeu-thich?period=week'), '/yeu-thich?period=week');
   });
   test('chặn chuyển ra ngoài và trang đăng nhập', () => {
     for (const bad of ['//evil.com', '/\\evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', 'evil.com', '', '/dang-nhap',

@@ -7,6 +7,7 @@ import {
 } from '../core/period-rules';
 import { DateInput } from '../shared/date-input';
 import { Icon } from '../shared/icon';
+import { SavedFilters } from './saved-filters';
 
 const COMPARE_LABEL: Record<CompareMode, string> = { prev: 'Kỳ trước', yoy: 'Cùng kỳ' };
 /** Kéo bảng xuống quá số px này thì đóng (bỏ thay đổi). */
@@ -19,7 +20,7 @@ const DRAG_CLOSE = 80;
  */
 @Component({
   selector: 'app-period-sheet',
-  imports: [DateInput, Icon],
+  imports: [DateInput, Icon, SavedFilters],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <dialog #dlg class="sheet" aria-labelledby="ps-title" aria-modal="true" (close)="closed.emit()" (click)="onDialogClick($event)">
@@ -100,6 +101,17 @@ const DRAG_CLOSE = 80;
                 }
               </div>
             </fieldset>
+
+            <!-- Contract 17.1: bộ lọc đã lưu. Mở ngay trong bảng (không mở hộp thoại lồng); "Lưu" lưu bản nháp đang chọn. -->
+            <section class="grp saved">
+              <button type="button" class="saved__toggle" [attr.aria-expanded]="showSaved()" aria-controls="ps-saved" (click)="showSaved.set(!showSaved())">
+                <app-icon name="bookmark" [size]="16" /><span>Bộ lọc đã lưu</span>
+                <app-icon name="chevronDown" [size]="16" class="saved__chev" [class.saved__chev--open]="showSaved()" />
+              </button>
+              @if (showSaved()) {
+                <app-saved-filters id="ps-saved" [selection]="sel()" [compare]="compare()" (applied)="dlg.close()" />
+              }
+            </section>
           </div>
           <footer class="foot">
             <button type="button" class="btn btn--primary btn--block" [disabled]="!!customError()" (click)="apply()">Áp dụng</button>
@@ -178,6 +190,7 @@ export class PeriodSheet {
     return e['date'] ?? e['from'] ?? e['to'] ?? e['year'] ?? e['index'] ?? null;
   });
 
+  protected readonly showSaved = signal(false);
   protected readonly drag = signal(0);
   private dragFrom: number | null = null;
   private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');

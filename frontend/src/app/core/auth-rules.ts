@@ -40,6 +40,8 @@ export function canSync(me: Me | null): boolean {
 export const LOGIN_PATH = '/dang-nhap';
 export const CHANGE_PASSWORD_PATH = '/doi-mat-khau';
 export const FORBIDDEN_PATH = '/khong-co-quyen';
+/** Màn báo cáo yêu thích (contract v1.15 mục 10, 17.3). */
+export const FAVORITES_PATH = '/yeu-thich';
 
 export interface AdminPage {
   area: AdminArea;
@@ -165,9 +167,9 @@ export function safeReturnUrl(raw: unknown): string | null {
   return path + url.search + url.hash;
 }
 
-/** Màn có trong app (trừ trang đăng nhập): trang đầu, 5 màn số liệu, trang quản trị và đồng bộ, đổi mật khẩu. */
+/** Màn có trong app (trừ trang đăng nhập): trang đầu, 5 màn số liệu, Yêu thích, trang quản trị và đồng bộ, đổi mật khẩu. */
 function isKnownPath(path: string): boolean {
-  return path === '/' || path === CHANGE_PASSWORD_PATH || requirementOf(path) !== null;
+  return path === '/' || path === CHANGE_PASSWORD_PATH || path === FAVORITES_PATH || requirementOf(path) !== null;
 }
 
 /** Contract mục 1: "Thử lại sau N phút" (làm tròn lên), dưới 1 phút ghi theo giây. Thiếu số thì không ghi gì. */

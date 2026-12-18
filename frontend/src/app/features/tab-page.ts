@@ -25,7 +25,7 @@ import { ReportCard } from '../shared/report-card';
       </nav>
     }
     <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" [title]="title()" [periodLabel]="dash.data()?.period?.label ?? null"
-      [syncLine]="syncLine()">
+      [syncLine]="syncLine()" [compareLabel]="dash.data()?.compareLabel ?? null">
       @if (dash.data(); as d) {
         @if (noBlocks()) {
           <app-access-empty [screen]="title()" />

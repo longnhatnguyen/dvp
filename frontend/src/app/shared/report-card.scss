@@ -79,3 +79,7 @@
   .zoom { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
   .zoom__body { padding: 12px; }
 }
+
+// Ngôi sao Yêu thích (contract 17.3): đã thêm thì tô đặc, cùng màu nhấn của mục đang chọn; không thêm màu mới.
+.star--on { color: var(--brand-accent); }
+.star--on svg { fill: currentColor; }

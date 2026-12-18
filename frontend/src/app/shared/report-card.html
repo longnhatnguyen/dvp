@@ -6,6 +6,11 @@
       @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
     </div>
     <div class="card__actions">
+      <ng-content select="[cardTools]" />
+      <button type="button" class="icon-btn star" [class.star--on]="favorite()" [attr.aria-pressed]="favorite()"
+        [attr.aria-label]="'Yêu thích: ' + report().title" [title]="favorite() ? 'Bỏ khỏi Yêu thích' : 'Thêm vào Yêu thích'" (click)="toggleFavorite()">
+        <app-icon name="star" />
+      </button>
       <div class="seg" role="group" aria-label="Kiểu hiển thị">
         <button type="button" [class.active]="view() === 'chart'" [attr.aria-pressed]="view() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
           <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
@@ -22,6 +27,9 @@
       @if (canExport()) {
         <button type="button" class="icon-btn" (click)="download()" [disabled]="isEmpty() || loading()" aria-label="Tải file Excel" title="Tải file Excel">
           <app-icon name="download" />
+        </button>
+        <button type="button" class="icon-btn" (click)="printCard()" [disabled]="isEmpty() || loading()" [attr.aria-label]="'In / PDF: ' + report().title" title="In / PDF thẻ này">
+          <app-icon name="printer" />
         </button>
       }
       <button type="button" class="icon-btn" (click)="openZoom()" [disabled]="isEmpty() || loading()" [attr.aria-label]="'Phóng to: ' + report().title">
@@ -45,9 +53,14 @@
     } @else if (isEmpty()) {
       <div class="empty" [style.height.px]="chartHeight()">Chưa có dữ liệu cho kỳ này</div>
     } @else if (view() === 'table') {
-      <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: tableHeight(), rows: cardRows() }" />
+      <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: tableHeight(), rows: printing() ? rows() : cardRows() }" />
     } @else {
       <ng-container *ngTemplateOutlet="chartTpl; context: { $implicit: false }" />
+      @if (printing()) {
+        <!-- In riêng thẻ (contract 17.4): kèm bảng số đầy đủ dưới biểu đồ. -->
+        <h3 class="zoom__sub">Bảng số liệu</h3>
+        <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: null, rows: rows() }" />
+      }
     }
   </div>
 
@@ -69,6 +82,7 @@
         <div class="card__actions">
           @if (canExport()) {
             <button type="button" class="icon-btn" (click)="download()" aria-label="Tải file Excel" title="Tải file Excel"><app-icon name="download" /></button>
+            <button type="button" class="icon-btn" (click)="printCard()" [attr.aria-label]="'In / PDF: ' + report().title" title="In / PDF thẻ này"><app-icon name="printer" /></button>
           }
           <button type="button" class="icon-btn" (click)="closeZoom()" aria-label="Đóng" autofocus><app-icon name="close" /></button>
         </div>

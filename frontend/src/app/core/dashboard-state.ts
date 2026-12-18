@@ -127,17 +127,24 @@ export class DashboardState {
     this.navigate({ ...periodUrl(sel), compare: effectiveCompare(sel.type, compare) === 'prev' ? 'prev' : null });
   }
 
+  /** Áp một bộ lọc đã lưu (contract 17.1): chỉ đổi các khoá kỳ, so sánh trên URL, giữ màn đang xem. */
+  applyQuery(changes: Record<string, string | number | null>): void {
+    this.navigate(changes);
+  }
+
   /**
    * Dữ liệu 1 tab theo bộ lọc hiện tại. Khi đổi bộ lọc, giữ dữ liệu cũ hiển thị mờ cho tới khi có dữ liệu mới.
    * Nếu tải lỗi mạng hoặc 5xx: dữ liệu cũ vẫn hiển thị mờ, còn PageState báo lỗi và cho thử lại, để số của kỳ cũ
    * không bị tưởng là số của kỳ mới. Gặp 401 hoặc 403 thì xoá số cũ, interceptor lo điều hướng.
    * Trạng thái tải gộp cả /api/meta: meta lỗi thì báo lỗi và thử lại meta, thay vì kẹt mãi ở khung xương.
    */
-  dashboard(tab: Signal<TabId>) {
+  dashboard(tab: Signal<TabId | null>) {
     const resource = httpResource<Dashboard>(() => {
       const sel = this.selection();
-      if (!sel) return undefined;
-      return { url: `/api/dashboard/${tab()}`, params: periodParams(sel, this.compare()) };
+      const t = tab();
+      // Tab null: chưa cần số của tab này (màn Yêu thích chỉ gọi tab có báo cáo yêu thích, contract 17.3).
+      if (!sel || !t) return undefined;
+      return { url: `/api/dashboard/${t}`, params: periodParams(sel, this.compare()) };
     });
     // 400 theo trường: đưa lên bộ lọc để hiện cạnh ô (contract 15.1). Có số mới hoặc lỗi khác thì xoá.
     effect(() => {

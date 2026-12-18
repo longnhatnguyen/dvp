@@ -738,3 +738,48 @@ select.input {
     .tile__name { font-weight: 600; color: var(--text-1); }
   }
 }
+
+// ===== In / PDF (contract v1.15 mục 17.4) =====
+// Dòng chỉ có trên giấy: so sánh, người in, thời điểm in (page-state.ts).
+.print-only { display: none; }
+.page-head__print { margin-left: auto; }
+.page-head__meta ~ .page-head__print { margin-left: 0; }
+
+// Bố cục trang in. Dùng cho `@media print` và cho lớp `print-measure` (echart.ts bật tạm để đo khung biểu đồ theo khổ in).
+@mixin print-layout {
+  .sidebar, .topbar, .skip-link, .notice-region, .no-print, .card__actions, .card__foot, .subnav,
+  .loading-bar, .page-head__busy, .error-box--stale { display: none !important; }
+  // !important: các luật này đè style riêng của component (thuộc tính _ngcontent làm độ ưu tiên cao hơn).
+  .shell { display: block !important; }
+  .content { padding: 0 !important; }
+  .print-only { display: block; }
+  .kpi-grid, .ov-kpis, .kpi-grid--fixed { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  .report-grid, .overview-reports { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .table-wrap { max-height: none !important; overflow: visible; }
+  // In riêng một thẻ: chỉ giữ đầu trang và thẻ đó (cùng tổ tiên của nó), thẻ trải hết bề ngang.
+  body.print-one .page-body *:not(.print-target, .print-target *, :has(.print-target)) { display: none !important; }
+  body.print-one :is(.report-grid, .overview-reports) { display: block !important; }
+}
+
+html.print-measure {
+  @include print-layout;
+  // Khổ A4 ngang trừ lề 10mm mỗi bên (khớp @page bên dưới).
+  body { width: 277mm; }
+}
+
+@media print {
+  @include print-layout;
+  @page { size: A4 landscape; margin: 10mm; }
+  html, body { background: #fff; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .page-head { margin-bottom: 8px; }
+  .print-line { display: flex; flex-wrap: wrap; gap: 2px 16px; width: 100%; margin: 0; font-size: 12px; color: var(--text-2); }
+  .card, .fav-item { break-inside: avoid; box-shadow: none; }
+  // In riêng một thẻ: thẻ kèm bảng số dài hơn một trang, cho ngắt trang trong thẻ nhưng không cắt ngang biểu đồ.
+  body.print-one :is(.card, .fav-item) { break-inside: auto; }
+  .chart, .data-table tr { break-inside: avoid; }
+  .kpi-grid, .ov-kpis { break-inside: avoid; }
+  .page-body.stale { opacity: 1; }
+  .chart svg { max-width: 100%; height: auto; }
+  .data-table { font-size: 11px; }
+}
