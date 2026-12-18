@@ -3,9 +3,12 @@
 .card { height: 100%; display: flex; flex-direction: column; transition: box-shadow 0.3s, border-color 0.15s; }
 .card.is-target { box-shadow: 0 0 0 2px var(--brand-accent); }
 
-.card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.card__titles { min-width: 0; flex: 1 1 180px; }
-.card__actions { margin-left: auto; }
+/* Một bố cục cho mọi thẻ (user 18/12): tiêu đề bên trái (xuống dòng nếu dài), hàng nút luôn ở góc phải cùng hàng.
+   Thẻ hẹp thì nút Biểu đồ/Bảng chỉ còn icon; chỉ màn rất hẹp mới cho hàng nút xuống dưới. */
+.card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.card__titles { min-width: 0; flex: 1 1 0; }
+.card__actions { margin-left: auto; flex: none; }
+@container (max-width: 400px) { .card__head { flex-wrap: wrap; } }
 .card__foot { display: flex; justify-content: flex-end; margin-top: 8px; }
 .card__title { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-1); }
 .card__scope { font-weight: 400; color: var(--text-3); }
@@ -35,7 +38,7 @@
 .card__gap { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--text-3); }
 .card__gap-swatch { width: 12px; height: 10px; border-radius: 2px; background: var(--border); flex: none; }
 
-@container (max-width: 560px) { .seg__label { display: none; } }
+@container (max-width: 720px) { .seg__label { display: none; } }
 
 .thresholds {
   list-style: none; margin: 0 0 8px; padding: 0;
@@ -83,5 +86,6 @@
 }
 
 // Ngôi sao Yêu thích (contract 17.3): đã thêm thì tô đặc, cùng màu nhấn của mục đang chọn; không thêm màu mới.
-.star--on { color: var(--brand-accent); }
-.star--on svg { fill: currentColor; }
+.star--on, .star--on:hover:not(:disabled) { color: var(--brand-accent); }
+/* svg nằm trong component app-icon: phải ::ng-deep thì mới tô được (trước đây chỉ có viền). */
+.star--on ::ng-deep svg { fill: currentColor; }
