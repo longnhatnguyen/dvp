@@ -31,9 +31,9 @@ public sealed class RbacAdminTests(DvpApiFactory factory, ITestOutputHelper outp
 
         var leaves = Leaves(tree).ToList();
         Assert.Equal(Rbac.All, leaves);
-        Assert.Equal(49, leaves.Count);
+        Assert.Equal(52, leaves.Count);
         Assert.DoesNotContain(leaves, c => c.StartsWith("bulk", StringComparison.Ordinal));
-        // Bất biến của luật chống leo thang: chỉ 3 mã quản trị bắt đầu bằng "admin:".
+        // Bất biến của luật chống leo thang: chỉ 6 mã quản trị (v1.16) bắt đầu bằng "admin:".
         Assert.Equal(Rbac.AdminCodes, leaves.Where(c => c.StartsWith("admin:", StringComparison.Ordinal)));
 
         // Mọi mã lá validate nhận (2 phạm vi Nhân sự không đi cùng nhau được nên tách 2 vai trò).
@@ -140,7 +140,7 @@ public sealed class RbacAdminTests(DvpApiFactory factory, ITestOutputHelper outp
         }
     }
 
-    /// <summary>Test bắt buộc #11: tài khoản có cả 49 mã, tổng độ dài header Set-Cookie sau đăng nhập dưới 8 KB.</summary>
+    /// <summary>Test bắt buộc #11: tài khoản có cả 52 mã (v1.16), tổng độ dài header Set-Cookie sau đăng nhập dưới 8 KB.</summary>
     [Fact]
     public async Task Session_cookie_with_every_permission_stays_small()
     {

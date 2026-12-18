@@ -29,14 +29,20 @@ public sealed record AppPaths(string DataDirectory, string KeysDirectory, string
     }
 }
 
-/// <summary>Thêm vào cookie phiên: họ tên, mã phòng, cờ phải đổi mật khẩu. Vai trò và quyền (perm) do lớp cha thêm.</summary>
-public sealed class AppClaimsPrincipalFactory(
-    UserManager<AppUser> userManager, RoleManager<AppRole> roleManager, IOptions<IdentityOptions> options)
-    : UserClaimsPrincipalFactory<AppUser, AppRole>(userManager, roleManager, options)
+/// <summary>
+/// Claims của cookie phiên: id, tên, security stamp (lớp cha); vai trò và quyền hiệu lực (<see cref="EffectiveAccess"/>, gồm cả vai trò
+/// qua nhóm, contract v1.16 mục 18.5); họ tên, mã phòng, cờ phải đổi mật khẩu. Chạy khi đăng nhập và mỗi lần làm mới claims (≤ 1 phút),
+/// nên đổi nhóm, thành viên, vai trò của nhóm có hiệu lực trên phiên đang mở mà không huỷ phiên.
+/// </summary>
+public sealed class AppClaimsPrincipalFactory(UserManager<AppUser> userManager, IOptions<IdentityOptions> options, AuthDbContext db)
+    : UserClaimsPrincipalFactory<AppUser>(userManager, options)
 {
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(AppUser user)
     {
         var identity = await base.GenerateClaimsAsync(user);
+        var access = await EffectiveAccess.LoadAsync(db, user.Id);
+        foreach (var role in access.RoleNames) identity.AddClaim(new Claim(Options.ClaimsIdentity.RoleClaimType, role));
+        foreach (var permission in access.Permissions) identity.AddClaim(new Claim(AppClaims.Permission, permission));
         identity.AddClaim(new Claim(AppClaims.FullName, user.FullName));
         if (!string.IsNullOrEmpty(user.DepartmentCode))
             identity.AddClaim(new Claim(AppClaims.Department, user.DepartmentCode));
@@ -72,14 +78,66 @@ public sealed class AppSignInManager(
 }
 
 /// <summary>
+/// Đếm lần nhập sai theo cài đặt bảo mật đang lưu (contract v1.16 mục 18.1) thay cho IdentityOptions cố định lúc khởi động:
+/// số lần sai và thời gian khoá áp cho lần sai kế tiếp; khoá đang có giữ hạn cũ. Cùng thứ tự bước với bản gốc của Identity
+/// (tăng bộ đếm; đủ ngưỡng thì đặt hạn khoá và xoá bộ đếm; lưu 1 lần). Login và change-password đều đi qua hàm này (chung bộ đếm, mục 5).
+/// </summary>
+public sealed class AppUserManager(
+    IUserStore<AppUser> store,
+    IOptions<IdentityOptions> optionsAccessor,
+    IPasswordHasher<AppUser> passwordHasher,
+    IEnumerable<IUserValidator<AppUser>> userValidators,
+    IEnumerable<IPasswordValidator<AppUser>> passwordValidators,
+    ILookupNormalizer keyNormalizer,
+    IdentityErrorDescriber errors,
+    IServiceProvider services,
+    ILogger<UserManager<AppUser>> logger,
+    SecuritySettingsStore settings)
+    : UserManager<AppUser>(store, optionsAccessor, passwordHasher, userValidators, passwordValidators, keyNormalizer, errors, services, logger)
+{
+    public override async Task<IdentityResult> AccessFailedAsync(AppUser user)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(user);
+        var lockoutStore = Store as IUserLockoutStore<AppUser>
+            ?? throw new NotSupportedException("Store không hỗ trợ khoá tạm.");
+        var current = await settings.GetAsync(CancellationToken);
+        var count = await lockoutStore.IncrementAccessFailedCountAsync(user, CancellationToken);
+        if (count >= current.LockoutAttempts)
+        {
+            await lockoutStore.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.Add(current.Lockout), CancellationToken);
+            await lockoutStore.ResetAccessFailedCountAsync(user, CancellationToken);
+        }
+        return await UpdateUserAsync(user);
+    }
+}
+
+/// <summary>
 /// Như SecurityStampValidator của Identity, chỉ khác khi stamp đã cũ: từ chối phiên nhưng KHÔNG gửi Set-Cookie xoá.
 /// Bản gốc gọi SignOut, nên một request cũ còn đang bay ngay sau khi người dùng đổi mật khẩu sẽ xoá mất cookie mới.
 /// Tài khoản bị khoá hoặc không còn thì vẫn xoá cookie.
 /// </summary>
 public sealed class AppSecurityStampValidator(
-    IOptions<SecurityStampValidatorOptions> options, SignInManager<AppUser> signInManager, ILoggerFactory logger)
+    IOptions<SecurityStampValidatorOptions> options, SignInManager<AppUser> signInManager, ILoggerFactory logger, SecuritySettingsStore settings)
     : SecurityStampValidator<AppUser>(options, signInManager, logger)
 {
+    /// <summary>
+    /// Làm mới claims cấp lại cookie (lớp cha đặt ShouldRenew). Cookie handler giữ khoảng ExpiresUtc − IssuedUtc của vé khi cấp lại, nên:
+    /// phiên không trượt (vé AllowRefresh = false, hoặc cài đặt vừa tắt trượt) đặt IssuedUtc = bây giờ để giữ nguyên hạn tuyệt đối;
+    /// phiên trượt lấy khoảng theo <c>sessionMinutes</c> đang lưu (contract v1.16 mục 18.1: cookie cấp sau khi lưu có hạn mới).
+    /// Không làm vậy thì phiên "không trượt" vẫn được gia hạn mỗi phút qua đường làm mới claims.
+    /// </summary>
+    protected override async Task SecurityStampVerified(AppUser user, Microsoft.AspNetCore.Authentication.Cookies.CookieValidatePrincipalContext context)
+    {
+        await base.SecurityStampVerified(user, context);
+        var current = await settings.GetAsync(context.HttpContext.RequestAborted);
+        var now = TimeProvider.GetUtcNow();
+        if (context.Properties.AllowRefresh == false || !current.SlidingSession)
+            context.Properties.IssuedUtc = now;
+        else if (context.Properties.IssuedUtc is { } issued)
+            context.Properties.ExpiresUtc = issued + current.Session;
+    }
+
     public override async Task ValidateAsync(Microsoft.AspNetCore.Authentication.Cookies.CookieValidatePrincipalContext context)
     {
         var issuedUtc = context.Properties.IssuedUtc;
@@ -137,6 +195,7 @@ public static class AuthSetup
             })
             .AddRoles<AppRole>()
             .AddEntityFrameworkStores<AuthDbContext>()
+            .AddUserManager<AppUserManager>()
             .AddSignInManager<AppSignInManager>()
             .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>()
             .AddErrorDescriber<VietnameseIdentityErrorDescriber>()
@@ -150,8 +209,28 @@ public static class AuthSetup
             o.Cookie.HttpOnly = true;
             o.Cookie.SameSite = SameSiteMode.Strict;
             o.Cookie.SecurePolicy = securePolicy;
-            o.ExpireTimeSpan = TimeSpan.FromMinutes(60);
+            // Mặc định khi chưa lưu cài đặt. Hạn thật của từng vé đặt ở OnSigningIn theo cài đặt bảo mật (contract v1.16 mục 18.1).
+            o.ExpireTimeSpan = SecuritySettings.Default.Session;
             o.SlidingExpiration = true;
+            // Mọi đường cấp cookie mới (đăng nhập, đổi mật khẩu) tính hạn từ bây giờ theo cài đặt đang lưu; AllowRefresh = false tắt trượt
+            // cho riêng vé này. RefreshSignInAsync (đổi mật khẩu) truyền lại IssuedUtc của vé cũ nên phải đặt lại ở đây.
+            o.Events.OnSigningIn = async ctx =>
+            {
+                var current = await ctx.HttpContext.RequestServices.GetRequiredService<SecuritySettingsStore>().GetAsync(ctx.HttpContext.RequestAborted);
+                var now = (ctx.Options.TimeProvider ?? TimeProvider.System).GetUtcNow();
+                ctx.Properties.IssuedUtc = now;
+                ctx.Properties.ExpiresUtc = now + current.Session;
+                ctx.Properties.AllowRefresh = current.SlidingSession;
+            };
+            // Gia hạn trượt: tắt trượt sau khi vé được cấp thì thôi gia hạn; có gia hạn thì lấy thời hạn đang lưu (cookie handler giữ khoảng
+            // ExpiresUtc − IssuedUtc của vé, nên đổi ExpiresUtc ở đây là đổi thời hạn của cookie cấp lại).
+            o.Events.OnCheckSlidingExpiration = async ctx =>
+            {
+                if (!ctx.ShouldRenew) return;
+                var current = await ctx.HttpContext.RequestServices.GetRequiredService<SecuritySettingsStore>().GetAsync(ctx.HttpContext.RequestAborted);
+                if (!current.SlidingSession) ctx.ShouldRenew = false;
+                else if (ctx.Properties.IssuedUtc is { } issued) ctx.Properties.ExpiresUtc = issued + current.Session;
+            };
             // Đây là API: trả 401/403 kèm ProblemDetails, không chuyển hướng sang trang đăng nhập.
             // Giữ nguyên Events.OnValidatePrincipal (kiểm security stamp) do AddIdentityCookies gắn.
             o.Events.OnRedirectToLogin = ctx => ApiProblem.WriteAsync(ctx.HttpContext, StatusCodes.Status401Unauthorized,
@@ -214,6 +293,7 @@ public static class AuthSetup
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AuditLog>();
         services.AddSingleton<AccountLocks>();
+        services.AddSingleton<SecuritySettingsStore>();
         return builder;
     }
 

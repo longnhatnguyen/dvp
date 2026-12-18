@@ -21,7 +21,8 @@ internal static class RoleAdmin
     public static void Map(RouteGroupBuilder admin)
     {
         admin.MapGet("/roles", async (ISender sender) => Results.Ok(await sender.Send(new ListRolesQuery())))
-            .RequirePermission(Permissions.AdminUsers, Permissions.AdminRoles);
+            // v1.16: admin:groups chỉ được đọc để chọn vai trò cho nhóm; ghi vẫn cần admin:roles.
+            .RequirePermission(Permissions.AdminUsers, Permissions.AdminRoles, Permissions.AdminGroups);
         admin.MapPost("/roles", async (RoleRequest? body, AdminActor actor, ISender sender) =>
                 (await sender.Send(new CreateRoleCommand(body, actor))).ToResult(created => Results.Created((string?)null, created)))
             .RequirePermission(Permissions.AdminRoles);
@@ -96,8 +97,8 @@ internal static class RoleAdmin
     internal static IdentityRoleClaim<string> NewClaim(string roleId, string permission) =>
         new() { RoleId = roleId, ClaimType = AppClaims.Permission, ClaimValue = permission };
 
-    internal static RoleDto ToDto(AppRole role, IReadOnlyList<string> permissions, int userCount) =>
-        new(role.Id, role.Name ?? "", role.Description, permissions, userCount, role.IsSystem, role.ConcurrencyStamp ?? "");
+    internal static RoleDto ToDto(AppRole role, IReadOnlyList<string> permissions, int userCount, int groupCount) =>
+        new(role.Id, role.Name ?? "", role.Description, permissions, userCount, role.IsSystem, role.ConcurrencyStamp ?? "", groupCount);
 
     internal static ApiError Stale() => ApiError.Conflict("concurrency_conflict", "Vai trò vừa được người khác sửa. Tải lại rồi thử lại.");
 

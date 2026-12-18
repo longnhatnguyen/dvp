@@ -17,15 +17,21 @@ public static class AdminEndpoints
     public static RouteGroupBuilder MapAdminEndpoints(this RouteGroupBuilder api)
     {
         var admin = api.MapGroup("/admin");
-        admin.MapGet("/departments", (DepartmentCatalog data) => data.Departments.Select(d => new DepartmentDto(d.Code, d.Name)).ToList())
-            .RequirePermission(Permissions.AdminUsers);
         admin.MapGet("/permissions", PermissionCatalog.Tree).RequirePermission(Permissions.AdminRoles);
         admin.MapGet("/audit", async (string? from, string? to, string? user, string? action, string? page, string? pageSize, string? sort,
                 string? dir, ISender sender, CancellationToken ct) =>
                 (await sender.Send(new GetAuditPageQuery(from, to, user, action, page, pageSize, sort, dir), ct)).ToResult(value => Results.Ok(value)))
             .RequirePermission(Permissions.AdminAudit);
+        // Lịch sử đăng nhập (v1.16 mục 18.2): nhật ký lọc sẵn 4 action đăng nhập/đăng xuất, cùng quyền với nhật ký.
+        admin.MapGet("/login-history", async (string? from, string? to, string? user, string? result, string? page, string? pageSize,
+                string? sort, string? dir, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new GetLoginHistoryQuery(from, to, user, result, page, pageSize, sort, dir), ct)).ToResult(value => Results.Ok(value)))
+            .RequirePermission(Permissions.AdminAudit);
         UserAdmin.Map(admin);
         RoleAdmin.Map(admin);
+        OrgAdmin.Map(admin);
+        GroupAdmin.Map(admin);
+        SettingsAdmin.Map(admin);
         return admin;
     }
 }
@@ -84,7 +90,21 @@ internal static class AdminProblems
                 select c.Id).AnyAsync();
     }
 
-    /// <summary>Tài khoản có giữ vai trò hệ thống không.</summary>
+    /// <summary>
+    /// Trong các tài khoản (theo id) có ai đang giữ quyền admin:* không. Chỉ xét vai trò gán thẳng: nhóm không mang quyền quản trị
+    /// (contract v1.16 mục 18.5), và "đang giữ quyền quản trị" phải là trạng thái người giữ vai trò hệ thống kiểm soát được.
+    /// </summary>
+    public static Task<bool> AnyUserHasAdminPermissionAsync(AuthDbContext db, IReadOnlyCollection<string> userIds) =>
+        (from ur in db.UserRoles
+         join c in db.RoleClaims on ur.RoleId equals c.RoleId
+         where userIds.Contains(ur.UserId) && c.ClaimType == AppClaims.Permission && c.ClaimValue!.StartsWith("admin:")
+         select c.Id).AnyAsync();
+
+    /// <summary>Trong các vai trò (theo id) có vai trò nào mang quyền admin:* không.</summary>
+    public static Task<bool> AnyRoleIdHasAdminPermissionAsync(AuthDbContext db, IReadOnlyCollection<string> roleIds) =>
+        db.RoleClaims.AnyAsync(c => roleIds.Contains(c.RoleId) && c.ClaimType == AppClaims.Permission && c.ClaimValue!.StartsWith("admin:"));
+
+    /// <summary>Tài khoản có giữ vai trò hệ thống không (chỉ vai trò gán thẳng, không tính nhóm).</summary>
     public static Task<bool> HoldsSystemRoleAsync(AuthDbContext db, string userId) =>
         (from ur in db.UserRoles
          join r in db.Roles on ur.RoleId equals r.Id

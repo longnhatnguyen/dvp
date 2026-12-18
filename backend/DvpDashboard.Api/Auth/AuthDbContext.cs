@@ -1,3 +1,4 @@
+using DvpDashboard.Api.Admin;
 using DvpDashboard.Api.Features.Me;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -12,6 +13,9 @@ public sealed class AppUser : IdentityUser
 
     /// <summary>Mã phòng (contract mục 3), null nếu không thuộc phòng nào.</summary>
     public string? DepartmentCode { get; set; }
+
+    /// <summary>Mã chức vụ (contract v1.16 mục 18.4), null nếu chưa gán. Không mang quyền.</summary>
+    public string? PositionCode { get; set; }
 
     /// <summary>Admin đã khoá. Khác với khoá tạm do nhập sai mật khẩu (<see cref="IdentityUser{TKey}.LockoutEnd"/>).</summary>
     public bool IsDisabled { get; set; }
@@ -54,6 +58,9 @@ public sealed class AuditEntry
     public string Action { get; set; } = "";
     public string Detail { get; set; } = "";
     public string? Ip { get; set; }
+
+    /// <summary>(v1.16) User-Agent của request, đã bỏ ký tự điều khiển, cắt <see cref="AuditLog.UserAgentMaxLength"/>; null khi không có request.</summary>
+    public string? UserAgent { get; set; }
 }
 
 public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : IdentityDbContext<AppUser, AppRole, string>(options)
@@ -64,6 +71,11 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : Ide
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<SavedFilter> SavedFilters => Set<SavedFilter>();
     public DbSet<FavoriteReport> FavoriteReports => Set<FavoriteReport>();
+    public DbSet<Position> Positions => Set<Position>();
+    public DbSet<UserGroup> Groups => Set<UserGroup>();
+    public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
+    public DbSet<GroupRole> GroupRoles => Set<GroupRole>();
+    public DbSet<SecuritySettingsRecord> SecuritySettings => Set<SecuritySettingsRecord>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -74,6 +86,8 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : Ide
         {
             e.Property(u => u.FullName).HasMaxLength(100);
             e.Property(u => u.DepartmentCode).HasMaxLength(16);
+            e.Property(u => u.PositionCode).HasMaxLength(16);
+            e.HasOne<Position>().WithMany().HasForeignKey(u => u.PositionCode).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<AppRole>(e => e.Property(r => r.Description).HasMaxLength(200));
@@ -84,6 +98,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : Ide
             e.Property(a => a.Action).HasMaxLength(32);
             e.Property(a => a.Detail).HasMaxLength(AuditLog.DetailMaxLength);
             e.Property(a => a.Ip).HasMaxLength(64);
+            e.Property(a => a.UserAgent).HasMaxLength(AuditLog.UserAgentMaxLength);
             e.HasIndex(a => a.AtUtc);
         });
 
@@ -103,6 +118,52 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : Ide
             e.HasKey(f => new { f.UserId, f.ReportId });
             e.Property(f => f.ReportId).HasMaxLength(64).IsUnicode(false);
             e.HasOne<AppUser>().WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Quản trị bổ sung (contract v1.16 mục 18).
+        builder.Entity<Position>(e =>
+        {
+            e.HasKey(p => p.Code);
+            e.Property(p => p.Code).HasMaxLength(OrgCatalogRules.CodeMaxLength);
+            e.Property(p => p.Name).HasMaxLength(OrgCatalogRules.NameMaxLength);
+        });
+
+        builder.Entity<UserGroup>(e =>
+        {
+            e.ToTable("Groups");
+            e.Property(g => g.Id).HasMaxLength(36);
+            e.Property(g => g.Name).HasMaxLength(GroupRules.NameMaxLength);
+            e.Property(g => g.NameNormalized).HasMaxLength(GroupRules.NameMaxLength).UseCollation("Latin1_General_100_BIN2");
+            e.Property(g => g.Description).HasMaxLength(GroupRules.DescriptionMaxLength);
+            e.Property(g => g.ConcurrencyStamp).HasMaxLength(36).IsConcurrencyToken();
+            e.HasIndex(g => g.NameNormalized).IsUnique();
+        });
+
+        // Xoá nhóm hoặc xoá tài khoản thì xoá thành viên theo. Vai trò thì không: xoá vai trò đang gắn nhóm trả 409 role_in_use trước.
+        builder.Entity<GroupMember>(e =>
+        {
+            e.HasKey(m => new { m.GroupId, m.UserId });
+            e.Property(m => m.GroupId).HasMaxLength(36);
+            e.HasOne<UserGroup>().WithMany().HasForeignKey(m => m.GroupId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(m => m.UserId);
+        });
+
+        builder.Entity<GroupRole>(e =>
+        {
+            e.HasKey(r => new { r.GroupId, r.RoleId });
+            e.Property(r => r.GroupId).HasMaxLength(36);
+            e.HasOne<UserGroup>().WithMany().HasForeignKey(r => r.GroupId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<AppRole>().WithMany().HasForeignKey(r => r.RoleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(r => r.RoleId);
+        });
+
+        builder.Entity<SecuritySettingsRecord>(e =>
+        {
+            e.ToTable("SecuritySettings");
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.UpdatedBy).HasMaxLength(AuditLog.UserNameMaxLength);
+            e.Property(s => s.ConcurrencyStamp).HasMaxLength(36).IsConcurrencyToken();
         });
     }
 }

@@ -36,6 +36,11 @@ public sealed class UpdateRoleHandler(RoleManager<AppRole> roles, AuthDbContext 
             if ((oldPermissions.Any(RoleAdmin.IsAdminPermission) || input.Permissions.Any(RoleAdmin.IsAdminPermission))
                 && !await AdminProblems.HoldsSystemRoleAsync(db, command.Actor.Id))
                 return AdminProblems.AdminRoleNeedsSystem();
+            // Quyền quản trị không bao giờ đi qua nhóm (contract v1.16 mục 18.5): vai trò đang gắn với nhóm thì không nhận quyền admin:*.
+            // Khác 403 ở trên: đây là trạng thái của vai trò, người giữ vai trò hệ thống cũng bị chặn cho tới khi gỡ vai trò khỏi các nhóm.
+            if (input.Permissions.Any(RoleAdmin.IsAdminPermission) && await db.GroupRoles.AnyAsync(gr => gr.RoleId == role.Id, cancellationToken))
+                return ApiError.Conflict("role_in_group",
+                    "Vai trò đang gắn với nhóm người dùng nên không nhận quyền quản trị. Gỡ vai trò khỏi các nhóm trước.");
             // Vai trò nhận thêm quyền admin:* thì mọi tài khoản đang giữ nó cũng nhận: không cho khi có tài khoản mà mật khẩu do người
             // không giữ vai trò hệ thống cấp (người đó đăng nhập thay được, I1-bis). Tính cả tài khoản bị khoá, vì mở khoá không đi qua bước kiểm này.
             if (input.Permissions.Any(p => RoleAdmin.IsAdminPermission(p) && !oldPermissions.Contains(p)))
@@ -67,6 +72,7 @@ public sealed class UpdateRoleHandler(RoleManager<AppRole> roles, AuthDbContext 
         await audit.WriteAsync(command.Actor.Ip, "role.update", command.Actor.UserName,
             $"Sửa vai trò '{role.Name}': {(changes.Count == 0 ? "chỉ sửa mô tả hoặc không đổi gì" : string.Join("; ", changes))}.");
         var userCount = await db.UserRoles.CountAsync(ur => ur.RoleId == role.Id);
-        return RoleAdmin.ToDto(role, input.Permissions, userCount);
+        var groupCount = await db.GroupRoles.CountAsync(gr => gr.RoleId == role.Id);
+        return RoleAdmin.ToDto(role, input.Permissions, userCount, groupCount);
     }
 }

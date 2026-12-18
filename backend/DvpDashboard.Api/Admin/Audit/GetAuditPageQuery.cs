@@ -63,9 +63,9 @@ public sealed class GetAuditPageHandler(AuthDbContext db) : IQueryHandler<GetAud
         if (paging.IsBeyond(total)) return new AuditPageDto([], total, paging.Page, paging.PageSize);
         var rows = await Ordered(entries, paging)
             .Skip((int)paging.Skip).Take(paging.PageSize)
-            .Select(e => new { e.AtUtc, e.UserName, e.Action, e.Detail, e.Ip })
+            .Select(e => new { e.AtUtc, e.UserName, e.Action, e.Detail, e.Ip, e.UserAgent })
             .ToListAsync(cancellationToken);
-        return new AuditPageDto(rows.Select(e => new AuditDto(IsoTime.Utc(e.AtUtc), e.UserName, e.Action, e.Detail, e.Ip)).ToList(),
+        return new AuditPageDto(rows.Select(e => new AuditDto(IsoTime.Utc(e.AtUtc), e.UserName, e.Action, e.Detail, e.Ip, e.UserAgent)).ToList(),
             total, paging.Page, paging.PageSize);
     }
 
