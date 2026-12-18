@@ -33,8 +33,6 @@
 
     <section class="perms" aria-labelledby="rf-perms-t">
       <h3 id="rf-perms-t" class="perms__title">Quyền xem số liệu</h3>
-      <p class="field__hint">Tick ô của module hay của cột để chọn cả nhánh. Tick Xuất Excel thì tự có quyền Xem; bỏ Xem thì bỏ luôn Xuất Excel.</p>
-
       @if (permErrors().length || (submitted() && shownErrors().permissions)) {
         <div class="alert" role="alert" id="rf-perm-errors" tabindex="-1">
           <app-icon name="critical" [size]="18" />
@@ -49,10 +47,6 @@
       @if (tree(); as t) {
         <app-perm-tree-field [tree]="t" [index]="index()!" [perms]="perms()" [disabled]="readOnly()" [showErrors]="submitted()"
           (permsChange)="setPerms($event)" />
-        <p class="field__hint export-note">
-          <app-icon name="info" [size]="13" />
-          <span>Xuất Excel hiện chỉ ẩn nút tải: người chỉ có quyền Xem vẫn chép được số trên màn hình. Máy chủ chặn thật khi có chức năng xuất ở máy chủ.</span>
-        </p>
       } @else if (treeFailure(); as f) {
         <div class="alert" role="alert">
           <app-icon name="critical" [size]="18" />
@@ -90,9 +84,6 @@
                 {{ p.name }}
                 @if (isLocked(p.code)) { <app-icon name="lock" [size]="14" /> }
               </label>
-            }
-            @if (isSystem()) {
-              <p class="field__hint"><app-icon name="lock" [size]="13" /> Vai trò hệ thống luôn giữ quyền quản lý tài khoản và vai trò, để hệ thống luôn có người quản trị được.</p>
             }
             @if (adminLocked() && !readOnly()) {
               <p class="field__hint"><app-icon name="lock" [size]="13" /> Nhóm này chỉ đọc: chỉ người giữ vai trò hệ thống mới thêm hoặc bỏ quyền quản trị.</p>
