@@ -186,6 +186,23 @@ Giới tính: Nam Dân tộc: Kinh`;
   it('thẻ CCCD: dãy 9 số không nhận, không có docType', () => {
     deepStrictEqual(parseCccdOcr('CĂN CƯỚC CÔNG DÂN\nSố / No: 031234567'), {});
   });
+  it('CCCD có họ tên giống tiêu đề CMND: vẫn là CCCD, giữ đúng tên', () => {
+    for (const name of ['CHUNG MINH NHẬT', 'CHUNG MINH NHÂN', 'TRẦN MINH NHÂN DÂN']) {
+      const t = `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+CĂN CƯỚC CÔNG DÂN
+Số / No.: 001099012345
+Họ và tên / Full name:
+${name}
+Ngày sinh / Date of birth: 15/03/1999`;
+      deepStrictEqual(parseCccdOcr(t), { idNumber: '001099012345', fullName: name, dateOfBirth: '1999-03-15' }, name);
+      // Mất cả tiêu đề "Căn cước": tên vẫn ở dưới dòng số nên không bị coi là tiêu đề CMND.
+      deepStrictEqual(parseCccdOcr(t.replace('CĂN CƯỚC CÔNG DÂN\n', '')), { idNumber: '001099012345', fullName: name, dateOfBirth: '1999-03-15' }, name);
+    }
+  });
+  it('tiêu đề CMND có rác OCR hai đầu vẫn nhận; có chữ Căn cước thì không', () => {
+    strictEqual(parseCccdOcr('G- Ÿ GIẤY CHỨNG MINH NHÂN DÂN ~ ]\nSỐ 031234567').docType, 'CMND');
+    strictEqual(parseCccdOcr('CĂN CƯỚC CÔNG DÂN\nCHỨNG MINH NHÂN DÂN\nSố 031234567').docType, undefined);
+  });
   it('parseCccdOcrAll giữ docType qua các bản', () => {
     strictEqual(parseCccdOcrAll(['xx', cmnd9]).docType, 'CMND');
     strictEqual(mergeOcr({ idNumber: '031234567' }, { docType: 'CMND' }).docType, 'CMND');
@@ -224,7 +241,6 @@ describe('describeChange', () => {
     strictEqual(describeChange("note: '' → 'Giao hàng'"), 'Ghi chú: (trống) → Giao hàng');
     strictEqual(describeChange("fullName: 'A' → 'B'"), 'Họ tên: A → B');
     strictEqual(describeChange('lạ'), 'lạ');
-    strictEqual(describeChange("docType: 'CCCD' → 'CMND'"), 'Loại giấy: CCCD → CMND');
-    strictEqual(describeChange("loại giấy: 'CCCD' → 'CMND'"), "loại giấy: 'CCCD' → 'CMND'");
+    strictEqual(describeChange("loại giấy: 'CCCD' → 'CMND'"), 'Loại giấy: CCCD → CMND');
   });
 });

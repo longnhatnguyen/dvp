@@ -110,9 +110,14 @@ export function parseCccdOcrAll(texts: string[]): Partial<CardFields> {
  * Nhãn khớp không dấu ("Ho va ten", "Full name"...) vì OCR hay mất dấu.
  */
 /** Chữ in hoa của tiêu đề thẻ, không bao giờ là họ tên. */
-const HEADER_WORDS = /cong\s*hoa|chu\s*nghia|viet\s*nam|can\s*cuoc|cong\s*dan|socialist|republic|identity|doc\s*lap|hanh\s*phuc|chung\s*minh\s*nhan|minh\s*nhan\s*dan|giay\s*chung/;
-/** Tiêu đề CMND "CHỨNG MINH NHÂN DÂN" (OCR có thể mất dấu, mất một chữ). */
-const CMND_TITLE = /chung\s*minh\s*nh|minh\s*nhan\s*dan/;
+const HEADER_WORDS = /cong\s*hoa|chu\s*nghia|viet\s*nam|can\s*cuoc|cong\s*dan|socialist|republic|identity|doc\s*lap|hanh\s*phuc|giay\s*chung|^chung\s*minh\s*nhan\s*dan$/;
+/**
+ * Dòng tiêu đề CMND: sau khi bỏ dấu và ký tự rác, gần như chỉ còn "(GIẤY) CHỨNG MINH NHÂN DÂN" (cho phép tối đa 2 cụm rác
+ * ≤2 chữ mỗi đầu). Khớp trọn dòng để họ tên kiểu "CHUNG MINH NHÂN" hay "TRẦN MINH NHÂN DÂN" không bị coi là tiêu đề.
+ */
+const CMND_TITLE = /^(?:[a-z]{1,2} ){0,2}(?:giay )?chung ?minh ?nhan ?dan(?: [a-z]{1,2}){0,2}$/;
+/** Chữ chỉ thẻ Căn cước/CCCD mới có: thấy là không bao giờ là CMND. */
+const CCCD_WORDS = /can\s*cuoc|citizen|identity/;
 
 /**
  * Mặt trước CCCD hoặc CMND (v1.27). CMND: số 9 hoặc 12 chữ số sau "Số", nhãn "Họ tên" (tên dài xuống dòng),
@@ -122,7 +127,10 @@ export function parseCccdOcr(text: string): Partial<CardFields> {
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const folded = lines.map(fold);
   const out: Partial<CardFields> = {};
-  const cmnd = folded.some(l => CMND_TITLE.test(l));
+  // CMND: có dòng tiêu đề CMND nằm trên dòng số giấy (họ tên luôn ở dưới số), và không có chữ của thẻ Căn cước.
+  const titleAt = folded.findIndex(l => CMND_TITLE.test(l.replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()));
+  const numAt = lines.findIndex(l => (l.match(/\d/g)?.length ?? 0) >= 6);
+  const cmnd = titleAt >= 0 && (numAt < 0 || titleAt < numAt) && !folded.some(l => CCCD_WORDS.test(l));
   if (cmnd) out.docType = 'CMND';
   const idOk = (s: string) => (cmnd ? CMND_RE : ID_RE).test(s);
 
@@ -217,12 +225,15 @@ export function formatStay(minutes: number | null): string {
 }
 
 const CHANGE_LABELS: Record<string, string> = {
-  idNumber: 'Số giấy', docType: 'Loại giấy', fullName: 'Họ tên', dateOfBirth: 'Ngày sinh', gender: 'Giới tính', direction: 'Hướng', note: 'Ghi chú',
+  idNumber: 'Số giấy', 'loại giấy': 'Loại giấy', fullName: 'Họ tên', dateOfBirth: 'Ngày sinh', gender: 'Giới tính', direction: 'Hướng', note: 'Ghi chú',
 };
 
-/** Dòng thay đổi của API (`direction: 'in' → 'out'`) thành chữ cho người đọc (`Hướng: Vào → Ra`). Giá trị rỗng là "(trống)". */
+/**
+ * Dòng thay đổi của API (`direction: 'in' → 'out'`) thành chữ cho người đọc (`Hướng: Vào → Ra`). Giá trị rỗng là "(trống)".
+ * Khoá có thể có dấu cách, chữ có dấu (v1.27 `loại giấy: 'CCCD' → 'CMND'`).
+ */
 export function describeChange(change: string): string {
-  const m = /^(\w+): '([\s\S]*)' → '([\s\S]*)'$/.exec(change);
+  const m = /^([^:']+): '([\s\S]*)' → '([\s\S]*)'$/.exec(change);
   if (!m) return change;
   const [, field, before, after] = m;
   const show = (v: string) => (field === 'direction' ? ({ in: 'Vào', out: 'Ra' } as Record<string, string>)[v] ?? v : v) || '(trống)';
