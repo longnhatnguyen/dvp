@@ -26,10 +26,10 @@ public static class AuthSeeder
     private static readonly SampleRole[] SampleRoles =
     [
         new(SystemRoleName, "Quản lý tài khoản, vai trò, xem nhật ký, đồng bộ TOS. Không xem số liệu.",
-            [AdminUsers, AdminRoles, AdminAudit, AdminSettings, AdminOrg, AdminGroups, DataSync, DataTargets], IsSystem: true),
+            [AdminUsers, AdminRoles, AdminAudit, AdminSettings, AdminOrg, AdminGroups, DataSync, DataTargets, GateScan], IsSystem: true),
         // v1.19 mục 20.2: vai trò có container.tp_summary.view thêm mọi mã opc.* và opc.scope.plate; có roro.rr_summary.view thêm mọi
         // mã opr.*, đúng như migration OpsPermissionsV119 làm với DB đã có. v1.20: vai trò có container.tp_summary.view thêm mọi mã gate.*
-        // (migration GatePermissionsV120).
+        // (migration GatePermissionsV120); v1.21 đổi thành gate.gt_history.*, gate.gt_stats.* (GateCccdV121), vai trò hệ thống thêm gate.scan.
         new("Ban Giám đốc", "Xem mọi màn số liệu, lương của mọi phòng.",
             [.. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("opc."), OpcScopePlate, .. LeavesOf("opr."), .. LeavesOf("gate."),
                 .. LeavesOf("finance."), .. LeavesOf("hr.wf_"), HrScopeAll]),
@@ -39,6 +39,8 @@ public static class AuthSeeder
         new("Tài chính – Kế toán", "Màn Tài chính.", [.. LeavesOf("finance.")]),
         new("Nhân sự", "Nhân sự & Lương của mọi phòng.", [.. LeavesOf("hr.wf_"), HrScopeAll]),
         new("Trưởng đơn vị", "Nhân sự & Lương của phòng mình.", [.. LeavesOf("hr.wf_"), HrScopeOwn]),
+        // v1.21 mục 22.2: chỉ ghi lượt vào ra, không xem lịch sử, thống kê hay màn số liệu nào. Chỉ có ở DB mới (migration không tạo vai trò).
+        new("Bảo vệ", "Ghi lượt người vào ra cửa.", [GateScan]),
     ];
 
     /// <summary>Chức vụ mẫu (contract v1.16 mục 18.4), chỉ seed khi bảng chức vụ rỗng; admin sửa hay ngừng dùng thì không tạo lại.</summary>

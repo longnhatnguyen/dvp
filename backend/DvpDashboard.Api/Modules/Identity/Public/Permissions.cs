@@ -40,6 +40,12 @@ public static class Permissions
     /// </summary>
     public const string OpcScopePlate = "opc.scope.plate";
 
+    /// <summary>
+    /// (v1.21 mục 22) Ghi lượt người vào/ra cửa (<c>POST /api/gate/passes</c>, <c>GET /api/gate/passes/last</c>). Mở tab <c>gate</c> nhưng
+    /// không mở <c>overview</c>, không cho xem lịch sử hay thống kê (cần <c>gate.gt_history.view</c>, <c>gate.gt_stats.view</c>).
+    /// </summary>
+    public const string GateScan = "gate.scan";
+
     /// <summary>Phạm vi Nhân sự mọi phòng. Khác <see cref="HrScopeOwn"/>: có cả hai thì tính là mọi phòng (validate không cho lưu cả hai).</summary>
     public const string HrScopeAll = "hr.scope.all";
 

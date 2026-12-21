@@ -35,7 +35,7 @@ public sealed class SeedTests
             Assert.DoesNotContain("Nhân sự", names);
             Assert.DoesNotContain("Khai thác", names);
             Assert.Equal(["container.tp_mix.view"], Json.Strings((await restarted.RoleAsync("Khai thác cảng"))["permissions"]));
-            Assert.Equal(6, names.Count);
+            Assert.Equal(7, names.Count); // 8 vai trò mẫu (v1.21 thêm "Bảo vệ") trừ "Nhân sự" đã xoá
             // Tài khoản demo đã có thì không seed lại, kể cả vai trò của nó.
             using var nhanSu = new ApiSession(second);
             Assert.Equal(["Ban Giám đốc"], Json.Strings((await nhanSu.LoginAsync(Demo.NhanSu, password))["roles"]));

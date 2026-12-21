@@ -1,0 +1,18 @@
+namespace DvpDashboard.Api.Modules.Gate.Contracts;
+
+/// <summary>
+/// Body <c>POST /api/gate/passes</c> (contract v1.21 mục 22.4). Mọi trường là chuỗi để tự kiểm và trả lỗi đúng tên trường,
+/// thay vì để binder trả 400 chung khi ngày sai dạng.
+/// </summary>
+public sealed record PassRequest(string? IdNumber, string? FullName, string? DateOfBirth, string? Gender, string? Direction, string? Note);
+
+public sealed record PassDto(
+    long Id, string IdNumber, string FullName, string? DateOfBirth, string? Gender, string Direction, string? Note, string At, string RecordedBy);
+
+/// <summary>Lượt cuối cho form bảo vệ (contract 22): chỉ đủ để gợi ý Vào/Ra và tự điền; không có ghi chú, người ghi (dữ liệu tối thiểu).</summary>
+public sealed record LastPassDto(string Direction, string At, string FullName, string? DateOfBirth, string? Gender);
+
+public sealed record GateDayDto(string Date, int In, int Out);
+
+public sealed record GateStatsDto(
+    string From, string To, int TotalIn, int TotalOut, int People, int InsideNow, double? AvgStayMinutes, IReadOnlyList<GateDayDto> ByDay);

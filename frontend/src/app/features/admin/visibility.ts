@@ -53,6 +53,8 @@ export function computeVisibility(perms: ReadonlySet<string>, departmentCode: st
   if (sees('opc.pd_')) others.push('opc_period');
   if (sees('opr.now_')) others.push('opr_now');
   if (sees('opr.pd_')) others.push('opr_period');
+  // Gate (contract v1.21): `gate.scan` (ghi lượt, không phải `.view`) cũng mở tab gate, nhưng một mình nó không mở Tổng quan.
+  const gateScanOnly = !sees('gate.') && perms.has('gate.scan');
   if (sees('gate.')) others.push('gate');
   if (sees('hr.') && workforceScope) others.push('workforce');
   if (sees('finance.')) others.push('finance');
@@ -61,13 +63,13 @@ export function computeVisibility(perms: ReadonlySet<string>, departmentCode: st
   if (others.includes('roro')) modules.push('roro');
   if (others.includes('opc_now') || others.includes('opc_period')) modules.push('opc');
   if (others.includes('opr_now') || others.includes('opr_period')) modules.push('opr');
-  if (others.includes('gate')) modules.push('gate');
+  if (others.includes('gate') || gateScanOnly) modules.push('gate');
   if (others.includes('finance')) modules.push('finance');
   if (others.includes('workforce')) modules.push('hr');
   // Thứ tự trang quản trị của contract v1.16 mục 18.6.
   const admin = (['users', 'groups', 'roles', 'org', 'audit', 'settings'] as const).filter(a => perms.has(`admin:${a}`));
   return {
-    tabs: others.length ? ['overview', ...others] : [],
+    tabs: others.length ? ['overview', ...insertGate(others, gateScanOnly)] : gateScanOnly ? ['gate'] : [],
     modules,
     workforceScope,
     admin,
@@ -75,6 +77,13 @@ export function computeVisibility(perms: ReadonlySet<string>, departmentCode: st
     sync: perms.has('data.sync'),
     targets: perms.has('data.targets'),
   };
+}
+
+/** Chèn `gate` đúng thứ tự (trước workforce, finance) khi chỉ có `gate.scan`. */
+function insertGate(tabs: DataTab[], add: boolean): DataTab[] {
+  if (!add) return tabs;
+  const i = tabs.findIndex(t => t === 'workforce' || t === 'finance');
+  return i < 0 ? [...tabs, 'gate'] : [...tabs.slice(0, i), 'gate', ...tabs.slice(i)];
 }
 
 export interface VisibilityDiff {

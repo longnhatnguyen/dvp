@@ -103,6 +103,19 @@ describe('v1.9: màn suy từ mã lá', () => {
     deepStrictEqual(v.modules, ['opr', 'gate', 'finance', 'hr']);
     deepStrictEqual(computeVisibility(new Set(['gate.gt_trucks.export']), null).tabs, []);
   });
+  it('v1.21: chỉ gate.scan thì mở tab gate, không mở Tổng quan', () => {
+    const v = computeVisibility(new Set(['gate.scan']), null);
+    deepStrictEqual(v.tabs, ['gate']);
+    deepStrictEqual(v.modules, ['gate']);
+  });
+  it('v1.21: gate.scan kèm màn khác: gate xếp trước workforce, finance, có Tổng quan', () => {
+    const v = computeVisibility(new Set(['gate.scan', 'finance.fn_summary.view']), null);
+    deepStrictEqual(v.tabs, ['overview', 'gate', 'finance']);
+    deepStrictEqual(v.modules, ['gate', 'finance']);
+  });
+  it('v1.21: gate.gt_history.view mở tab gate kèm Tổng quan', () => {
+    deepStrictEqual(computeVisibility(new Set(['gate.gt_history.view', 'gate.scan']), null).tabs, ['overview', 'gate']);
+  });
   it('mã cũ tab:* không còn mở màn nào', () => {
     deepStrictEqual(computeVisibility(new Set(['tab:throughput', 'tab:workforce:all']), null).tabs, []);
   });

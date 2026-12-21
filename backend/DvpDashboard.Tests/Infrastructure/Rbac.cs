@@ -47,10 +47,9 @@ public static class Rbac
         ("opr.pd_summary", "opr_period", false),
         ("opr.pd_plan", "opr_period", true),
         ("opr.pd_makers", "opr_period", true),
-        // v1.20 mục 21.2 (Đang phát triển, chưa có số liệu).
-        ("gate.gt_summary", "gate", false),
-        ("gate.gt_trucks", "gate", true),
-        ("gate.gt_containers", "gate", true),
+        // v1.21 mục 22.2 (thay 3 nút v1.20). Số liệu qua /api/gate/*, không qua /api/dashboard.
+        ("gate.gt_history", "gate", true),
+        ("gate.gt_stats", "gate", true),
         ("finance.fn_summary", "finance", false),
         ("finance.fn_revenue", "finance", true),
         ("finance.fn_unit", "finance", true),
@@ -66,13 +65,15 @@ public static class Rbac
     public const string OpcScopePlate = "opc.scope.plate";
     /// <summary>(v1.19) Kế hoạch và định mức (nhóm Dữ liệu, sau data.sync).</summary>
     public const string DataTargets = "data.targets";
+    /// <summary>(v1.21) Ghi lượt vào ra (scope của module gate, sau các nút gate).</summary>
+    public const string GateScan = "gate.scan";
     /// <summary>(v1.16 mục 18.6) 6 mã quản trị, 3 mã cuối mới.</summary>
     public static readonly string[] AdminCodes = ["admin:users", "admin:roles", "admin:audit", "admin:settings", "admin:org", "admin:groups"];
 
     /// <summary>95 mã theo thứ tự danh mục (contract mục 4.1, 6; v1.16 mục 18.6; v1.19 mục 20.2; v1.20 mục 21.2): mã ngoài cây đi sau nút của module/nhóm nó.</summary>
     public static readonly string[] All =
     [
-        .. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("opc."), OpcScopePlate, .. LeavesOf("opr."), .. LeavesOf("gate."),
+        .. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("opc."), OpcScopePlate, .. LeavesOf("opr."), .. LeavesOf("gate."), GateScan,
         .. LeavesOf("finance."), .. LeavesOf("hr."),
         ScopeAll, ScopeOwn, DataSync, DataTargets, .. AdminCodes,
     ];

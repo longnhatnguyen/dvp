@@ -36,6 +36,8 @@ public sealed class AccessScope
             .Select(s => s.Tab)
             .ToHashSet(StringComparer.Ordinal);
         if (dataTabs.Count > 0) dataTabs.Add("overview");
+        // v1.21 mục 22.2: gate.scan (bảo vệ ghi lượt) mở màn gate để vào form ghi, nhưng không phải màn số liệu nên không mở overview.
+        if (Has(Codes.GateScan)) dataTabs.Add("gate");
         Tabs = TabOrder.Where(dataTabs.Contains).ToList();
         Modules = PermissionCatalog.Modules.Where(m => m.Screens.Any(s => dataTabs.Contains(s.Tab))).Select(m => m.Code).ToList();
         Permissions = PermissionCatalog.Ordered(_permissions);
@@ -87,7 +89,7 @@ public sealed class AccessScope
         PermissionCatalog.Report(reportId) is { ExportCode: { } export } && Has(export) ? ViewAndExport : ViewOnly;
 
     /// <summary>Có nút "Chỉ tiêu và cảnh báo" của màn <paramref name="tab"/>: mở KPI có màn gốc là màn này, ở mọi màn kể cả Tổng quan.</summary>
-    public bool CanViewSummary(string tab) => PermissionCatalog.Screen(tab) is { } screen && Has(screen.Summary.ViewCode);
+    public bool CanViewSummary(string tab) => PermissionCatalog.Screen(tab) is { } screen && screen.Summary is { } summary && Has(summary.ViewCode);
 
     public static AccessScope From(ClaimsPrincipal user) =>
         new(user.FindAll(AppClaims.Permission).Select(c => c.Value), user.FindFirst(AppClaims.Department)?.Value);

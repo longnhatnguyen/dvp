@@ -1,0 +1,84 @@
+import { HttpClient, httpResource } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { Direction, Gender } from './gate-rules';
+
+/** Contract v1.21: một lượt vào/ra. `at` là giờ server lúc lưu (ISO). */
+export interface PassDto {
+  id: number;
+  idNumber: string;
+  fullName: string;
+  dateOfBirth: string | null;
+  gender: Gender | null;
+  direction: Direction;
+  note: string | null;
+  at: string;
+  recordedBy: string;
+}
+
+/** `GET /passes/last`: chỉ đủ để gợi ý hướng và tự điền (không có ghi chú, người ghi). */
+export type LastPass = Pick<PassDto, 'direction' | 'at' | 'fullName' | 'dateOfBirth' | 'gender'>;
+
+export interface CreatePass {
+  idNumber: string;
+  fullName: string;
+  dateOfBirth?: string;
+  gender?: Gender;
+  direction: Direction;
+  note?: string;
+}
+
+export interface PassPage {
+  items: PassDto[];
+  total: number;
+}
+
+export interface PassQuery {
+  idNumber: string;
+  from: string;
+  to: string;
+  page: number;
+  pageSize: number;
+}
+
+export interface GateStats {
+  from: string;
+  to: string;
+  totalIn: number;
+  totalOut: number;
+  people: number;
+  insideNow: number;
+  avgStayMinutes: number | null;
+  byDay: { date: string; in: number; out: number }[];
+}
+
+const BASE = '/api/gate';
+
+@Injectable({ providedIn: 'root' })
+export class GateApi {
+  private readonly http = inject(HttpClient);
+
+  createPass(body: CreatePass) {
+    return firstValueFrom(this.http.post<PassDto>(`${BASE}/passes`, body));
+  }
+  /** 204 (chưa có lượt nào) thành null. */
+  async lastPass(idNumber: string): Promise<LastPass | null> {
+    const res = await firstValueFrom(this.http.get<LastPass>(`${BASE}/passes/last`, { params: { idNumber }, observe: 'response' }));
+    return res.status === 204 ? null : res.body;
+  }
+  passesResource(query: () => PassQuery | undefined) {
+    return httpResource<PassPage>(() => {
+      const q = query();
+      if (!q) return undefined;
+      const params: Record<string, string | number> = { from: q.from, to: q.to, page: q.page, pageSize: q.pageSize };
+      if (q.idNumber) params['idNumber'] = q.idNumber;
+      return { url: `${BASE}/passes`, params };
+    });
+  }
+  statsResource(range: () => { from: string; to: string } | undefined) {
+    return httpResource<GateStats>(() => {
+      const r = range();
+      return r ? { url: `${BASE}/stats`, params: r } : undefined;
+    });
+  }
+}

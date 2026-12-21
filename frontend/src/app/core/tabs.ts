@@ -21,7 +21,7 @@ export const TABS: TabInfo[] = [
   { id: 'opc_period', path: 'dieu-hanh/container/dinh-ky', label: 'Điều hành Container · Định kỳ', shortLabel: 'Định kỳ', icon: 'anchor' },
   { id: 'opr_now', path: 'dieu-hanh/o-to/hien-tai', label: 'Điều hành Ô tô · Hiện tại', shortLabel: 'Hiện tại', icon: 'car' },
   { id: 'opr_period', path: 'dieu-hanh/o-to/dinh-ky', label: 'Điều hành Ô tô · Định kỳ', shortLabel: 'Định kỳ', icon: 'car' },
-  // Contract v1.20: module Quản lý vào ra, chưa có số (Đang phát triển).
+  // Contract v1.21: module Quản lý vào ra (ghi lượt bằng CCCD, tra cứu, thống kê).
   { id: 'gate', path: 'vao-ra', label: 'Quản lý vào ra', shortLabel: 'Vào ra', icon: 'logIn' },
   { id: 'workforce', path: 'nhan-su', label: 'Nhân sự & Lương', shortLabel: 'Nhân sự', icon: 'users' },
   { id: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet' },
@@ -66,7 +66,7 @@ export const MODULES: readonly ModuleInfo[] = [
   { key: 'roro', module: 'roro', path: 'roro', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['roro'] },
   { key: 'opc', module: 'opc', path: 'dieu-hanh/container', label: 'Điều hành Container', shortLabel: 'ĐH Cont', icon: 'anchor', tabs: ['opc_now', 'opc_period'] },
   { key: 'opr', module: 'opr', path: 'dieu-hanh/o-to', label: 'Điều hành Ô tô', shortLabel: 'ĐH Ô tô', icon: 'car', tabs: ['opr_now', 'opr_period'] },
-  { key: 'gate', module: 'gate', path: 'vao-ra', label: 'Quản lý vào ra', shortLabel: 'Vào ra', icon: 'logIn', tabs: ['gate'], soon: true },
+  { key: 'gate', module: 'gate', path: 'vao-ra', label: 'Quản lý vào ra', shortLabel: 'Vào ra', icon: 'logIn', tabs: ['gate'] },
   { key: 'finance', module: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet', tabs: ['finance'], soon: true },
   { key: 'workforce', module: 'hr', path: 'nhan-su', label: 'Nhân sự', shortLabel: 'Nhân sự', icon: 'users', tabs: ['workforce'], soon: true },
 ];

@@ -35,7 +35,8 @@ public static class PermissionCatalog
     /// <summary><paramref name="Tab"/>: mã màn ở <c>/api/dashboard/{tab}</c>. Màn chỉ để gom nhóm, mã quyền không chứa màn.</summary>
     public sealed record ScreenNode(string Tab, string Name, IReadOnlyList<ReportNode> Reports)
     {
-        public ReportNode Summary => Reports.Single(r => r.IsSummary);
+        /// <summary>Nút "Chỉ tiêu và cảnh báo"; null với màn không có KPI (v1.21: <c>gate</c>).</summary>
+        public ReportNode? Summary => Reports.SingleOrDefault(r => r.IsSummary);
     }
 
     public sealed record NamedCode(string Code, string Name);
@@ -124,16 +125,17 @@ public static class PermissionCatalog
                 Ops("opr.pd_makers", "Sản lượng và tỷ trọng theo hãng xe"),
             ]),
         ]),
-        // v1.20: có mã quyền và màn nhưng chưa có số liệu; /api/dashboard/gate trả 404 như màn lạ (khác bulk: bulk không có mã nào).
+        // v1.21 mục 22: lượt người vào/ra cửa (CCCD), số liệu qua /api/gate/*, không qua /api/dashboard (gate ở đó vẫn 404).
+        // Màn không có nút *_summary (không có KPI). gate.scan là mã thao tác, mở tab gate nhưng không mở overview (AccessScope).
         new("gate", "Quản lý vào ra",
         [
             new("gate", "Quản lý vào ra",
             [
-                new("gate.gt_summary", "Chỉ tiêu", Exportable: false),
-                new("gate.gt_trucks", "Xe vào ra cổng"),
-                new("gate.gt_containers", "Container vào ra cổng"),
+                new("gate.gt_history", "Lịch sử vào ra"),
+                new("gate.gt_stats", "Thống kê vào ra"),
             ]),
-        ]),
+        ],
+        Scope: [new(Permissions.GateScan, "Ghi lượt vào ra")]),
         // Chưa có báo cáo hàng rời: mã không mở gì là mã vô nghĩa admin vẫn tick được (contract mục 4.1).
         new("bulk", "Hàng rời", []),
         new("finance", "Tài chính",

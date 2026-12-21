@@ -91,7 +91,7 @@ public class ArchitectureTests
         Assert.Contains(refs, r => r.From == "Reporting" && r.Target.Name == "AccessScope");
         Assert.Contains(refs, r => r.From == "Reporting" && r.Target.Name == "SyncedFactSource");
         Assert.Contains(refs, r => r.From == "Operations" && r.Target.Name == "PortDbContext");
-        Assert.All(new[] { "Identity", "Ingestion", "Reporting", "Operations", "Shared" },
+        Assert.All(new[] { "Identity", "Ingestion", "Reporting", "Operations", "Gate", "Shared" },
             m => Assert.Contains(Api.GetTypes(), t => ModuleOf(t) == m && t.Name == m + "Module"));
     }
 

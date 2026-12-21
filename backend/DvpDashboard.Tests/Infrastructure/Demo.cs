@@ -51,8 +51,9 @@ public static class Demo
 
     public static readonly Account[] Accounts =
     [
-        new(Admin, null, [SystemRole], [], null, ["users", "roles", "audit", "settings", "org", "groups"], [], [],
-            Ordered([Rbac.DataSync, Rbac.DataTargets, .. Rbac.AdminCodes])),
+        // v1.21 mục 22.2: vai trò hệ thống có gate.scan nên thấy màn gate (không có overview, không module số liệu nào khác).
+        new(Admin, null, [SystemRole], ["gate"], null, ["users", "roles", "audit", "settings", "org", "groups"], [], ["gate"],
+            Ordered([Rbac.GateScan, Rbac.DataSync, Rbac.DataTargets, .. Rbac.AdminCodes])),
         // Tổng quan v1.7 chỉ có Container và RoRo. Quyền của vai trò mẫu theo contract v1.9 mục 4.5.
         // v1.19 mục 20.2: vai trò có container.tp_summary.view nhận mọi mã opc.* và opc.scope.plate; có roro.rr_summary.view nhận opr.*. v1.20: có container.tp_summary.view nhận gate.*.
         new(Bgd, null, ["Ban Giám đốc"], ["overview", "throughput", "roro", "operations", "opc_now", "opc_period", "opr_now", "opr_period", "gate", "workforce", "finance"], "all", [],

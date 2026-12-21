@@ -1,3 +1,4 @@
+using DvpDashboard.Api.Modules.Gate;
 using DvpDashboard.Api.Modules.Identity;
 using DvpDashboard.Api.Modules.Ingestion;
 using DvpDashboard.Api.Modules.Operations;
@@ -10,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddIngestionModule();
 builder.Services.AddReportingModule();
 builder.Services.AddOperationsModule();
+builder.Services.AddGateModule();
 // Mediator (source generator): mỗi màn số liệu và mỗi thao tác quản trị 1 query/command + handler, của mọi module. Log ngoài cùng, rồi kiểm tham số kỳ.
 // Scoped: handler quản trị cần UserManager/AuthDbContext của chính request (cùng unit of work với filter GuardPrivilegedTarget);
 // Singleton sẽ giữ chúng từ root (captive dependency). Lifetime được sinh lúc biên dịch: đổi ở đây là đổi code sinh ra.
@@ -32,9 +34,11 @@ api.MapIdentityEndpoints();
 api.MapIngestionEndpoints();
 api.MapReportingEndpoints();
 api.MapOperationsEndpoints();
+api.MapGateEndpoints();
 
 // DB số liệu cảng trước, DB tài khoản sau (giữ thứ tự cũ).
 await app.Services.InitializeIngestionAsync();
+await app.Services.InitializeGateAsync();
 await app.InitializeIdentityAsync();
 
 app.Run();

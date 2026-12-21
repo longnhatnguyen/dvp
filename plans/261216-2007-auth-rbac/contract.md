@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.20)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.21)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.21 (21/12/2026, plan `plans/261221-1800-gate-cccd`): module Quản lý vào ra thành module thật: bảo vệ ghi lượt người vào/ra cửa bằng CCCD, tra lịch sử, thống kê (mục 22).** Thay 3 nút `gate.*` của v1.20 bằng `gate.gt_history`, `gate.gt_stats`, thêm mã thao tác `gate.scan`; thêm schema `gate`, 4 endpoint `/api/gate/*`. Độc lập TOS và biển số xe. Endpoint cũ không đổi.
 
 **v1.20 (21/12/2026): module Quản lý vào ra (`gate`), trạng thái "Đang phát triển": có mã quyền và màn, chưa có số liệu (mục 21).** Chỉ thêm: module, màn, mã quyền, migration Auth. Endpoint cũ không đổi.
 
@@ -222,9 +224,8 @@ Danh mục cố định trong code (`Auth/PermissionCatalog.cs`). So khớp mã 
 | | | `roro.rr_calls` | Lượt tàu RoRo | ✓ | ✓ | `rr_calls` |
 | | | `roro.rr_mix` | Cơ cấu RoRo theo chiều | ✓ | ✓ | `rr_mix` |
 | | | `roro.rr_operators` | RoRo theo hãng khai thác | ✓ | ✓ | `rr_operators` |
-| `gate` Quản lý vào ra (v1.20, Đang phát triển) | Quản lý vào ra (`gate`) | `gate.gt_summary` | Chỉ tiêu | ✓ | | Chưa có số liệu (mục 21.3) |
-| | | `gate.gt_trucks` | Xe vào ra cổng | ✓ | ✓ | Chưa có số liệu |
-| | | `gate.gt_containers` | Container vào ra cổng | ✓ | ✓ | Chưa có số liệu |
+| `gate` Quản lý vào ra (v1.21, mục 22) | Quản lý vào ra (`gate`) | `gate.gt_history` | Lịch sử vào ra | ✓ | ✓ | `GET /api/gate/passes` (mục 22.4) |
+| | | `gate.gt_stats` | Thống kê vào ra | ✓ | ✓ | `GET /api/gate/stats` (mục 22.4) |
 | `bulk` Hàng rời | — | (chưa có) | Đang phát triển | | | Không mã nào (lý do dưới bảng) |
 | `finance` Tài chính | Tài chính (`finance`) | `finance.fn_summary` | Chỉ tiêu | ✓ | | KPI `revenue`, `revenue_per_teu` |
 | | | `finance.fn_revenue` | Doanh thu | ✓ | ✓ | `fn_revenue` |
@@ -261,7 +262,8 @@ Hợp quyền của mọi vai trò tài khoản có (v1.16: gồm cả vai trò 
 | `workforceScope` | `"all"` nếu có `hr.scope.all`; `"own"` nếu có `hr.scope.own` **và** tài khoản có phòng ban; còn lại `null` |
 | Màn `throughput` / `operations` / `roro` / `finance` xem được | Có ít nhất 1 mã `.view` của màn đó (cột "Màn" ở 4.1) |
 | Màn `workforce` xem được | Có ít nhất 1 mã `hr.*.view` **và** `workforceScope` khác null |
-| `overview` | Có ít nhất 1 màn số liệu khác (như trước v1.9) |
+| Màn `gate` xem được (v1.21) | Có ít nhất 1 mã `gate.*.view`, **hoặc** có `gate.scan` (mục 22.2) |
+| `overview` | Có ít nhất 1 màn số liệu khác (như trước v1.9). Màn `gate` mở chỉ nhờ `gate.scan` **không** tính: người chỉ có `gate.scan` không có `overview` |
 | `tabs` | Các màn xem được, thứ tự `overview, throughput, roro, operations, workforce, finance` (không đổi) |
 | `modules` (v1.9) | Module có ít nhất 1 màn xem được, thứ tự `container, roro, finance, hr`. Không có `bulk` |
 | Báo cáo, KPI, cảnh báo | Mục 8 |
@@ -1364,7 +1366,9 @@ Bảng `port.OpsTargets` (`Key`, `Year`, `Month`, `Value`, `UpdatedBy`, `Updated
 | 6 | `PUT /api/targets`: thiếu quyền 403, thiếu XSRF 400, giá trị sai 400, ghi nhật ký, số ở màn Điều hành đổi ngay |
 | 7 | Chép thô: cột mới có giá trị sau đồng bộ; mốc của 4 bảng được đặt lại để chép lại lịch sử một lần; bảng `BLOCK` chép đủ |
 
-## 21. Quản lý vào ra (v1.20, Đang phát triển)
+## 21. Quản lý vào ra (v1.20, Đang phát triển; **thay bởi mục 22 từ v1.21**)
+
+> v1.21: mã quyền 21.2, test 21.5 và migration `GatePermissionsV120` giữ làm lịch sử; danh mục hiện hành, endpoint và route ở mục 22. Mục 21.3 (`/api/dashboard/gate`, `/api/live/gate` trả 404) vẫn đúng: số liệu vào ra đi qua `/api/gate/*`, không qua `/api/dashboard`. Route `/vao-ra` không còn là trang "Đang phát triển" (22.5).
 
 Module mới cho vào ra cổng cảng. Chưa có nguồn số liệu: có mã quyền và màn để admin phân quyền trước, FE hiện trang "Đang phát triển". Không có số giả.
 
@@ -1400,3 +1404,108 @@ Danh mục: 90 + 5 = **95 mã**. Trên cây, module `gate` đứng sau `opr`, tr
 | 2 | Migration Auth: vai trò có `container.tp_summary.view` nhận đủ `gate.*`; vai trò khác không; chạy lại không trùng; Down xoá `gate.*` |
 | 3 | `me.tabs`, `me.modules` có `gate` đúng thứ tự |
 | 4 | `/api/dashboard/gate`: 404 `not_found` với cả người có và không có quyền |
+
+## 22. Quản lý vào ra: ghi lượt bằng CCCD (v1.21)
+
+Bảo vệ ở cửa ra vào ghi lượt người vào/ra: nhập tay, hoặc chụp ảnh CCCD để trình duyệt đọc mã QR rồi tự điền (sửa được). Có tra lịch sử theo CCCD và thống kê cơ bản. **Độc lập TOS và biển số xe.** Ảnh CCCD không gửi lên server và không lưu; server chỉ nhận các trường chữ.
+
+### 22.1 Dữ liệu (schema `gate`, DbContext riêng `GateDbContext`)
+Bảng `gate.Passes`, mỗi dòng 1 lượt:
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `Id` | bigint identity | |
+| `IdNumber` | varchar(12) | Đúng 12 chữ số |
+| `FullName` | nvarchar(100) | |
+| `DateOfBirth` | date null | |
+| `Gender` | nvarchar(10) null | `"Nam"` hoặc `"Nữ"` |
+| `Direction` | varchar(3) | `"in"` hoặc `"out"` |
+| `Note` | nvarchar(500) null | Lý do vào/ra |
+| `At` | datetimeoffset | Giờ server lúc lưu (UTC). Client không gửi giờ |
+| `RecordedBy` | nvarchar(64) | Tên đăng nhập người ghi |
+
+Chỉ mục `(IdNumber, At)`, `(At)`. Không lưu địa chỉ. Lượt đã ghi không sửa, không xoá qua API.
+
+### 22.2 Mã quyền (thay 21.2)
+| Module | Màn (tab) | Mã | Tên hiển thị | V | X |
+|---|---|---|---|---|---|
+| `gate` Quản lý vào ra | Quản lý vào ra (`gate`) | `gate.gt_history` | Lịch sử vào ra | ✓ | ✓ |
+| | | `gate.gt_stats` | Thống kê vào ra | ✓ | ✓ |
+| | (mã thao tác của module, như `opc.scope.plate`) | `gate.scan` | Ghi lượt vào ra | | |
+
+- Màn `gate` không có nút `*_summary` (không có KPI/cảnh báo).
+- Trên cây quyền (`GET /api/admin/permissions`) `gate.scan` nằm ở `scope` của module `gate`. Thứ tự danh mục: `gate.gt_history.view, gate.gt_history.export, gate.gt_stats.view, gate.gt_stats.export, gate.scan`.
+- Danh mục: 95 − 5 + 5 = **95 mã**.
+- Luật 4.2: có `gate.scan` (dù không có mã `.view` nào) thì `me.tabs` có `gate` và `me.modules` có `gate`, nhưng không vì thế mà có `overview`.
+- **Migration Auth `GateCccdV121`** (khuôn như `GatePermissionsV120`: mã chép cứng, so collation nhị phân, `INSERT … WHERE NOT EXISTS`, vai trò bị đổi mã nhận `ConcurrencyStamp` mới):
+  - vai trò đang có bất kỳ mã `gate.gt_summary.*`, `gate.gt_trucks.*`, `gate.gt_containers.*` nhận đủ `gate.gt_history.view/export`, `gate.gt_stats.view/export`;
+  - xoá 5 mã cũ khỏi mọi vai trò;
+  - vai trò hệ thống (`IsSystem`) nhận thêm `gate.scan`.
+  - Down: vai trò có `gate.gt_history.*` hoặc `gate.gt_stats.*` nhận lại 5 mã v1.20; xoá `gate.gt_history.*`, `gate.gt_stats.*`, `gate.scan` khỏi mọi vai trò.
+- Vai trò mẫu (4.5): Ban Giám đốc, Khai thác có `gate.gt_history.*`, `gate.gt_stats.*`; Quản trị hệ thống thêm `gate.scan`; thêm vai trò mẫu **"Bảo vệ"** chỉ có `gate.scan`.
+
+### 22.3 Giờ, ngày
+- `at` trả ISO 8601 UTC (`…Z`) như mọi thời điểm khác.
+- Ngày (`from`, `to`, `byDay[].date`, `dateOfBirth`) là `yyyy-MM-dd`, theo giờ Việt Nam (+07:00): ngày `D` = `[D 00:00+07, D+1 00:00+07)`.
+
+### 22.4 Endpoint
+Mọi endpoint: cookie phiên (hoặc `X-Api-Key`, mục 19), POST cần XSRF header như các API khác, rate limit `api`. Thiếu phiên: 401 `unauthenticated`; thiếu quyền: 403 `forbidden`. Lỗi dữ liệu: 400 `validation` với `errors` theo tên trường.
+
+**`POST /api/gate/passes`** — cần `gate.scan`.
+
+Body:
+```json
+{ "idNumber": "001090012345", "fullName": "Nguyễn Văn A", "dateOfBirth": "1990-05-01", "gender": "Nam", "direction": "in", "note": "Giao hàng" }
+```
+
+| Trường | Luật |
+|---|---|
+| `idNumber` | Bắt buộc, đúng 12 chữ số `0-9` (bỏ khoảng trắng 2 đầu) |
+| `fullName` | Bắt buộc, 1–100 ký tự sau khi bỏ khoảng trắng 2 đầu |
+| `dateOfBirth` | Tuỳ chọn, `yyyy-MM-dd`, không sau hôm nay (giờ VN), từ năm 1900 |
+| `gender` | Tuỳ chọn, `"Nam"` hoặc `"Nữ"` |
+| `direction` | Bắt buộc, `"in"` hoặc `"out"` (bảo vệ chọn tay, server không tự suy) |
+| `note` | Tuỳ chọn, ≤ 500 ký tự; chuỗi rỗng lưu là null |
+
+Trả **201** + `PassDto`:
+```json
+{ "id": 1, "idNumber": "001090012345", "fullName": "Nguyễn Văn A", "dateOfBirth": "1990-05-01", "gender": "Nam", "direction": "in", "note": "Giao hàng", "at": "2026-12-21T03:00:00Z", "recordedBy": "baove1" }
+```
+Không chống ghi trùng: mỗi POST là 1 lượt (bảo vệ bấm 2 lần thì có 2 lượt). Không ghi nhật ký thao tác (bảng lượt đã có `recordedBy`, `at`).
+
+**`GET /api/gate/passes/last?idNumber=`** — cần `gate.scan`. Lượt mới nhất của CCCD đó: 200 + `{direction, at, fullName, dateOfBirth, gender}` (không trả ghi chú, người ghi, id: dữ liệu tối thiểu cho bảo vệ), không có thì **204**. `idNumber` sai dạng: 400. Dùng để form gợi ý Vào/Ra và tự điền họ tên.
+
+**`GET /api/gate/passes?idNumber=&from=&to=&page=&pageSize=`** — cần `gate.gt_history.view`. Trả `PageDto<PassDto>` (mục 14: `items, total, page, pageSize`; `pageSize` mặc định 50, tối đa 100). Sắp `at` giảm dần (cùng giờ thì `id` giảm dần). Không có `sort`/`dir`.
+- `idNumber` tuỳ chọn, có thì phải đúng 12 chữ số, lọc đúng số đó.
+- `from`, `to` tuỳ chọn: mặc định `to` = hôm nay, `from` = `to` − 29 ngày; tối đa 366 ngày; năm 2000–2100; `from` ≤ `to`.
+- Có `idNumber`: ghi nhật ký `view.gate_person` (chi tiết: số CCCD, khoảng ngày), cùng người/nội dung/IP chỉ 1 dòng mỗi 10 phút như `view.finance`.
+
+**`GET /api/gate/stats?from=&to=`** — cần `gate.gt_stats.view`. Khoảng ngày như trên (mặc định 30 ngày gần nhất, tối đa 366).
+```json
+{ "from": "2026-11-22", "to": "2026-12-21", "totalIn": 120, "totalOut": 115, "people": 40, "insideNow": 5, "avgStayMinutes": 182.5,
+  "byDay": [ { "date": "2026-11-22", "in": 3, "out": 3 } ] }
+```
+| Trường | Cách tính |
+|---|---|
+| `totalIn`, `totalOut` | Số lượt `in`/`out` có `at` trong khoảng |
+| `people` | Số CCCD khác nhau có lượt trong khoảng |
+| `insideNow` | Số CCCD có lượt mới nhất (mọi thời điểm, không theo khoảng) là `in` |
+| `avgStayMinutes` | Trong khoảng, mỗi lượt `in` ghép với lượt kế tiếp cùng CCCD nếu lượt đó là `out` (và `out` cũng trong khoảng); trung bình số phút, làm tròn 1 chữ số thập phân; không có cặp nào thì `null` |
+| `byDay` | Đủ mọi ngày từ `from` tới `to` (ngày không có lượt thì 0), tăng dần |
+
+### 22.5 Route frontend
+| Đường dẫn | Màn | Điều kiện |
+|---|---|---|
+| `/vao-ra` | Quản lý vào ra: form ghi lượt (khi có `gate.scan`), tra lịch sử (khi có `gate.gt_history.view`), thống kê (khi có `gate.gt_stats.view`) | tab `gate` |
+
+### 22.6 Test bắt buộc (v1.21)
+| # | Test |
+|---|---|
+| 1 | Validate POST: từng trường sai ra 400 đúng tên trường; hợp lệ ra 201 với `at` giờ server và `recordedBy` |
+| 2 | Quyền từng endpoint: không phiên 401; thiếu mã 403 (`gate.scan` không mở lịch sử/thống kê và ngược lại) |
+| 3 | Thống kê đúng trên dữ liệu mẫu (tổng, người, đang ở trong, thời gian ở lại TB, đủ ngày) |
+| 4 | `passes/last`: 204 khi chưa có, trả lượt mới nhất khi có |
+| 5 | Tra theo CCCD ghi `view.gate_person` 1 lần trong 10 phút |
+| 6 | Migration Auth `GateCccdV121`: đổi mã đúng, `gate.scan` cho vai trò hệ thống, chạy lại không trùng, Down |
+| 7 | `me.tabs`/`me.modules` của người chỉ có `gate.scan`: `["gate"]`, không `overview` |
+| 8 | Kiến trúc: module `Gate` chỉ dùng `Public` của module khác, không dùng DbContext khác |

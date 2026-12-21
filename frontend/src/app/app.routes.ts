@@ -63,7 +63,8 @@ export const routes: Routes = [
       // Hàng rời ẩn với mọi người cho tới khi có mã `bulk.*` (contract v1.15 mục 10): link cũ về trang đầu.
       { path: 'hang-roi', redirectTo: '/' },
       {
-        path: 'vao-ra', title: 'Quản lý vào ra · Cảng Đình Vũ', canActivate: [tabGuard('gate')], loadComponent: comingSoon,
+        path: 'vao-ra', title: 'Quản lý vào ra · Cảng Đình Vũ', canActivate: [tabGuard('gate')],
+        loadComponent: () => import('./features/gate/gate-page').then(m => m.GatePage),
         data: { heading: 'Quản lý vào ra' },
       },
       {

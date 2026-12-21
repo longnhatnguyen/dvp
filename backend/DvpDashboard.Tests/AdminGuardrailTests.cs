@@ -241,7 +241,7 @@ public sealed class AdminGuardrailTests
             await Expect.Problem(strip, HttpStatusCode.Conflict, "system_role");
 
         var after = await admin.RoleAsync(Demo.SystemRole);
-        Assert.Equal(["admin:audit", "admin:groups", "admin:org", "admin:roles", "admin:settings", "admin:users", "data.sync", "data.targets"],
+        Assert.Equal(["admin:audit", "admin:groups", "admin:org", "admin:roles", "admin:settings", "admin:users", "data.sync", "data.targets", "gate.scan"],
             Json.Strings(after["permissions"]).Order(StringComparer.Ordinal));
     }
 
