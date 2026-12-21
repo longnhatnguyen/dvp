@@ -131,3 +131,16 @@ export function formatStay(minutes: number | null): string {
   const h = Math.floor(m / 60), r = m % 60;
   return r ? `${h} giờ ${r} phút` : `${h} giờ`;
 }
+
+const CHANGE_LABELS: Record<string, string> = {
+  idNumber: 'Số CCCD', fullName: 'Họ tên', dateOfBirth: 'Ngày sinh', gender: 'Giới tính', direction: 'Hướng', note: 'Ghi chú',
+};
+
+/** Dòng thay đổi của API (`direction: 'in' → 'out'`) thành chữ cho người đọc (`Hướng: Vào → Ra`). Giá trị rỗng là "(trống)". */
+export function describeChange(change: string): string {
+  const m = /^(\w+): '([\s\S]*)' → '([\s\S]*)'$/.exec(change);
+  if (!m) return change;
+  const [, field, before, after] = m;
+  const show = (v: string) => (field === 'direction' ? ({ in: 'Vào', out: 'Ra' } as Record<string, string>)[v] ?? v : v) || '(trống)';
+  return `${CHANGE_LABELS[field] ?? field}: ${show(before)} → ${show(after)}`;
+}

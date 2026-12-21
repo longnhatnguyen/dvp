@@ -15,6 +15,9 @@ public sealed record PassDto(
     string? EditReason, string? EditedBy, string? EditedAt);
 
 /// <summary>Lượt cuối cho form bảo vệ (contract 22): chỉ đủ để gợi ý Vào/Ra và tự điền; không có ghi chú, người ghi (dữ liệu tối thiểu).</summary>
+/// <summary>v1.25: một lần sửa lượt, cho <c>GET /passes/{id}/edits</c>.</summary>
+public sealed record PassEditDto(string Reason, string EditedBy, string EditedAt, IReadOnlyList<string> Changes);
+
 public sealed record LastPassDto(string Direction, string At, string FullName, string? DateOfBirth, string? Gender);
 
 public sealed record GateDayDto(string Date, int In, int Out);

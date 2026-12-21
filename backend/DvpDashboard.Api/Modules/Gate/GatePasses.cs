@@ -206,8 +206,25 @@ public sealed class GateStore(IDbContextFactory<GateDbContext> factory)
         pass.EditReason = reason;
         pass.EditedBy = editedBy;
         pass.EditedAt = editedAt;
+        // v1.25: lưu từng lần sửa, cùng SaveChanges (một giao dịch) với bản ghi lượt.
+        var changes = GateRules.Changes(before, pass);
+        // Giữ nguyên chữ Unicode (encoder mặc định đổi mỗi chữ có dấu thành \uXXXX, 6 ký tự, làm ghi chú 500 chữ vượt cột 4000).
+        // Với encoder này: ghi chú ≤ 500 (cũ + mới), họ tên ≤ 100, các trường khác ngắn: dưới ~1.500 ký tự.
+        db.PassEdits.Add(new PassEdit { PassId = id, Reason = reason, EditedBy = editedBy, EditedAt = editedAt, Changes = System.Text.Json.JsonSerializer.Serialize(changes, ChangesJson) });
         await db.SaveChangesAsync(ct);
         return (before, pass);
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions ChangesJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>v1.25: các lần sửa của lượt <paramref name="id"/>, mới trước; null nếu không có lượt đó.</summary>
+    public async Task<List<PassEditDto>?> EditsAsync(long id, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        if (!await db.Passes.AnyAsync(p => p.Id == id, ct)) return null;
+        var rows = await db.PassEdits.Where(x => x.PassId == id).OrderByDescending(x => x.EditedAt).ThenByDescending(x => x.Id).ToListAsync(ct);
+        return rows.Select(x => new PassEditDto(x.Reason, x.EditedBy, IsoTime.Utc(x.EditedAt.UtcDateTime),
+            System.Text.Json.JsonSerializer.Deserialize<List<string>>(x.Changes) ?? [])).ToList();
     }
 
     public async Task<Pass?> LastAsync(string idNumber, CancellationToken ct)

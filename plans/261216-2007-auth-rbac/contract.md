@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.24)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.25)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.25 (21/12/2026): lịch sử sửa từng lượt: bảng `gate.PassEdits`, `GET /api/gate/passes/{id}/edits` (mục 22.1, 22.4).**
 
 **v1.24 (21/12/2026): sửa lượt vào ra `PUT /api/gate/passes/{id}` có lý do bắt buộc; `PassDto` thêm `editReason`, `editedBy`, `editedAt` (mục 22.1, 22.4).**
 
@@ -1431,6 +1433,8 @@ Bảng `gate.Passes`, mỗi dòng 1 lượt:
 
 Chỉ mục `(IdNumber, At)`, `(At)`. Không lưu địa chỉ. Lượt đã ghi không xoá qua API; v1.24 sửa được qua `PUT` (mục 22.4), migration Gate `GateEditV124`.
 
+**v1.25 bảng `PassEdits`** (migration Gate `GatePassEditsV125`): `Id` bigint identity, `PassId` bigint FK → `Passes` (cascade), `Reason` nvarchar(500), `EditedBy` nvarchar(256), `EditedAt` datetimeoffset, `Changes` nvarchar(4000) (JSON mảng chuỗi `tên: 'cũ' → 'mới'`, như nhật ký). Chỉ mục `(PassId, EditedAt)`. Ghi cùng giao dịch với lần sửa. Migration chép các lượt đã sửa trước v1.25 thành 1 dòng (lý do/người/giờ gần nhất, `Changes` rỗng).
+
 ### 22.2 Mã quyền (thay 21.2)
 | Module | Màn (tab) | Mã | Tên hiển thị | V | X |
 |---|---|---|---|---|---|
@@ -1487,6 +1491,8 @@ Không chống ghi trùng: mỗi POST là 1 lượt (bảo vệ bấm 2 lần th
 - Mỗi lần sửa ghi nhật ký `gate.edit`: id, CCCD, các trường đổi `tên: 'cũ' → 'mới'`, lý do.
 - Trả **200** + `PassDto`.
 
+**`GET /api/gate/passes/{id}/edits`** (v1.25) — cần `gate.gt_history.view`. 200 + mảng `{reason, editedBy, editedAt, changes: string[]}` sắp `editedAt` giảm dần (mới nhất trước); lượt chưa sửa: `[]`; không có id: 404. Không ghi nhật ký xem (đã có `view.gate_person` khi tra).
+
 **v1.24 `PassDto`** thêm `editReason`, `editedBy`, `editedAt` (ISO UTC), cả 3 `null` khi chưa sửa. `/passes/last` không đổi.
 
 **`GET /api/gate/passes/last?idNumber=`** — cần `gate.scan`. Lượt mới nhất của CCCD đó: 200 + `{direction, at, fullName, dateOfBirth, gender}` (không trả ghi chú, người ghi, id: dữ liệu tối thiểu cho bảo vệ), không có thì **204**. `idNumber` sai dạng: 400. Dùng để form gợi ý Vào/Ra và tự điền họ tên.
@@ -1524,4 +1530,5 @@ Không chống ghi trùng: mỗi POST là 1 lượt (bảo vệ bấm 2 lần th
 | 5 | Tra theo CCCD ghi `view.gate_person` 1 lần trong 10 phút |
 | 6 | Migration Auth `GateCccdV121`: đổi mã đúng, `gate.scan` cho vai trò hệ thống, chạy lại không trùng, Down |
 | 7 | `me.tabs`/`me.modules` của người chỉ có `gate.scan`: `["gate"]`, không `overview` |
+| 9 | v1.25: sửa 2 lần thì `edits` trả 2 dòng, mới trước, có `changes`; thiếu `gt_history.view`: 403; id lạ: 404 |
 | 8 | Kiến trúc: module `Gate` chỉ dùng `Public` của module khác, không dùng DbContext khác |

@@ -87,6 +87,51 @@ namespace DvpDashboard.Api.Migrations.Gate
 
                     b.ToTable("Passes", "gate");
                 });
+
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Gate.Data.PassEdit", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTimeOffset>("EditedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("EditedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<long>("PassId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PassId", "EditedAt");
+
+                    b.ToTable("PassEdits", "gate");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Gate.Data.PassEdit", b =>
+                {
+                    b.HasOne("DvpDashboard.Api.Modules.Gate.Data.Pass", null)
+                        .WithMany()
+                        .HasForeignKey("PassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -4,6 +4,14 @@ import { firstValueFrom } from 'rxjs';
 import { Direction, Gender } from './gate-rules';
 
 /** Contract v1.21: một lượt vào/ra. `at` là giờ server lúc lưu (ISO). */
+/** v1.25: một lần sửa lượt. */
+export interface PassEditDto {
+  reason: string;
+  editedBy: string;
+  editedAt: string;
+  changes: string[];
+}
+
 export interface PassDto {
   id: number;
   idNumber: string;
@@ -80,6 +88,10 @@ export class GateApi {
     const pass = await firstValueFrom(this.http.put<PassDto>(`${BASE}/passes/${id}`, body));
     this.saved.update(n => n + 1);
     return pass;
+  }
+  /** v1.25: các lần sửa của lượt, mới trước. */
+  passEdits(id: number): Promise<PassEditDto[]> {
+    return firstValueFrom(this.http.get<PassEditDto[]>(`${BASE}/passes/${id}/edits`));
   }
   /** 204 (chưa có lượt nào) thành null. */
   async lastPass(idNumber: string): Promise<LastPass | null> {

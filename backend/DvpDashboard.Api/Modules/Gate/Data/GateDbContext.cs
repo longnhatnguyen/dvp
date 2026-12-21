@@ -27,12 +27,26 @@ public sealed class Pass
     public DateTimeOffset? EditedAt { get; set; }
 }
 
+/// <summary>v1.25: một lần sửa lượt. Ghi cùng giao dịch với lần sửa; không sửa, không xoá qua API.</summary>
+public sealed class PassEdit
+{
+    public long Id { get; set; }
+    public long PassId { get; set; }
+    public string Reason { get; set; } = "";
+    public string EditedBy { get; set; } = "";
+    public DateTimeOffset EditedAt { get; set; }
+
+    /// <summary>JSON mảng chuỗi <c>tên: 'cũ' → 'mới'</c>. Rỗng (<c>[]</c>) với dòng chép từ trước v1.25.</summary>
+    public string Changes { get; set; } = "[]";
+}
+
 /// <summary>Schema <c>gate</c>, migration riêng (<c>Migrations/Gate</c>), cùng DB với <c>auth</c>, <c>port</c>. Chỉ module Gate dùng.</summary>
 public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : DbContext(options)
 {
     public const string Schema = "gate";
 
     public DbSet<Pass> Passes => Set<Pass>();
+    public DbSet<PassEdit> PassEdits => Set<PassEdit>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -51,6 +65,16 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : DbC
             e.Property(p => p.EditedBy).HasMaxLength(256);
             e.HasIndex(p => new { p.IdNumber, p.At });
             e.HasIndex(p => p.At);
+        });
+        b.Entity<PassEdit>(e =>
+        {
+            e.ToTable("PassEdits");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Reason).HasMaxLength(GateRules.EditReasonMaxLength);
+            e.Property(x => x.EditedBy).HasMaxLength(256);
+            e.Property(x => x.Changes).HasMaxLength(4000);
+            e.HasOne<Pass>().WithMany().HasForeignKey(x => x.PassId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.PassId, x.EditedAt });
         });
     }
 }

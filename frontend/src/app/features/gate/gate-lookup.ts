@@ -9,6 +9,7 @@ import { AuthService } from '../../core/auth';
 import { hasPermission } from '../../core/auth-rules';
 import { GateApi, PassDto, PassQuery } from './gate-api';
 import { GateEdit } from './gate-edit';
+import { GateEdits } from './gate-edits';
 import { formatAt } from './gate-scan';
 
 const MAX_DAYS = 366;
@@ -16,9 +17,10 @@ const MAX_DAYS = 366;
 /** Khối "Tra cứu" (`gate.gt_history.view`): lịch sử vào ra theo số CCCD (để trống = mọi người) trong khoảng ngày. */
 @Component({
   selector: 'app-gate-lookup',
-  imports: [Icon, DateInput, Pager, GateEdit],
+  imports: [Icon, DateInput, Pager, GateEdit, GateEdits],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../admin/admin-shared.scss', './gate.scss'],
+  styles: '.link-btn { all: unset; cursor: pointer; text-decoration: underline dotted; } .link-btn:hover { color: var(--accent); } .link-btn:focus-visible { outline: 2px solid var(--accent); }',
   template: `
     <section class="card" aria-labelledby="gl-title" [attr.aria-busy]="res.isLoading()">
       <h2 id="gl-title" class="card-title">Tra cứu lịch sử</h2>
@@ -81,7 +83,7 @@ const MAX_DAYS = 366;
                   <td class="nowrap">{{ r.dateOfBirth ? displayDay(r.dateOfBirth) : '—' }}</td>
                   <td>@if (r.gender) { <span class="dir" [class.dir--out]="r.gender === 'Nữ'">{{ r.gender }}</span> } @else { — }</td>
                   <td class="note">{{ r.note || '—' }}</td>
-                  <td class="note">@if (r.editReason) { {{ r.editReason }}<small class="edited">{{ r.editedBy }} · {{ r.editedAt ? formatAt(r.editedAt) : '' }}</small> } @else { — }</td>
+                  <td class="note">@if (r.editReason) { <button type="button" class="link-btn" (click)="history.set(r)" title="Xem các lần sửa">{{ r.editReason }}</button><small class="edited">{{ r.editedBy }} · {{ r.editedAt ? formatAt(r.editedAt) : '' }}</small> } @else { — }</td>
                   <td translate="no">{{ r.recordedBy }}</td>
                   @if (canEdit()) { <td><button type="button" class="icon-btn" (click)="editing.set(r)" [attr.aria-label]="'Sửa lượt của ' + r.fullName"><app-icon name="adminPencil" [size]="16" /></button></td> }
                 </tr>
@@ -93,6 +95,7 @@ const MAX_DAYS = 366;
           (pageChange)="page.set($event)" (pageSizeChange)="pageSize.set($event); page.set(1)" />
       }
     </section>
+    @if (history(); as p) { <app-gate-edits [pass]="p" (closed)="history.set(null)" /> }
     @if (editing(); as p) { <app-gate-edit [pass]="p" (closed)="editing.set(null)" /> }
   `,
 })
@@ -102,6 +105,7 @@ export class GateLookup {
   /** Sửa lượt cần cả quyền ghi lượt và quyền xem lịch sử (contract v1.24). */
   protected readonly canEdit = computed(() => hasPermission(this.me(), 'gate.scan') && hasPermission(this.me(), 'gate.gt_history.view'));
   protected readonly editing = signal<PassDto | null>(null);
+  protected readonly history = signal<PassDto | null>(null);
   protected readonly displayDay = displayDay;
   protected readonly formatAt = formatAt;
 

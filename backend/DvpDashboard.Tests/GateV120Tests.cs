@@ -204,11 +204,44 @@ public sealed class GateModuleTests(DvpApiFactory factory) : IClassFixture<DvpAp
             await Expect.Problem(put, HttpStatusCode.Forbidden, "forbidden");
         }
 
+        // v1.25: lịch sử sửa đủ 2 lần, mới trước, có các trường đổi.
+        using (var edits = await session.GetAsync($"/api/gate/passes/{passId}/edits"))
+        {
+            await Expect.Status(edits, HttpStatusCode.OK);
+            var list = Json.Objects(await Json.ReadArrayAsync(edits)).ToList();
+            Assert.Equal(2, list.Count);
+            Assert.Equal("Bỏ thông tin thừa", (string?)list[0]["reason"]);
+            Assert.Equal("Chọn nhầm Vào", (string?)list[1]["reason"]);
+            Assert.Equal("sua.luot", (string?)list[1]["editedBy"]);
+            Assert.Contains("direction: 'in' → 'out'", list[1]["changes"]!.AsArray().Select(c => (string?)c));
+        }
+        using (var none = await session.GetAsync("/api/gate/passes/999999999/edits"))
+            await Expect.Problem(none, HttpStatusCode.NotFound, "not_found");
+        using (var scanOnly = await Rbac.UserWithAsync(factory, "sua.lsscan", null, Rbac.GateScan))
+        using (var denied = await scanOnly.GetAsync($"/api/gate/passes/{passId}/edits"))
+            await Expect.Problem(denied, HttpStatusCode.Forbidden, "forbidden");
+
         var admin = await AdminApi.LoginAsync(factory);
         using var _ = admin.Session;
         var audit = await admin.Session.GetObjectAsync("/api/admin/audit?action=gate.edit&user=sua.luot");
         var detail = (string?)Json.Objects(audit["items"]).Single(i => ((string?)i["detail"])!.Contains("Chọn nhầm Vào"))["detail"];
         Assert.Contains("direction: 'in' → 'out'", detail);
+    }
+
+    [Fact]
+    public async Task Edit_with_long_vietnamese_note_is_saved_in_history()
+    {
+        using var session = await Rbac.UserWithAsync(factory, "sua.dai", null, "gate.gt_history.view", Rbac.GateScan);
+        const string id = "079200000888";
+        long passId;
+        using (var post = await session.PostAsync("/api/gate/passes", Body(idNumber: id, direction: "in")))
+            passId = (long)(await Json.ReadObjectAsync(post))["id"]!;
+        var edit = new { idNumber = id, fullName = "Đoàn Thị Nhàn", direction = "out", note = new string('ệ', 500), editReason = "Ghi chú đầy đủ" };
+        using (var put = await session.PutAsync($"/api/gate/passes/{passId}", edit))
+            await Expect.Status(put, HttpStatusCode.OK);
+        using var edits = await session.GetAsync($"/api/gate/passes/{passId}/edits");
+        var change = Json.Objects(await Json.ReadArrayAsync(edits)).Single()["changes"]!.AsArray().Select(c => (string)c!).Single(c => c.StartsWith("note"));
+        Assert.Equal($"note: 'Giao hàng' → '{new string('ệ', 500)}'", change);
     }
 
     [Fact]

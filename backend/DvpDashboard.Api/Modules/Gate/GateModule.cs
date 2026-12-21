@@ -60,6 +60,11 @@ public static class GateModule
             return Results.Ok(GateRules.Dto(r.After));
         }).RequirePermission(Permissions.GateScan).RequirePermission(HistoryView);
 
+        // v1.25: lịch sử sửa của 1 lượt, mới trước.
+        gate.MapGet("/passes/{id:long}/edits", async (long id, GateStore store, CancellationToken ct) =>
+            await store.EditsAsync(id, ct) is { } edits ? Results.Ok(edits) : ApiProblem.NotFound())
+            .RequirePermission(HistoryView);
+
         // Lượt mới nhất của 1 CCCD, để form gợi ý Vào/Ra và tự điền họ tên. Không ghi nhật ký: bảo vệ gọi mỗi lần quét.
         gate.MapGet("/passes/last", async (string? idNumber, GateStore store, CancellationToken ct) =>
         {

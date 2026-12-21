@@ -1,7 +1,7 @@
 // Chạy: npx esbuild src/app/features/gate/gate-rules.spec.ts --bundle --platform=node --format=esm --outfile=<tmp>/g.mjs && node --test <tmp>/g.mjs
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formatStay, parseCccdOcr, parseCccdQr, qrDate, suggestDirection, validatePass } from './gate-rules';
+import { describeChange, formatStay, parseCccdOcr, parseCccdQr, qrDate, suggestDirection, validatePass } from './gate-rules';
 
 describe('parseCccdQr', () => {
   it('đọc đủ trường, bỏ địa chỉ', () => {
@@ -99,5 +99,14 @@ TRẦN VĂN GIẢ`;
   });
   it('giới tính bị nhiễu, nhãn quốc tịch méo: không lấy chữ Nam của Việt Nam', () => {
     strictEqual(parseCccdOcr('Giới tính / Sex: N? 0uoc tich / Natlonality: Viet Nam').gender, undefined);
+  });
+});
+
+describe('describeChange', () => {
+  it('nhãn tiếng Việt, Vào/Ra, giá trị trống', () => {
+    strictEqual(describeChange("direction: 'in' → 'out'"), 'Hướng: Vào → Ra');
+    strictEqual(describeChange("note: '' → 'Giao hàng'"), 'Ghi chú: (trống) → Giao hàng');
+    strictEqual(describeChange("fullName: 'A' → 'B'"), 'Họ tên: A → B');
+    strictEqual(describeChange('lạ'), 'lạ');
   });
 });
