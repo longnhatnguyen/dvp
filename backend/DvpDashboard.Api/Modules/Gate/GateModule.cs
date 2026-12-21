@@ -56,7 +56,7 @@ public static class GateModule
                 return ApiProblem.NotFound();
             var changes = GateRules.Changes(r.Before, r.After);
             await audit.WriteAsync(http, "gate.edit", actor,
-                $"Sửa lượt {id} (CCCD {r.After.IdNumber}): {(changes.Count == 0 ? "không đổi trường nào" : string.Join("; ", changes))}. Lý do: {edit.Reason}");
+                $"Sửa lượt {id} ({r.After.DocType} {r.After.IdNumber}): {(changes.Count == 0 ? "không đổi trường nào" : string.Join("; ", changes))}. Lý do: {edit.Reason}");
             return Results.Ok(GateRules.Dto(r.After));
         }).RequirePermission(Permissions.GateScan).RequirePermission(HistoryView);
 
@@ -65,10 +65,10 @@ public static class GateModule
             await store.EditsAsync(id, ct) is { } edits ? Results.Ok(edits) : ApiProblem.NotFound())
             .RequirePermission(HistoryView);
 
-        // Lượt mới nhất của 1 CCCD, để form gợi ý Vào/Ra và tự điền họ tên. Không ghi nhật ký: bảo vệ gọi mỗi lần quét.
+        // Lượt mới nhất của 1 số giấy (v1.27: 9 hoặc 12 số, không theo loại giấy), để form gợi ý Vào/Ra và tự điền họ tên. Không ghi nhật ký: bảo vệ gọi mỗi lần quét.
         gate.MapGet("/passes/last", async (string? idNumber, GateStore store, CancellationToken ct) =>
         {
-            if (GateRules.IdNumber(idNumber) is not { } id) return ApiProblem.Validation("idNumber", "Số CCCD phải gồm đúng 12 chữ số.");
+            if (GateRules.AnyIdNumber(idNumber) is not { } id) return ApiProblem.Validation("idNumber", GateRules.AnyIdNumberError);
             return await store.LastAsync(id, ct) is { } last ? Results.Ok(GateRules.Last(last)) : Results.NoContent();
         }).RequirePermission(Permissions.GateScan);
 
@@ -77,8 +77,8 @@ public static class GateModule
         {
             var errors = new Dictionary<string, string[]>();
             string? id = null;
-            if (!string.IsNullOrWhiteSpace(idNumber) && (id = GateRules.IdNumber(idNumber)) is null)
-                errors["idNumber"] = ["Số CCCD phải gồm đúng 12 chữ số."];
+            if (!string.IsNullOrWhiteSpace(idNumber) && (id = GateRules.AnyIdNumber(idNumber)) is null)
+                errors["idNumber"] = [GateRules.AnyIdNumberError];
             // q (v1.22): một phần số CCCD (chỉ chữ số) hoặc một phần họ tên, không phân biệt hoa thường và dấu.
             var term = string.IsNullOrWhiteSpace(q) ? null : System.Text.RegularExpressions.Regex.Replace(q.Trim(), @"\s+", " ");
             if (term is { Length: > 100 }) errors["q"] = ["Từ khoá dài tối đa 100 ký tự."];
@@ -93,7 +93,7 @@ public static class GateModule
             // Tra lịch sử của 1 người là xem dữ liệu cá nhân (Nghị định 13/2023): để lại dấu vết, 1 dòng mỗi 10 phút như view.finance.
             if (id is not null || term is not null)
                 await audit.WriteViewAsync(http, "view.gate_person", AuditLog.Actor(http),
-                    $"{(id is not null ? $"CCCD {id}" : $"tìm \"{term}\"")}, từ {GateRules.Date(start)} đến {GateRules.Date(end)}.");
+                    $"{(id is not null ? $"số giấy {id}" : $"tìm \"{term}\"")}, từ {GateRules.Date(start)} đến {GateRules.Date(end)}.");
             return Results.Ok(result);
         }).RequirePermission(HistoryView);
 

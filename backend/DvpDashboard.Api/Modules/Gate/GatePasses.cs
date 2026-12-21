@@ -10,7 +10,11 @@ namespace DvpDashboard.Api.Modules.Gate;
 /// <summary>Luật dữ liệu lượt vào ra (contract v1.21 mục 22.1, 22.3, 22.4).</summary>
 public static class GateRules
 {
+    /// <summary>Độ dài tối đa của số giấy (cột <c>IdNumber</c>): CCCD 12; CMND 9 hoặc 12 (v1.27).</summary>
     public const int IdNumberLength = 12;
+    public const int CmndShortLength = 9;
+    public const string Cccd = "CCCD";
+    public const string Cmnd = "CMND";
     public const int FullNameMaxLength = 100;
     public const int NoteMaxLength = 500;
     public const int EditReasonMaxLength = 500;
@@ -29,9 +33,27 @@ public static class GateRules
 
     public static DateOnly DayInVietnam(DateTimeOffset at) => DateOnly.FromDateTime(at.UtcDateTime + VietnamOffset);
 
-    /// <summary>Đúng 12 chữ số ASCII sau khi bỏ khoảng trắng 2 đầu; null nếu sai.</summary>
-    public static string? IdNumber(string? raw) =>
-        raw?.Trim() is { Length: IdNumberLength } s && s.All(char.IsAsciiDigit) ? s : null;
+    /// <summary>
+    /// Số giấy theo loại (v1.27), sau khi bỏ khoảng trắng 2 đầu; null nếu sai. CCCD: đúng 12 chữ số. CMND: 9 hoặc 12 chữ số
+    /// (CMND cấp 2012–2016 cũng 12 số, nên không suy ra loại giấy từ độ dài được). <paramref name="docType"/> null (chưa biết hoặc đã báo lỗi <c>docType</c>): 9 hoặc 12.
+    /// </summary>
+    public static string? IdNumber(string? raw, string? docType) =>
+        raw?.Trim() is { } s && s.All(char.IsAsciiDigit)
+            && (s.Length == IdNumberLength || (docType != Cccd && s.Length == CmndShortLength)) ? s : null;
+
+    /// <summary>Số giấy cho tra cứu và <c>/passes/last</c>, không biết loại giấy: 9 hoặc 12 chữ số.</summary>
+    public static string? AnyIdNumber(string? raw) => IdNumber(raw, docType: null);
+
+    public static string IdNumberError(string docType) =>
+        docType == Cmnd ? "Số CMND phải gồm 9 hoặc 12 chữ số." : "Số CCCD phải gồm đúng 12 chữ số.";
+
+    public const string AnyIdNumberError = "Số giấy tờ phải gồm 9 hoặc 12 chữ số.";
+
+    /// <summary>
+    /// Loại giấy (v1.27): không gửi hoặc null = <c>CCCD</c> (client cũ); <c>CCCD</c>/<c>CMND</c> đúng chữ hoa; còn lại (kể cả chuỗi rỗng) null = lỗi.
+    /// </summary>
+    public static string? DocType(string? raw) =>
+        raw is null ? Cccd : raw.Trim() is var t && t is Cccd or Cmnd ? t : null;
 
     /// <summary>Bỏ ký tự điều khiển, trim, chuẩn NFC. Null khi chuỗi không phải Unicode hợp lệ (nửa cặp surrogate): Normalize ném.</summary>
     public static string? Clean(string? raw)
@@ -50,9 +72,9 @@ public static class GateRules
         DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
     public static PassDto Dto(Pass p) => new(p.Id, p.IdNumber, p.FullName, p.DateOfBirth is { } d ? Date(d) : null, p.Gender, p.Direction,
-        p.Note, IsoTime.Utc(p.At.UtcDateTime), p.RecordedBy, p.EditReason, p.EditedBy, p.EditedAt is { } e ? IsoTime.Utc(e.UtcDateTime) : null);
+        p.Note, IsoTime.Utc(p.At.UtcDateTime), p.RecordedBy, p.EditReason, p.EditedBy, p.EditedAt is { } e ? IsoTime.Utc(e.UtcDateTime) : null, p.DocType);
 
-    public static LastPassDto Last(Pass p) => new(p.Direction, IsoTime.Utc(p.At.UtcDateTime), p.FullName, p.DateOfBirth is { } d ? Date(d) : null, p.Gender);
+    public static LastPassDto Last(Pass p) => new(p.Direction, IsoTime.Utc(p.At.UtcDateTime), p.FullName, p.DateOfBirth is { } d ? Date(d) : null, p.Gender, p.DocType);
 
     /// <summary>
     /// Khoảng ngày của tra cứu và thống kê: mặc định 30 ngày tới hôm nay, tối đa 366, năm 2000–2100 (tránh tràn khi đổi múi giờ).
@@ -81,8 +103,10 @@ public static class GateRules
     /// <summary>Kiểm body POST; trả lượt sẵn sàng lưu (chưa có giờ, người ghi) hoặc null khi có lỗi.</summary>
     public static Pass? Validate(PassRequest? body, TimeProvider time, IDictionary<string, string[]> errors)
     {
-        var idNumber = IdNumber(body?.IdNumber);
-        if (idNumber is null) errors["idNumber"] = ["Số CCCD phải gồm đúng 12 chữ số."];
+        var docType = DocType(body?.DocType);
+        if (docType is null) errors["docType"] = ["Loại giấy phải là 'CCCD' hoặc 'CMND'."];
+        var idNumber = IdNumber(body?.IdNumber, docType);
+        if (idNumber is null) errors["idNumber"] = [docType is null ? AnyIdNumberError : IdNumberError(docType)];
 
         var fullName = Clean(body?.FullName);
         if (string.IsNullOrEmpty(fullName) || fullName.Length > FullNameMaxLength)
@@ -114,6 +138,7 @@ public static class GateRules
         return errors.Count > 0 ? null : new Pass
         {
             IdNumber = idNumber!,
+            DocType = docType!,
             FullName = fullName!,
             DateOfBirth = dateOfBirth,
             Gender = gender,
@@ -125,7 +150,7 @@ public static class GateRules
     /// <summary>Kiểm body PUT (v1.24): luật như POST cộng <c>editReason</c> bắt buộc 1–500 ký tự. Trả (lượt mới, lý do) hoặc null.</summary>
     public static (Pass Pass, string Reason)? ValidateEdit(PassEditRequest? body, TimeProvider time, IDictionary<string, string[]> errors)
     {
-        var pass = Validate(body is null ? null : new PassRequest(body.IdNumber, body.FullName, body.DateOfBirth, body.Gender, body.Direction, body.Note),
+        var pass = Validate(body is null ? null : new PassRequest(body.IdNumber, body.FullName, body.DateOfBirth, body.Gender, body.Direction, body.Note, body.DocType),
             time, errors);
         var reason = Clean(body?.EditReason);
         if (string.IsNullOrEmpty(reason) || reason.Length > EditReasonMaxLength)
@@ -138,6 +163,8 @@ public static class GateRules
     {
         var list = new List<string>();
         void Add(string name, string? a, string? b) { if (!string.Equals(a, b, StringComparison.Ordinal)) list.Add($"{name}: '{a}' → '{b}'"); }
+        // Tên tiếng Việt theo contract v1.27 (các trường khác giữ tên JSON như trước, không đổi để nhật ký cũ vẫn đồng dạng).
+        Add("loại giấy", before.DocType, after.DocType);
         Add("idNumber", before.IdNumber, after.IdNumber);
         Add("fullName", before.FullName, after.FullName);
         Add("dateOfBirth", before.DateOfBirth is { } d1 ? Date(d1) : null, after.DateOfBirth is { } d2 ? Date(d2) : null);
@@ -194,10 +221,11 @@ public sealed class GateStore(IDbContextFactory<GateDbContext> factory)
         if (await db.Passes.FirstOrDefaultAsync(p => p.Id == id, ct) is not { } pass) return null;
         var before = new Pass
         {
-            Id = pass.Id, IdNumber = pass.IdNumber, FullName = pass.FullName, DateOfBirth = pass.DateOfBirth, Gender = pass.Gender,
+            Id = pass.Id, IdNumber = pass.IdNumber, DocType = pass.DocType, FullName = pass.FullName, DateOfBirth = pass.DateOfBirth, Gender = pass.Gender,
             Direction = pass.Direction, Note = pass.Note, At = pass.At, RecordedBy = pass.RecordedBy,
         };
         pass.IdNumber = edit.IdNumber;
+        pass.DocType = edit.DocType;
         pass.FullName = edit.FullName;
         pass.DateOfBirth = edit.DateOfBirth;
         pass.Gender = edit.Gender;

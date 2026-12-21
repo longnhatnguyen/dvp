@@ -43,6 +43,14 @@ namespace DvpDashboard.Api.Migrations.Gate
                         .IsUnicode(false)
                         .HasColumnType("varchar(3)");
 
+                    b.Property<string>("DocType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(4)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(4)")
+                        .HasDefaultValue("CCCD");
+
                     b.Property<string>("EditReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");

@@ -7,6 +7,10 @@ public sealed class Pass
 {
     public long Id { get; set; }
     public string IdNumber { get; set; } = "";
+
+    /// <summary>v1.27: <c>CCCD</c> hoặc <c>CMND</c>. Dòng trước v1.27 nhận <c>CCCD</c> (mặc định cột).</summary>
+    public string DocType { get; set; } = GateRules.Cccd;
+
     public string FullName { get; set; } = "";
     public DateOnly? DateOfBirth { get; set; }
     public string? Gender { get; set; }
@@ -56,6 +60,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : DbC
             e.ToTable("Passes");
             e.HasKey(p => p.Id);
             e.Property(p => p.IdNumber).HasMaxLength(GateRules.IdNumberLength).IsUnicode(false).IsFixedLength(false);
+            e.Property(p => p.DocType).HasMaxLength(4).IsUnicode(false).HasDefaultValue(GateRules.Cccd);
             e.Property(p => p.FullName).HasMaxLength(GateRules.FullNameMaxLength);
             e.Property(p => p.Gender).HasMaxLength(10);
             e.Property(p => p.Direction).HasMaxLength(3).IsUnicode(false);
