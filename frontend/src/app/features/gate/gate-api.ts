@@ -71,7 +71,8 @@ export class GateApi {
       const q = query();
       if (!q) return undefined;
       const params: Record<string, string | number> = { from: q.from, to: q.to, page: q.page, pageSize: q.pageSize };
-      if (q.idNumber) params['idNumber'] = q.idNumber;
+      // Đủ 12 số: tra đúng 1 CCCD; còn lại: tìm theo một phần số CCCD hoặc họ tên (contract v1.22).
+      if (q.idNumber) params[/^\d{12}$/.test(q.idNumber) ? 'idNumber' : 'q'] = q.idNumber;
       return { url: `${BASE}/passes`, params };
     });
   }

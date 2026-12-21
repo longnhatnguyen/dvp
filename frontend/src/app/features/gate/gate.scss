@@ -26,7 +26,7 @@
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin-bottom: 12px; }
 .filters--inline { margin-bottom: 0; }
 .filters__err { flex-basis: 100%; }
-#gl-id { width: 180px; }
+#gl-id { width: 220px; }
 .filters .field { margin-bottom: 0; }
 .filters app-date-input { display: block; width: 180px; }
 .filters .btn { min-height: 40px; }
@@ -62,3 +62,5 @@
 @media (pointer: coarse) { .form-grid .seg { height: auto; } .form-grid .seg button { min-height: 44px; } }
 .seg--dir button.active:first-child { background: var(--good-soft); color: var(--good-text); }
 .seg--dir button.active:last-child { background: var(--critical-soft); color: var(--critical-text); }
+.form-grid .seg:not(.seg--dir) button.active:first-child { background: var(--good-soft); color: var(--good-text); }
+.form-grid .seg:not(.seg--dir) button.active:last-child { background: var(--critical-soft); color: var(--critical-text); }

@@ -6,7 +6,6 @@ import { DEFAULT_PAGE_SIZE } from '../../shared/pager-rules';
 import { loadError } from '../admin/admin-api';
 import { addDays, displayDay, spanDays, vnDay } from '../admin/audit-time';
 import { GateApi, PassQuery } from './gate-api';
-import { ID_RE } from './gate-rules';
 import { formatAt } from './gate-scan';
 
 const MAX_DAYS = 366;
@@ -22,8 +21,8 @@ const MAX_DAYS = 366;
       <h2 id="gl-title" class="card-title">Tra cứu lịch sử</h2>
       <form class="filters" role="search" aria-label="Tra cứu lịch sử vào ra" (submit)="$event.preventDefault(); apply(idBox.value)">
         <div class="field">
-          <label for="gl-id">Số CCCD</label>
-          <input #idBox id="gl-id" class="input mono" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Để trống: mọi người"
+          <label for="gl-id">CCCD hoặc họ tên</label>
+          <input #idBox id="gl-id" class="input" maxlength="100" autocomplete="off" placeholder="Để trống: mọi người"
             [attr.aria-invalid]="!!idError()" aria-describedby="gl-id-err" />
         </div>
         <div class="field">
@@ -98,11 +97,10 @@ export class GateLookup {
   protected readonly res = this.api.passesResource(() => this.query());
   protected readonly result = computed(() => (this.res.hasValue() ? this.res.value() : null));
   protected readonly failure = computed(() => (this.res.error() ? loadError(this.res.error()) : null));
-  protected readonly who = computed(() => (this.idNumber() ? `của số CCCD ${this.idNumber()}` : ''));
+  protected readonly who = computed(() => (this.idNumber() ? (/^\d{12}$/.test(this.idNumber()) ? `của số CCCD ${this.idNumber()}` : `khớp "${this.idNumber()}"`) : ''));
 
   protected apply(raw: string): void {
-    const v = raw.replace(/\D/g, '');
-    if (v && !ID_RE.test(v)) { this.idError.set('Số CCCD gồm đúng 12 chữ số.'); return; }
+    const v = raw.trim().replace(/\s+/g, ' ');
     this.idError.set(null);
     this.idNumber.set(v);
     this.page.set(1);

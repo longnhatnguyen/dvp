@@ -51,22 +51,25 @@ public static class GateModule
             return await store.LastAsync(id, ct) is { } last ? Results.Ok(GateRules.Last(last)) : Results.NoContent();
         }).RequirePermission(Permissions.GateScan);
 
-        gate.MapGet("/passes", async (string? idNumber, string? from, string? to, string? page, string? pageSize,
+        gate.MapGet("/passes", async (string? idNumber, string? q, string? from, string? to, string? page, string? pageSize,
             HttpContext http, GateStore store, AuditLog audit, TimeProvider time) =>
         {
             var errors = new Dictionary<string, string[]>();
             string? id = null;
             if (!string.IsNullOrWhiteSpace(idNumber) && (id = GateRules.IdNumber(idNumber)) is null)
                 errors["idNumber"] = ["Số CCCD phải gồm đúng 12 chữ số."];
+            // q (v1.22): một phần số CCCD (chỉ chữ số) hoặc một phần họ tên, không phân biệt hoa thường và dấu.
+            var term = string.IsNullOrWhiteSpace(q) ? null : System.Text.RegularExpressions.Regex.Replace(q.Trim(), @"\s+", " ");
+            if (term is { Length: > 100 }) errors["q"] = ["Từ khoá dài tối đa 100 ký tự."];
             var (start, end) = GateRules.Range(from, to, time, errors);
             var paging = PageRequest.Parse(page, pageSize, null, null, 50, Sorts, errors);
             if (errors.Count > 0) return ApiProblem.Validation(errors);
 
-            var result = await store.PageAsync(id, start, end, paging, http.RequestAborted);
+            var result = await store.PageAsync(id, term, start, end, paging, http.RequestAborted);
             // Tra lịch sử của 1 người là xem dữ liệu cá nhân (Nghị định 13/2023): để lại dấu vết, 1 dòng mỗi 10 phút như view.finance.
-            if (id is not null)
+            if (id is not null || term is not null)
                 await audit.WriteViewAsync(http, "view.gate_person", AuditLog.Actor(http),
-                    $"CCCD {id}, từ {GateRules.Date(start)} đến {GateRules.Date(end)}.");
+                    $"{(id is not null ? $"CCCD {id}" : $"tìm \"{term}\"")}, từ {GateRules.Date(start)} đến {GateRules.Date(end)}.");
             return Results.Ok(result);
         }).RequirePermission(HistoryView);
 

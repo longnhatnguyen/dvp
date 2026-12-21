@@ -150,6 +150,24 @@ public sealed class GateModuleTests(DvpApiFactory factory) : IClassFixture<DvpAp
         var item = Assert.Single(Json.Objects(audit["items"]));
         Assert.Contains(id, (string?)item["detail"]);
     }
+
+    [Fact]
+    public async Task History_search_by_name_without_accents_or_part_of_id()
+    {
+        using var session = await Rbac.UserWithAsync(factory, "tim.ten", null, "gate.gt_history.view", Rbac.GateScan);
+        using (var post = await session.PostAsync("/api/gate/passes", Body(idNumber: "079211122233", fullName: "Phạm Thị Tìm Kiếm")))
+            await Expect.Status(post, HttpStatusCode.Created);
+
+        foreach (var q in new[] { "tim kiem", "TÌM KIẾM", "11122" })
+        {
+            var page = await session.GetObjectAsync($"/api/gate/passes?q={Uri.EscapeDataString(q)}");
+            Assert.Equal("079211122233", (string?)Assert.Single(Json.Objects(page["items"]))["idNumber"]);
+        }
+        var none = await session.GetObjectAsync("/api/gate/passes?q=khongtontai");
+        Assert.Equal(0, (int?)none["total"]);
+        using (var tooLong = await session.GetAsync($"/api/gate/passes?q={new string('a', 101)}"))
+            await Expect.ValidationError(tooLong, "q");
+    }
 }
 
 /// <summary>Thống kê (mục 22.4) trên dữ liệu mẫu ghi thẳng vào DB, DB riêng để insideNow không lẫn lượt của test khác.</summary>

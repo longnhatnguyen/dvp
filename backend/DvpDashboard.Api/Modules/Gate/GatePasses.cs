@@ -165,11 +165,16 @@ public sealed class GateStore(IDbContextFactory<GateDbContext> factory)
             .OrderByDescending(p => p.At).ThenByDescending(p => p.Id).FirstOrDefaultAsync(ct);
     }
 
-    public async Task<PageDto<PassDto>> PageAsync(string? idNumber, DateOnly from, DateOnly to, PageRequest paging, CancellationToken ct)
+    public async Task<PageDto<PassDto>> PageAsync(string? idNumber, string? term, DateOnly from, DateOnly to, PageRequest paging, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var passes = InRange(db, from, to);
         if (idNumber is not null) passes = passes.Where(p => p.IdNumber == idNumber);
+        if (term is not null)
+            passes = term.All(char.IsAsciiDigit)
+                ? passes.Where(p => p.IdNumber.Contains(term))
+                // Không phân biệt hoa thường và dấu: "nghiem" tìm ra "Nghiệm".
+                : passes.Where(p => EF.Functions.Collate(p.FullName, "Vietnamese_CI_AI").Contains(term));
         var total = await passes.CountAsync(ct);
         if (paging.IsBeyond(total)) return new PageDto<PassDto>([], total, paging.Page, paging.PageSize);
         var rows = await passes.OrderByDescending(p => p.At).ThenByDescending(p => p.Id)
