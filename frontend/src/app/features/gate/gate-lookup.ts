@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, WritableSignal } from '@angular/core';
 import { Icon } from '../../shared/icon';
 import { DateInput } from '../../shared/date-input';
 import { Pager } from '../../shared/pager';
@@ -33,6 +33,22 @@ const MAX_DAYS = 366;
           <label for="gl-to">Đến ngày</label>
           <app-date-input inputId="gl-to" [value]="to()" [min]="from()" (valueChange)="to.set($event); page.set(1)" [invalid]="!!rangeError()" />
         </div>
+        <fieldset class="field checks">
+          <legend class="field__label">Giới tính</legend>
+          <div class="checks__row">
+            @for (g of ['Nam', 'Nữ']; track g) {
+              <label class="check" [class.check--a]="g === 'Nam'" [class.check--b]="g === 'Nữ'"><input type="checkbox" [checked]="genders().includes(g)" (change)="toggle(genders, g)" />{{ g }}</label>
+            }
+          </div>
+        </fieldset>
+        <fieldset class="field checks">
+          <legend class="field__label">Vào/Ra</legend>
+          <div class="checks__row">
+            @for (d of dirs; track d.v) {
+              <label class="check" [class.check--a]="d.v === 'in'" [class.check--b]="d.v === 'out'"><input type="checkbox" [checked]="directions().includes(d.v)" (change)="toggle(directions, d.v)" />{{ d.t }}</label>
+            }
+          </div>
+        </fieldset>
         <button type="submit" class="btn btn--primary"><app-icon name="adminSearch" [size]="16" />Tra cứu</button>
         @if (idError() || rangeError(); as e) { <p class="field__error filters__err" id="gl-id-err" role="alert">{{ e }}</p> }
       </form>
@@ -81,6 +97,14 @@ export class GateLookup {
   protected readonly from = signal(addDays(this.today, -6));
   protected readonly to = signal(this.today);
   protected readonly idNumber = signal('');
+  // Chọn nhiều: tích cả hai hoặc không tích = tất cả; chỉ gửi lọc khi tích đúng một.
+  protected readonly genders = signal<string[]>([]);
+  protected readonly directions = signal<string[]>([]);
+  protected readonly dirs = [{ v: 'in', t: 'Vào' }, { v: 'out', t: 'Ra' }];
+  protected toggle(list: WritableSignal<string[]>, v: string): void {
+    list.update(a => (a.includes(v) ? a.filter(x => x !== v) : [...a, v]));
+    this.page.set(1);
+  }
   protected readonly idError = signal<string | null>(null);
   protected readonly page = signal(1);
   protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
@@ -93,7 +117,7 @@ export class GateLookup {
   });
 
   protected readonly query = computed<PassQuery | undefined>(() =>
-    this.rangeError() ? undefined : { idNumber: this.idNumber(), from: this.from(), to: this.to(), page: this.page(), pageSize: this.pageSize() });
+    this.rangeError() ? undefined : { idNumber: this.idNumber(), gender: this.genders().length === 1 ? this.genders()[0] : '', direction: this.directions().length === 1 ? this.directions()[0] : '', from: this.from(), to: this.to(), page: this.page(), pageSize: this.pageSize() });
   protected readonly res = this.api.passesResource(() => this.query());
   protected readonly result = computed(() => (this.res.hasValue() ? this.res.value() : null));
   protected readonly failure = computed(() => (this.res.error() ? loadError(this.res.error()) : null));

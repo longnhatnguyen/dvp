@@ -165,11 +165,13 @@ public sealed class GateStore(IDbContextFactory<GateDbContext> factory)
             .OrderByDescending(p => p.At).ThenByDescending(p => p.Id).FirstOrDefaultAsync(ct);
     }
 
-    public async Task<PageDto<PassDto>> PageAsync(string? idNumber, string? term, DateOnly from, DateOnly to, PageRequest paging, CancellationToken ct)
+    public async Task<PageDto<PassDto>> PageAsync(string? idNumber, string? term, string? gender, string? direction, DateOnly from, DateOnly to, PageRequest paging, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var passes = InRange(db, from, to);
         if (idNumber is not null) passes = passes.Where(p => p.IdNumber == idNumber);
+        if (gender is not null) passes = passes.Where(p => p.Gender == gender);
+        if (direction is not null) passes = passes.Where(p => p.Direction == direction);
         if (term is not null)
             passes = term.All(char.IsAsciiDigit)
                 ? passes.Where(p => p.IdNumber.Contains(term))

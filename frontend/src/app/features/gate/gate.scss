@@ -34,7 +34,6 @@
 .dir { display: inline-block; min-width: 44px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; text-align: center;
   background: var(--good-soft); color: var(--good-text); }
 .dir--out { background: var(--critical-soft); color: var(--critical-text); }
-// Bảng lịch sử: cột ngắn co theo nội dung, Họ tên và Ghi chú nhận phần còn lại.
 .history { width: 100%;
   th:nth-child(1), td:nth-child(1) { width: 150px; }
   th:nth-child(2), td:nth-child(2) { width: 80px; }
@@ -54,13 +53,15 @@
 @media (pointer: coarse) { .seg button { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .drop { transition: none; } }
 
-// Hàng ô thẳng nhau: ô không giãn theo ô cao nhất; Giới tính, Hướng cao bằng ô nhập, nút chia đều.
 .form-grid { align-items: start; }
 .form-grid .field { align-content: start; margin-bottom: 0; }
 .form-grid .seg { display: flex; width: 100%; box-sizing: border-box; height: 40px; }
 .form-grid .seg button { flex: 1; justify-content: center; min-width: 0; min-height: 0; font-size: 14px; }
 @media (pointer: coarse) { .form-grid .seg { height: auto; } .form-grid .seg button { min-height: 44px; } }
-.seg--dir button.active:first-child { background: var(--good-soft); color: var(--good-text); }
-.seg--dir button.active:last-child { background: var(--critical-soft); color: var(--critical-text); }
-.form-grid .seg:not(.seg--dir) button.active:first-child { background: var(--good-soft); color: var(--good-text); }
-.form-grid .seg:not(.seg--dir) button.active:last-child { background: var(--critical-soft); color: var(--critical-text); }
+.checks { border: 0; padding: 0; margin: 0; min-width: 0; legend { padding: 0; margin-bottom: 6px; } }
+.checks__row { display: flex; gap: 6px; height: 40px; align-items: center; }
+.check { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border: 1px solid var(--border-strong);
+  border-radius: 8px; background: var(--surface); font-size: 14px; cursor: pointer; user-select: none;
+  input { margin: 0; } }
+.seg button.active:first-child, .check--a:has(:checked) { background: var(--good-soft); color: var(--good-text); border-color: transparent; }
+.seg button.active:last-child, .check--b:has(:checked) { background: var(--critical-soft); color: var(--critical-text); border-color: transparent; }

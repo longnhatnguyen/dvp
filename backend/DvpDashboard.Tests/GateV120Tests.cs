@@ -163,6 +163,14 @@ public sealed class GateModuleTests(DvpApiFactory factory) : IClassFixture<DvpAp
             var page = await session.GetObjectAsync($"/api/gate/passes?q={Uri.EscapeDataString(q)}");
             Assert.Equal("079211122233", (string?)Assert.Single(Json.Objects(page["items"]))["idNumber"]);
         }
+        using (var post = await session.PostAsync("/api/gate/passes", Body(idNumber: "079211122233", fullName: "Phạm Thị Tìm Kiếm", gender: "Nữ", direction: "out")))
+            await Expect.Status(post, HttpStatusCode.Created);
+        var outs = await session.GetObjectAsync("/api/gate/passes?q=11122&direction=out");
+        Assert.Equal("out", (string?)Assert.Single(Json.Objects(outs["items"]))["direction"]);
+        var nu = await session.GetObjectAsync($"/api/gate/passes?q=11122&gender={Uri.EscapeDataString("Nữ")}");
+        Assert.Equal("Nữ", (string?)Assert.Single(Json.Objects(nu["items"]))["gender"]);
+        using (var badDir = await session.GetAsync("/api/gate/passes?direction=x"))
+            await Expect.ValidationError(badDir, "direction");
         var none = await session.GetObjectAsync("/api/gate/passes?q=khongtontai");
         Assert.Equal(0, (int?)none["total"]);
         using (var tooLong = await session.GetAsync($"/api/gate/passes?q={new string('a', 101)}"))

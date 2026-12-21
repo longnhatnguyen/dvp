@@ -51,7 +51,7 @@ public static class GateModule
             return await store.LastAsync(id, ct) is { } last ? Results.Ok(GateRules.Last(last)) : Results.NoContent();
         }).RequirePermission(Permissions.GateScan);
 
-        gate.MapGet("/passes", async (string? idNumber, string? q, string? from, string? to, string? page, string? pageSize,
+        gate.MapGet("/passes", async (string? idNumber, string? q, string? gender, string? direction, string? from, string? to, string? page, string? pageSize,
             HttpContext http, GateStore store, AuditLog audit, TimeProvider time) =>
         {
             var errors = new Dictionary<string, string[]>();
@@ -61,11 +61,14 @@ public static class GateModule
             // q (v1.22): một phần số CCCD (chỉ chữ số) hoặc một phần họ tên, không phân biệt hoa thường và dấu.
             var term = string.IsNullOrWhiteSpace(q) ? null : System.Text.RegularExpressions.Regex.Replace(q.Trim(), @"\s+", " ");
             if (term is { Length: > 100 }) errors["q"] = ["Từ khoá dài tối đa 100 ký tự."];
+            // v1.23: lọc giới tính, hướng (bỏ trống = tất cả).
+            if (gender is not (null or "" or "Nam" or "Nữ")) errors["gender"] = ["Giới tính phải là 'Nam' hoặc 'Nữ'."];
+            if (direction is not (null or "" or "in" or "out")) errors["direction"] = ["Hướng phải là 'in' hoặc 'out'."];
             var (start, end) = GateRules.Range(from, to, time, errors);
             var paging = PageRequest.Parse(page, pageSize, null, null, 50, Sorts, errors);
             if (errors.Count > 0) return ApiProblem.Validation(errors);
 
-            var result = await store.PageAsync(id, term, start, end, paging, http.RequestAborted);
+            var result = await store.PageAsync(id, term, string.IsNullOrEmpty(gender) ? null : gender, string.IsNullOrEmpty(direction) ? null : direction, start, end, paging, http.RequestAborted);
             // Tra lịch sử của 1 người là xem dữ liệu cá nhân (Nghị định 13/2023): để lại dấu vết, 1 dòng mỗi 10 phút như view.finance.
             if (id is not null || term is not null)
                 await audit.WriteViewAsync(http, "view.gate_person", AuditLog.Actor(http),
