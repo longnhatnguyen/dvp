@@ -73,4 +73,21 @@ Gioi tinh / Sex: Nữ Quoc tich / Nationality: Viet Nam`;
     deepStrictEqual(parseCccdOcr('@@ ## \n\n xx'), {});
     deepStrictEqual(parseCccdOcr('Số: 00109901234\nNgày sinh: 31/02/1990'), {});
   });
+  it('chuỗi kiểu ảnh chụp thật nền hoa văn (dữ liệu giả): rác quanh số và tên, nhãn méo', () => {
+    const t = `G- Ÿ "CĂN CƯỚC SÔNG DẦN u ĐNN x ì
+Am 42 001099012345 II
+- Họ và tên / Fu# name' _ cm ‡
+ˆ + ~Ÿ NGUYỄN VĂN THỬ ]
+Ễ . Ngày sinh/ Døis ol bat: 15/03/1999 3
+là "=> "Giới nh /Sex Nam Quốc tịch/ Ngoonerry: Việt Nam ..
+h Cô gi tị đền ¡ e/QQ/2038`;
+    deepStrictEqual(parseCccdOcr(t), { idNumber: '001099012345', fullName: 'NGUYỄN VĂN THỬ', dateOfBirth: '1999-03-15', gender: 'Nam' });
+  });
+  it('nhãn tên méo nặng, tên có rác ký tự lẻ phía trước', () => {
+    const r = parseCccdOcr('Hạ và ml nem:\nƑ 5 Z Ï TRẦN THỊ GIẢ.');
+    deepStrictEqual(r, { fullName: 'TRẦN THỊ GIẢ' });
+  });
+  it('giới tính bị nhiễu, nhãn quốc tịch méo: không lấy chữ Nam của Việt Nam', () => {
+    strictEqual(parseCccdOcr('Giới tính / Sex: N? 0uoc tich / Natlonality: Viet Nam').gender, undefined);
+  });
 });

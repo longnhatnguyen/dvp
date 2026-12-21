@@ -63,19 +63,22 @@ export function parseCccdOcr(text: string): Partial<CccdFields> {
   const idLines = [...folded.keys()].sort((a, b) => +/\b(so|no)\b/.test(folded[b]) - +/\b(so|no)\b/.test(folded[a]));
   for (const i of idLines) {
     for (const m of lines[i].match(/[0-9OoQDIl|][0-9OoQDIl| ]{10,}[0-9OoQDIl|]/g) ?? []) {
-      const v = fixDigits(m);
-      if (ID_RE.test(v) && (m.match(/\d/g)?.length ?? 0) >= 6) { out.idNumber = v; break; }
+      // Thử từng cụm (OCR hay dính rác "42 0340... II" quanh số), rồi cả chuỗi gộp (số bị tách "031 188 000 111").
+      const hit = [...m.split(/\s+/), m].find(c => ID_RE.test(fixDigits(c)) && (c.match(/\d/g)?.length ?? 0) >= 6);
+      if (hit) { out.idNumber = fixDigits(hit); break; }
     }
     if (out.idNumber) break;
   }
 
-  // Họ tên: phần sau nhãn trên cùng dòng, hoặc dòng kế tiếp; phải viết hoa.
-  const ni = folded.findIndex(l => /ho\s*va\s*ten|full\s*name/.test(l));
+  // Họ tên: cụm chữ HOA dài nhất (≥2 từ, mỗi từ ≥2 chữ) ở phần sau nhãn hoặc dòng kế. Nhãn méo ("Hạ và ml nem")
+  // vẫn khớp nhờ "h? va", "full", "name"; bỏ rác ký tự lẻ ("Ƒ 5 Z") quanh tên.
+  const ni = folded.findIndex(l => /\bh\S?\s*va\b|full\s*n|\bname\b/.test(l));
   if (ni >= 0) {
-    const after = lines[ni].replace(/^.*(full\s*name|t[eê]n)\s*[:.]?/i, '');
+    const after = lines[ni].replace(/^.*(full\s*\S*|name|t[eê]n)\s*[:.']?/i, '');
     for (const cand of [after, lines[ni + 1] ?? '']) {
-      const name = cand.replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
-      if (name.length >= 3 && name.includes(' ') && name === name.toUpperCase() && /\p{Lu}/u.test(name)) { out.fullName = name; break; }
+      const runs = cand.match(/\p{Lu}{2,}(?:[ \t]+\p{Lu}{2,})+/gu) ?? [];
+      const name = runs.sort((a, b) => b.length - a.length)[0];
+      if (name) { out.fullName = name.replace(/\s+/g, ' '); break; }
     }
   }
 
@@ -92,9 +95,9 @@ export function parseCccdOcr(text: string): Partial<CccdFields> {
   }
 
   // Giới tính: chỉ xét đoạn sau nhãn, trước "Quốc tịch" (vì có chữ "Việt Nam").
-  const gi = folded.findIndex(l => /gioi\s*tinh|\bsex\b/.test(l));
+  const gi = folded.findIndex(l => /gioi\s*t?\S*nh|\bse[xc]\b/.test(l));
   if (gi >= 0) {
-    const seg = folded[gi].replace(/^.*?(gioi\s*tinh|\bsex\b)/, '').split(/quoc\s*tich|nationality/)[0];
+    const seg = folded[gi].replace(/^.*?(gioi\s*t?\S*nh|\bse[xc]\b)/, '').split(/quo|nation/)[0].replace(/viet\s*nam/g, '');
     const m = /\b(nam|nu|male|female)\b/.exec(seg);
     if (m) out.gender = m[1] === 'nam' || m[1] === 'male' ? 'Nam' : 'Nữ';
   }
