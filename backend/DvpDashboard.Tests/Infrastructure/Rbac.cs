@@ -47,6 +47,10 @@ public static class Rbac
         ("opr.pd_summary", "opr_period", false),
         ("opr.pd_plan", "opr_period", true),
         ("opr.pd_makers", "opr_period", true),
+        // v1.20 mục 21.2 (Đang phát triển, chưa có số liệu).
+        ("gate.gt_summary", "gate", false),
+        ("gate.gt_trucks", "gate", true),
+        ("gate.gt_containers", "gate", true),
         ("finance.fn_summary", "finance", false),
         ("finance.fn_revenue", "finance", true),
         ("finance.fn_unit", "finance", true),
@@ -65,10 +69,10 @@ public static class Rbac
     /// <summary>(v1.16 mục 18.6) 6 mã quản trị, 3 mã cuối mới.</summary>
     public static readonly string[] AdminCodes = ["admin:users", "admin:roles", "admin:audit", "admin:settings", "admin:org", "admin:groups"];
 
-    /// <summary>90 mã theo thứ tự danh mục (contract mục 4.1, 6; v1.16 mục 18.6; v1.19 mục 20.2): mã ngoài cây đi sau nút của module/nhóm nó.</summary>
+    /// <summary>95 mã theo thứ tự danh mục (contract mục 4.1, 6; v1.16 mục 18.6; v1.19 mục 20.2; v1.20 mục 21.2): mã ngoài cây đi sau nút của module/nhóm nó.</summary>
     public static readonly string[] All =
     [
-        .. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("opc."), OpcScopePlate, .. LeavesOf("opr."),
+        .. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("opc."), OpcScopePlate, .. LeavesOf("opr."), .. LeavesOf("gate."),
         .. LeavesOf("finance."), .. LeavesOf("hr."),
         ScopeAll, ScopeOwn, DataSync, DataTargets, .. AdminCodes,
     ];

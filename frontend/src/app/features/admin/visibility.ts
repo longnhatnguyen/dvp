@@ -4,9 +4,11 @@
 export type DataTab =
   | 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance'
   /** Contract v1.19 mục 20.2. */
-  | 'opc_now' | 'opc_period' | 'opr_now' | 'opr_period';
+  | 'opc_now' | 'opc_period' | 'opr_now' | 'opr_period'
+  /** Contract v1.20. */
+  | 'gate';
 export type AdminPage = 'users' | 'groups' | 'roles' | 'org' | 'audit' | 'settings';
-export type DataModule = 'container' | 'roro' | 'opc' | 'opr' | 'finance' | 'hr';
+export type DataModule = 'container' | 'roro' | 'opc' | 'opr' | 'gate' | 'finance' | 'hr';
 
 export interface Visibility {
   /** Theo thứ tự của contract mục 4.2: overview, throughput, roro, operations, workforce, finance. */
@@ -46,11 +48,12 @@ export function computeVisibility(perms: ReadonlySet<string>, departmentCode: st
   if (sees('container.tp_')) others.push('throughput');
   if (sees('roro.')) others.push('roro');
   if (sees('container.op_')) others.push('operations');
-  // v1.19: thứ tự tabs overview, throughput, roro, operations, opc_now, opc_period, opr_now, opr_period, workforce, finance.
+  // v1.19: thứ tự tabs overview, throughput, roro, operations, opc_now, opc_period, opr_now, opr_period, gate (v1.20), workforce, finance.
   if (sees('opc.now_')) others.push('opc_now');
   if (sees('opc.pd_')) others.push('opc_period');
   if (sees('opr.now_')) others.push('opr_now');
   if (sees('opr.pd_')) others.push('opr_period');
+  if (sees('gate.')) others.push('gate');
   if (sees('hr.') && workforceScope) others.push('workforce');
   if (sees('finance.')) others.push('finance');
   const modules: DataModule[] = [];
@@ -58,6 +61,7 @@ export function computeVisibility(perms: ReadonlySet<string>, departmentCode: st
   if (others.includes('roro')) modules.push('roro');
   if (others.includes('opc_now') || others.includes('opc_period')) modules.push('opc');
   if (others.includes('opr_now') || others.includes('opr_period')) modules.push('opr');
+  if (others.includes('gate')) modules.push('gate');
   if (others.includes('finance')) modules.push('finance');
   if (others.includes('workforce')) modules.push('hr');
   // Thứ tự trang quản trị của contract v1.16 mục 18.6.

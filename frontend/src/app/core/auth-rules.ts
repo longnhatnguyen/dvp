@@ -34,8 +34,8 @@ export interface Me {
   groups?: string[];
 }
 
-/** v1.19 thêm `opc`, `opr` (Điều hành Container, Điều hành Ô tô). */
-export type ModuleCode = 'container' | 'roro' | 'opc' | 'opr' | 'finance' | 'hr';
+/** v1.19 thêm `opc`, `opr` (Điều hành Container, Điều hành Ô tô); v1.20 thêm `gate` (Quản lý vào ra). */
+export type ModuleCode = 'container' | 'roro' | 'opc' | 'opr' | 'gate' | 'finance' | 'hr';
 
 /** Quyền đồng bộ TOS và sửa kỳ ghi nhận: `data.sync` trong `permissions` (v1.9); API cũ thì theo `canSyncData`. */
 export function canSync(me: Me | null): boolean {

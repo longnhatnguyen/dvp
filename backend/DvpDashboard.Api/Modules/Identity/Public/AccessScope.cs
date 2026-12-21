@@ -13,7 +13,7 @@ public sealed class AccessScope
 {
     /// <summary>Thứ tự tab theo contract mục 4.2.</summary>
     public static readonly IReadOnlyList<string> TabOrder =
-        ["overview", "throughput", "roro", "operations", "opc_now", "opc_period", "opr_now", "opr_period", "workforce", "finance"];
+        ["overview", "throughput", "roro", "operations", "opc_now", "opc_period", "opr_now", "opr_period", "gate", "workforce", "finance"];
 
     private static readonly string[] ViewAndExport = [PermissionCatalog.View, PermissionCatalog.Export];
     private static readonly string[] ViewOnly = [PermissionCatalog.View];

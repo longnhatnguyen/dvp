@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.19)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.20)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.20 (21/12/2026): module Quản lý vào ra (`gate`), trạng thái "Đang phát triển": có mã quyền và màn, chưa có số liệu (mục 21).** Chỉ thêm: module, màn, mã quyền, migration Auth. Endpoint cũ không đổi.
 
 **v1.19 (21/12/2026, plan `plans/261221-1500-dhkt-dieu-hanh`): 2 module Điều hành Container (`opc`) và Điều hành Ô tô (`opr`) theo bố cục Trung tâm ĐHKT, chế độ Hiện tại và Định kỳ; kế hoạch và định mức nhập tay; chép thô thêm cột và bảng `BLOCK` (mục 20).** Chỉ thêm: module, màn, mã quyền, endpoint cũ không đổi.
 
@@ -220,6 +222,9 @@ Danh mục cố định trong code (`Auth/PermissionCatalog.cs`). So khớp mã 
 | | | `roro.rr_calls` | Lượt tàu RoRo | ✓ | ✓ | `rr_calls` |
 | | | `roro.rr_mix` | Cơ cấu RoRo theo chiều | ✓ | ✓ | `rr_mix` |
 | | | `roro.rr_operators` | RoRo theo hãng khai thác | ✓ | ✓ | `rr_operators` |
+| `gate` Quản lý vào ra (v1.20, Đang phát triển) | Quản lý vào ra (`gate`) | `gate.gt_summary` | Chỉ tiêu | ✓ | | Chưa có số liệu (mục 21.3) |
+| | | `gate.gt_trucks` | Xe vào ra cổng | ✓ | ✓ | Chưa có số liệu |
+| | | `gate.gt_containers` | Container vào ra cổng | ✓ | ✓ | Chưa có số liệu |
 | `bulk` Hàng rời | — | (chưa có) | Đang phát triển | | | Không mã nào (lý do dưới bảng) |
 | `finance` Tài chính | Tài chính (`finance`) | `finance.fn_summary` | Chỉ tiêu | ✓ | | KPI `revenue`, `revenue_per_teu` |
 | | | `finance.fn_revenue` | Doanh thu | ✓ | ✓ | `fn_revenue` |
@@ -1358,3 +1363,40 @@ Bảng `port.OpsTargets` (`Key`, `Year`, `Month`, `Value`, `UpdatedBy`, `Updated
 | 5 | Kế hoạch: phân bổ theo ngày cho tuần cắt ngang 2 tháng; thiếu một tháng → null; % hoàn thành |
 | 6 | `PUT /api/targets`: thiếu quyền 403, thiếu XSRF 400, giá trị sai 400, ghi nhật ký, số ở màn Điều hành đổi ngay |
 | 7 | Chép thô: cột mới có giá trị sau đồng bộ; mốc của 4 bảng được đặt lại để chép lại lịch sử một lần; bảng `BLOCK` chép đủ |
+
+## 21. Quản lý vào ra (v1.20, Đang phát triển)
+
+Module mới cho vào ra cổng cảng. Chưa có nguồn số liệu: có mã quyền và màn để admin phân quyền trước, FE hiện trang "Đang phát triển". Không có số giả.
+
+### 21.1 Module, màn
+- Module `gate` "Quản lý vào ra", 1 màn, tab `gate` "Quản lý vào ra". Khác `bulk`: `bulk` không có mã nào; `gate` có mã và có màn, `status` trên cây quyền không phải `coming_soon`.
+
+### 21.2 Mã quyền (thêm vào 4.1)
+| Module | Màn (tab) | Mã gốc | Tên hiển thị | V | X |
+|---|---|---|---|---|---|
+| `gate` Quản lý vào ra | Quản lý vào ra (`gate`) | `gate.gt_summary` | Chỉ tiêu | ✓ | |
+| | | `gate.gt_trucks` | Xe vào ra cổng | ✓ | ✓ |
+| | | `gate.gt_containers` | Container vào ra cổng | ✓ | ✓ |
+
+Danh mục: 90 + 5 = **95 mã**. Trên cây, module `gate` đứng sau `opr`, trước `bulk`.
+
+- Màn, `tabs`, `modules` theo luật 4.2 (có ít nhất 1 mã `gate.*.view` thì có tab `gate`, module `gate`, và `overview`). Thứ tự `tabs`: `overview, throughput, roro, operations, opc_now, opc_period, opr_now, opr_period, gate, workforce, finance`; `modules`: `container, roro, opc, opr, gate, finance, hr`.
+- **Migration Auth `GatePermissionsV120`:** vai trò đang có `container.tp_summary.view` được thêm mọi mã `gate.*` (view, export). Như v1.19: mã chép cứng, so collation nhị phân, `INSERT … WHERE NOT EXISTS`, vai trò được thêm mã nhận `ConcurrencyStamp` mới. Down xoá mọi mã `gate.*`. Vai trò mẫu (4.5) theo đúng luật này: Ban Giám đốc, Khai thác.
+
+### 21.3 Endpoint
+- `GET /api/dashboard/gate`: chưa có handler, trả **404 `not_found` "Không có màn 'gate'."** như màn lạ, cho mọi người (trước bước kiểm quyền). `GET /api/live/gate`: 404 như màn lạ. Khi có số liệu: thêm handler, endpoint trả 200/403 như màn khác (đổi contract lúc đó).
+
+### 21.4 Route frontend
+| Đường dẫn | Màn | Điều kiện |
+|---|---|---|
+| `/vao-ra` | Quản lý vào ra: trang "Đang phát triển", không gọi `/api/dashboard/gate` | tab `gate` |
+
+- Menu: mục "Quản lý vào ra" sau "Điều hành Ô tô", hiện khi `me.modules` có `gate`.
+
+### 21.5 Test bắt buộc (v1.20)
+| # | Test |
+|---|---|
+| 1 | Cây quyền có module `gate` sau `opr` với 3 nút; mã `gate.*` có trong danh mục |
+| 2 | Migration Auth: vai trò có `container.tp_summary.view` nhận đủ `gate.*`; vai trò khác không; chạy lại không trùng; Down xoá `gate.*` |
+| 3 | `me.tabs`, `me.modules` có `gate` đúng thứ tự |
+| 4 | `/api/dashboard/gate`: 404 `not_found` với cả người có và không có quyền |

@@ -91,7 +91,7 @@ public sealed class ApiKeyTests(ApiKeyFactory factory) : IClassFixture<ApiKeyFac
             Assert.Equal(["users", "roles", "audit", "settings", "org", "groups"], Json.Strings(me["admin"]));
             Assert.False((bool)me["mustChangePassword"]!);
         }
-        foreach (var tab in Demo.Tabs)
+        foreach (var tab in Demo.DataTabs)
         {
             using var dashboard = await client.GetAsync(Demo.Url(tab));
             await Expect.Status(dashboard, HttpStatusCode.OK);

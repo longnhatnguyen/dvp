@@ -124,6 +124,16 @@ public static class PermissionCatalog
                 Ops("opr.pd_makers", "Sản lượng và tỷ trọng theo hãng xe"),
             ]),
         ]),
+        // v1.20: có mã quyền và màn nhưng chưa có số liệu; /api/dashboard/gate trả 404 như màn lạ (khác bulk: bulk không có mã nào).
+        new("gate", "Quản lý vào ra",
+        [
+            new("gate", "Quản lý vào ra",
+            [
+                new("gate.gt_summary", "Chỉ tiêu", Exportable: false),
+                new("gate.gt_trucks", "Xe vào ra cổng"),
+                new("gate.gt_containers", "Container vào ra cổng"),
+            ]),
+        ]),
         // Chưa có báo cáo hàng rời: mã không mở gì là mã vô nghĩa admin vẫn tick được (contract mục 4.1).
         new("bulk", "Hàng rời", []),
         new("finance", "Tài chính",

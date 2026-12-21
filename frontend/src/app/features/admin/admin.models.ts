@@ -211,7 +211,7 @@ export const SYSTEM_LOCKED: readonly string[] = [PERM.adminUsers, PERM.adminRole
  * Tên module cho dòng tóm tắt ở trang tài khoản. Trang đó chỉ cần `admin:users`, không đọc được cây quyền (`admin:roles`),
  * nên tóm tắt dựng từ chính mã: `<module>.<báo cáo>.<thao tác>`. Module lạ ghi theo mã.
  */
-const MODULE_NAMES: Record<string, string> = { container: 'Container', roro: 'RoRo', finance: 'Tài chính', hr: 'Nhân sự' };
+const MODULE_NAMES: Record<string, string> = { container: 'Container', roro: 'RoRo', opc: 'Điều hành Container', opr: 'Điều hành Ô tô', gate: 'Quản lý vào ra', finance: 'Tài chính', hr: 'Nhân sự' };
 const ADMIN_NAMES: Record<string, string> = {
   [PERM.adminUsers]: 'quản lý tài khoản',
   [PERM.adminRoles]: 'quản lý vai trò',

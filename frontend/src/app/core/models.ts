@@ -1,6 +1,6 @@
 // Kiểu dữ liệu khớp với DvpDashboard.Api/Contracts/DashboardDtos.cs
 
-export type TabId = 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance' | OpsTabId;
+export type TabId = 'overview' | 'throughput' | 'roro' | 'operations' | 'gate' | 'workforce' | 'finance' | OpsTabId;
 /** Contract v1.19 mục 20: màn Điều hành, chế độ Hiện tại (`*_now`, `/api/live`) và Định kỳ (`*_period`, `/api/dashboard`). */
 export type OpsTabId = 'opc_now' | 'opc_period' | 'opr_now' | 'opr_period';
 /** Contract v1.8 mục 15.1. `realtime`, `shift` chưa làm: FE không gửi. */

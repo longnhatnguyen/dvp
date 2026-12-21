@@ -97,6 +97,12 @@ describe('v1.9: màn suy từ mã lá', () => {
   it('chỉ có export mà không có view (không tạo được qua API): không mở màn', () => {
     deepStrictEqual(computeVisibility(new Set(['container.tp_mix.export']), null).tabs, []);
   });
+  it('v1.20: gate.* mở màn gate, xếp sau opr_period và trước workforce, finance', () => {
+    const v = computeVisibility(new Set(['opr.pd_summary.view', 'gate.gt_summary.view', 'finance.fn_summary.view', 'hr.wf_summary.view', 'hr.scope.all']), null);
+    deepStrictEqual(v.tabs, ['overview', 'opr_period', 'gate', 'workforce', 'finance']);
+    deepStrictEqual(v.modules, ['opr', 'gate', 'finance', 'hr']);
+    deepStrictEqual(computeVisibility(new Set(['gate.gt_trucks.export']), null).tabs, []);
+  });
   it('mã cũ tab:* không còn mở màn nào', () => {
     deepStrictEqual(computeVisibility(new Set(['tab:throughput', 'tab:workforce:all']), null).tabs, []);
   });

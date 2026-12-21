@@ -40,7 +40,10 @@ public sealed class PermissionMatrixTests(DvpApiFactory factory) : IClassFixture
         foreach (var tab in Demo.Tabs)
         {
             using var response = await session.GetAsync(Demo.Url(tab));
-            if (expected.Tabs.Contains(tab))
+            // v1.20 mục 21.3: màn Đang phát triển chưa có số liệu, 404 với mọi người kể cả người có quyền.
+            if (Demo.IsComingSoon(tab))
+                await Expect.Problem(response, HttpStatusCode.NotFound, "not_found");
+            else if (expected.Tabs.Contains(tab))
             {
                 await Expect.Status(response, HttpStatusCode.OK);
                 Assert.Equal(tab, (string?)(await Json.ReadObjectAsync(response))["tab"]);

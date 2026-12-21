@@ -22,7 +22,7 @@ public sealed class RbacAdminTests(DvpApiFactory factory, ITestOutputHelper outp
         Assert.Equal(["view", "export", "detail"], Json.Objects(tree["actions"]).Select(a => (string)a["code"]!));
         Assert.Equal("coming_soon", (string?)Json.Objects(tree["actions"]).Single(a => (string?)a["code"] == "detail")["status"]);
         var modules = Json.Objects(tree["modules"]).ToList();
-        Assert.Equal(["container", "roro", "opc", "opr", "bulk", "finance", "hr"], modules.Select(m => (string)m["code"]!));
+        Assert.Equal(["container", "roro", "opc", "opr", "gate", "bulk", "finance", "hr"], modules.Select(m => (string)m["code"]!));
         var bulk = modules.Single(m => (string?)m["code"] == "bulk");
         Assert.Equal("coming_soon", (string?)bulk["status"]);
         Assert.Empty(Json.Objects(bulk["screens"]));
@@ -31,7 +31,7 @@ public sealed class RbacAdminTests(DvpApiFactory factory, ITestOutputHelper outp
 
         var leaves = Leaves(tree).ToList();
         Assert.Equal(Rbac.All, leaves);
-        Assert.Equal(90, leaves.Count);
+        Assert.Equal(95, leaves.Count); // v1.20: +5 mã gate.*
         Assert.DoesNotContain(leaves, c => c.StartsWith("bulk", StringComparison.Ordinal));
         // Bất biến của luật chống leo thang: chỉ 6 mã quản trị (v1.16) bắt đầu bằng "admin:".
         Assert.Equal(Rbac.AdminCodes, leaves.Where(c => c.StartsWith("admin:", StringComparison.Ordinal)));
