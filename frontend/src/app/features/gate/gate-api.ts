@@ -1,5 +1,5 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Direction, Gender } from './gate-rules';
 
@@ -60,9 +60,13 @@ const BASE = '/api/gate';
 @Injectable({ providedIn: 'root' })
 export class GateApi {
   private readonly http = inject(HttpClient);
+  /** Tăng mỗi lần ghi lượt: lịch sử và thống kê đang mở tự tải lại, không cần F5. */
+  private readonly saved = signal(0);
 
-  createPass(body: CreatePass) {
-    return firstValueFrom(this.http.post<PassDto>(`${BASE}/passes`, body));
+  async createPass(body: CreatePass): Promise<PassDto> {
+    const pass = await firstValueFrom(this.http.post<PassDto>(`${BASE}/passes`, body));
+    this.saved.update(n => n + 1);
+    return pass;
   }
   /** 204 (chưa có lượt nào) thành null. */
   async lastPass(idNumber: string): Promise<LastPass | null> {
@@ -71,6 +75,7 @@ export class GateApi {
   }
   passesResource(query: () => PassQuery | undefined) {
     return httpResource<PassPage>(() => {
+      this.saved();
       const q = query();
       if (!q) return undefined;
       const params: Record<string, string | number> = { from: q.from, to: q.to, page: q.page, pageSize: q.pageSize };
@@ -83,6 +88,7 @@ export class GateApi {
   }
   statsResource(range: () => { from: string; to: string } | undefined) {
     return httpResource<GateStats>(() => {
+      this.saved();
       const r = range();
       return r ? { url: `${BASE}/stats`, params: r } : undefined;
     });
