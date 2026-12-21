@@ -1,4 +1,4 @@
-using DvpDashboard.Api.Contracts;
+using DvpDashboard.Api.Modules.Reporting.Public;
 
 namespace DvpDashboard.Tests.Infrastructure;
 

@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
-using DvpDashboard.Api.Admin;
-using DvpDashboard.Api.Data;
-using DvpDashboard.Api.Data.Tos;
-using DvpDashboard.Api.Features.Sync;
+using DvpDashboard.Api.Modules.Identity.Public;
+using DvpDashboard.Api.Modules.Ingestion.Data;
+using DvpDashboard.Api.Modules.Ingestion.Public;
+using DvpDashboard.Api.Modules.Ingestion.Sync;
+using DvpDashboard.Api.Modules.Ingestion.Tos;
 using DvpDashboard.Tests.Infrastructure;
 using Mediator;
 using Microsoft.AspNetCore.Http;

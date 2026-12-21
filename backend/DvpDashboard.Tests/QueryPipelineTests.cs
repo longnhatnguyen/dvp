@@ -1,6 +1,6 @@
-using DvpDashboard.Api.Auth;
-using DvpDashboard.Api.Features;
-using DvpDashboard.Api.Features.Throughput;
+using DvpDashboard.Api.Modules.Identity.Public;
+using DvpDashboard.Api.Modules.Reporting;
+using DvpDashboard.Api.Modules.Reporting.Features.Throughput;
 using DvpDashboard.Tests.Infrastructure;
 using Mediator;
 using Microsoft.Extensions.DependencyInjection;

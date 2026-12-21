@@ -39,9 +39,12 @@ public class ArchitectureTests
             .Where(x => x.Module is not null)
             .SelectMany(x => ReferencedTypes(x.Type)
                 .Where(r => ModuleOf(r) is { } m && m != x.Module)
-                .Select(r => (x.Module!, x.Type, r)))
+                .Select(r => (x.Module!, Outermost(x.Type), r)))
             .Distinct()
             .ToList();
+
+    /// <summary>Lambda, async state machine là kiểu lồng do trình biên dịch sinh: báo theo kiểu chứa cho dễ đọc.</summary>
+    private static Type Outermost(Type t) => t.DeclaringType is { } d ? Outermost(d) : t;
 
     [Fact]
     public void Modules_only_use_public_api_of_other_modules()

@@ -1,8 +1,11 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using DvpDashboard.Api.Auth;
-using DvpDashboard.Api.Data.Tos;
 using DvpDashboard.Api.Migrations.Port;
+using DvpDashboard.Api.Modules.Identity.Auth;
+using DvpDashboard.Api.Modules.Identity.Public;
+using DvpDashboard.Api.Modules.Ingestion.Public;
+using DvpDashboard.Api.Modules.Ingestion.Tos;
+using DvpDashboard.Api.Modules.Shared;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;

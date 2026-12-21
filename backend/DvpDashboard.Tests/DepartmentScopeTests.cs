@@ -1,10 +1,11 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using DvpDashboard.Api.Auth;
-using DvpDashboard.Api.Data.Tos;
-using DvpDashboard.Api.Features;
-using DvpDashboard.Api.Kpi;
+using DvpDashboard.Api.Modules.Identity.Public;
+using DvpDashboard.Api.Modules.Ingestion.Public;
+using DvpDashboard.Api.Modules.Reporting;
+using DvpDashboard.Api.Modules.Reporting.Kpi;
+using DvpDashboard.Api.Modules.Shared;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 

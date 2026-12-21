@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
-using DvpDashboard.Api.Data.Tos;
+using DvpDashboard.Api.Modules.Ingestion.Public;
+using DvpDashboard.Api.Modules.Ingestion.Tos;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.Data.SqlClient;
 

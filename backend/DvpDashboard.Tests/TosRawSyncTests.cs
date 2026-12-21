@@ -1,6 +1,6 @@
 using System.Net;
-using DvpDashboard.Api.Data;
-using DvpDashboard.Api.Data.Tos;
+using DvpDashboard.Api.Modules.Ingestion.Data;
+using DvpDashboard.Api.Modules.Ingestion.Tos;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using DvpDashboard.Api.Kpi;
+using DvpDashboard.Api.Modules.Reporting.Kpi;
+using DvpDashboard.Api.Modules.Shared;
 using DvpDashboard.Tests.Infrastructure;
 
 namespace DvpDashboard.Tests;

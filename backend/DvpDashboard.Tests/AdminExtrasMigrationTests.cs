@@ -1,5 +1,7 @@
-using DvpDashboard.Api.Auth;
-using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Modules.Identity.Auth;
+using DvpDashboard.Api.Modules.Identity.Public;
+using DvpDashboard.Api.Modules.Ingestion.Data;
+using DvpDashboard.Api.Modules.Ingestion.Public;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;

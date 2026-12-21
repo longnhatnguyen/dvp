@@ -1,4 +1,4 @@
-using DvpDashboard.Api.Auth;
+using DvpDashboard.Api.Modules.Identity.Auth;
 
 namespace DvpDashboard.Tests;
 

@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using DvpDashboard.Api.Auth;
+using DvpDashboard.Api.Modules.Identity.Auth;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 

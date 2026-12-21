@@ -1,5 +1,5 @@
 using System.Net;
-using DvpDashboard.Api.Auth;
+using DvpDashboard.Api.Modules.Identity.Auth;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,4 +1,5 @@
-using DvpDashboard.Api.Data;
+using DvpDashboard.Api.Modules.Ingestion.Data;
+using DvpDashboard.Api.Modules.Ingestion.Public;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;

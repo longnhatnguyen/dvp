@@ -1,7 +1,8 @@
 using System.Data.Common;
 using System.Diagnostics;
 using System.Net;
-using DvpDashboard.Api.Auth;
+using DvpDashboard.Api.Modules.Identity.Auth;
+using DvpDashboard.Api.Modules.Identity.Public;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;

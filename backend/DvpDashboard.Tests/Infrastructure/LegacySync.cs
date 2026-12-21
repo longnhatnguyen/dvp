@@ -1,6 +1,6 @@
 using System.Globalization;
-using DvpDashboard.Api.Data;
-using DvpDashboard.Api.Data.Tos;
+using DvpDashboard.Api.Modules.Ingestion.Data;
+using DvpDashboard.Api.Modules.Ingestion.Tos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

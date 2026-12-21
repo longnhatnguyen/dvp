@@ -1,10 +1,10 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using DvpDashboard.Api.Data.Tos;
-using DvpDashboard.Api.Features.Ops;
-using Microsoft.Extensions.DependencyInjection;
+using DvpDashboard.Api.Modules.Ingestion.Tos;
+using DvpDashboard.Api.Modules.Operations;
 using DvpDashboard.Tests.Infrastructure;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DvpDashboard.Tests;
 

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using DvpDashboard.Api.Kpi;
+using DvpDashboard.Api.Modules.Reporting.Public;
 using DvpDashboard.Tests.Infrastructure;
 
 namespace DvpDashboard.Tests;

@@ -1,5 +1,6 @@
-using DvpDashboard.Api.Data.Tos;
-using DvpDashboard.Api.Kpi;
+using DvpDashboard.Api.Modules.Ingestion.Public;
+using DvpDashboard.Api.Modules.Ingestion.Tos;
+using DvpDashboard.Api.Modules.Shared;
 
 namespace DvpDashboard.Tests;
 

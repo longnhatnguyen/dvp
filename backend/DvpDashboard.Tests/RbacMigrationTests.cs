@@ -1,7 +1,8 @@
 using System.Net;
-using DvpDashboard.Api.Auth;
-using DvpDashboard.Api.Contracts;
-using DvpDashboard.Api.Features;
+using DvpDashboard.Api.Modules.Identity.Auth;
+using DvpDashboard.Api.Modules.Identity.Public;
+using DvpDashboard.Api.Modules.Reporting;
+using DvpDashboard.Api.Modules.Reporting.Public;
 using DvpDashboard.Tests.Infrastructure;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
