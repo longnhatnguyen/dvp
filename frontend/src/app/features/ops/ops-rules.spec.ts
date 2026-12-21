@@ -220,7 +220,7 @@ describe('Quyền, menu, đường dẫn (20.2, 20.5, 20.6)', () => {
   const viewer: Me = { ...base, tabs: ['opc_now'], modules: ['opc'], permissions: ['opc.now_summary.view'] };
 
   test('Menu: 2 mục Điều hành sau RoRo theo me.modules', () => {
-    assert.deepEqual(visibleModules(bgd.tabs, bgd.modules).map(m => m.key), ['overview', 'container', 'roro', 'opc', 'opr']);
+    assert.deepEqual(visibleModules(bgd.tabs, bgd.modules).map(m => m.key), ['overview', 'opc', 'opr']);
     assert.deepEqual(visibleModules(viewer.tabs, viewer.modules).map(m => m.key), ['opc']);
   });
 

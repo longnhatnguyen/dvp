@@ -17,10 +17,10 @@ export const TABS: TabInfo[] = [
   { id: 'roro', path: 'roro', label: 'RoRo', shortLabel: 'RoRo', icon: 'car' },
   { id: 'operations', path: 'container/khai-thac', label: 'Hiệu suất khai thác', shortLabel: 'Khai thác', icon: 'gauge' },
   // Contract v1.19 mục 20.6. Không thuộc LIVE_TABS: có thanh điều khiển riêng, không dùng thanh lọc chung. Có trong FAVORITE_TABS.
-  { id: 'opc_now', path: 'dieu-hanh/container/hien-tai', label: 'Điều hành Container · Hiện tại', shortLabel: 'Hiện tại', icon: 'anchor' },
-  { id: 'opc_period', path: 'dieu-hanh/container/dinh-ky', label: 'Điều hành Container · Định kỳ', shortLabel: 'Định kỳ', icon: 'anchor' },
-  { id: 'opr_now', path: 'dieu-hanh/o-to/hien-tai', label: 'Điều hành Ô tô · Hiện tại', shortLabel: 'Hiện tại', icon: 'car' },
-  { id: 'opr_period', path: 'dieu-hanh/o-to/dinh-ky', label: 'Điều hành Ô tô · Định kỳ', shortLabel: 'Định kỳ', icon: 'car' },
+  { id: 'opc_now', path: 'dieu-hanh/container/hien-tai', label: 'Container · Hiện tại', shortLabel: 'Hiện tại', icon: 'anchor' },
+  { id: 'opc_period', path: 'dieu-hanh/container/dinh-ky', label: 'Container · Định kỳ', shortLabel: 'Định kỳ', icon: 'anchor' },
+  { id: 'opr_now', path: 'dieu-hanh/o-to/hien-tai', label: 'RoRo · Hiện tại', shortLabel: 'Hiện tại', icon: 'car' },
+  { id: 'opr_period', path: 'dieu-hanh/o-to/dinh-ky', label: 'RoRo · Định kỳ', shortLabel: 'Định kỳ', icon: 'car' },
   // Contract v1.21: module Quản lý vào ra (ghi lượt bằng CCCD, tra cứu, thống kê).
   { id: 'gate', path: 'vao-ra', label: 'Quản lý vào ra', shortLabel: 'Vào ra', icon: 'logIn' },
   { id: 'workforce', path: 'nhan-su', label: 'Nhân sự & Lương', shortLabel: 'Nhân sự', icon: 'users' },
@@ -57,15 +57,17 @@ export interface ModuleInfo {
   tabs: readonly TabId[];
   /** Module chưa có số (trang "Đang phát triển"): trên điện thoại không chiếm chỗ ở thanh đáy. */
   soon?: true;
+  /** Giao diện cũ, thay bằng Điều hành Container/Ô tô (user chốt 21/12): không hiện trên menu, route vẫn còn. */
+  hidden?: true;
 }
 
 /** Thứ tự menu: Tổng quan · Container · RoRo · Điều hành Container · Điều hành Ô tô · Quản lý vào ra · Tài chính · Nhân sự. Hàng rời ẩn cho tới khi có mã `bulk.*` (contract v1.15 mục 10). */
 export const MODULES: readonly ModuleInfo[] = [
   { key: 'overview', path: 'tong-quan', label: 'Tổng quan', shortLabel: 'Tổng quan', icon: 'dashboard', tabs: ['overview'] },
-  { key: 'container', module: 'container', path: 'container', label: 'Container', shortLabel: 'Container', icon: 'container', tabs: ['throughput', 'operations'] },
-  { key: 'roro', module: 'roro', path: 'roro', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['roro'] },
-  { key: 'opc', module: 'opc', path: 'dieu-hanh/container', label: 'Điều hành Container', shortLabel: 'ĐH Cont', icon: 'anchor', tabs: ['opc_now', 'opc_period'] },
-  { key: 'opr', module: 'opr', path: 'dieu-hanh/o-to', label: 'Điều hành Ô tô', shortLabel: 'ĐH Ô tô', icon: 'car', tabs: ['opr_now', 'opr_period'] },
+  { key: 'container', module: 'container', path: 'container', label: 'Container', shortLabel: 'Container', icon: 'container', tabs: ['throughput', 'operations'], hidden: true },
+  { key: 'roro', module: 'roro', path: 'roro', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['roro'], hidden: true },
+  { key: 'opc', module: 'opc', path: 'dieu-hanh/container', label: 'Container', shortLabel: 'Container', icon: 'anchor', tabs: ['opc_now', 'opc_period'] },
+  { key: 'opr', module: 'opr', path: 'dieu-hanh/o-to', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['opr_now', 'opr_period'] },
   { key: 'gate', module: 'gate', path: 'vao-ra', label: 'Quản lý vào ra', shortLabel: 'Vào ra', icon: 'logIn', tabs: ['gate'] },
   { key: 'finance', module: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet', tabs: ['finance'], soon: true },
   { key: 'workforce', module: 'hr', path: 'nhan-su', label: 'Nhân sự', shortLabel: 'Nhân sự', icon: 'users', tabs: ['workforce'], soon: true },
@@ -75,7 +77,7 @@ export const MODULES: readonly ModuleInfo[] = [
 export const CONTAINER_TABS: readonly TabId[] = ['throughput', 'operations'];
 
 export function visibleModules(tabs: readonly TabId[], modules?: readonly string[] | null): ModuleInfo[] {
-  return MODULES.filter(m => (m.module && modules ? modules.includes(m.module) : m.tabs.some(t => tabs.includes(t))));
+  return MODULES.filter(m => !m.hidden && (m.module && modules ? modules.includes(m.module) : m.tabs.some(t => tabs.includes(t))));
 }
 
 /**
@@ -99,7 +101,7 @@ export interface OpsModuleInfo {
 
 export const OPS_MODULES: readonly OpsModuleInfo[] = [
   { module: 'opc', label: 'Container', path: 'dieu-hanh/container', now: 'opc_now', period: 'opc_period' },
-  { module: 'opr', label: 'Ô tô', path: 'dieu-hanh/o-to', now: 'opr_now', period: 'opr_period' },
+  { module: 'opr', label: 'RoRo', path: 'dieu-hanh/o-to', now: 'opr_now', period: 'opr_period' },
 ];
 
 export function opsTab(module: OpsModule, mode: OpsMode): TabId {

@@ -256,20 +256,20 @@ describe('quyền data.sync (contract v1.9): trang đồng bộ và kỳ ghi nh�
 
 describe('menu theo module (contract v1.9 mục 10)', () => {
   const keys = (tabs: Me['tabs'], modules?: string[]) => visibleModules(tabs, modules).map(m => m.key);
-  test('dựng từ me.modules; Tổng quan theo tab overview; Hàng rời không hiện', () => {
-    assert.deepEqual(keys(['overview', 'throughput', 'roro'], ['container', 'roro']), ['overview', 'container', 'roro']);
-    assert.deepEqual(keys(['overview', 'roro'], ['roro']), ['overview', 'roro']);
+  test('dựng từ me.modules; Tổng quan theo tab overview; Hàng rời, Container, RoRo cũ không hiện', () => {
+    assert.deepEqual(keys(['overview', 'throughput', 'roro'], ['container', 'roro']), ['overview']);
+    assert.deepEqual(keys(['overview', 'roro'], ['roro']), ['overview']);
     assert.deepEqual(keys(['overview', 'workforce', 'finance'], ['finance', 'hr']), ['overview', 'finance', 'workforce']);
   });
   test('modules khác tabs: menu đi theo modules, không theo tabs', () => {
     // tabs có throughput nhưng modules chỉ có roro: không có Container, Hàng rời; tabs không có finance nhưng modules có: có Tài chính.
-    assert.deepEqual(keys(['overview', 'throughput'], ['roro', 'finance']), ['overview', 'roro', 'finance']);
+    assert.deepEqual(keys(['overview', 'throughput'], ['opc', 'finance']), ['overview', 'opc', 'finance']);
   });
   test('modules rỗng: chỉ còn Tổng quan nếu có tab overview', () => {
     assert.deepEqual(keys([], []), []);
   });
   test('API cũ chưa có modules: theo tabs như trước', () => {
-    assert.deepEqual(keys(['overview', 'operations']), ['overview', 'container']);
+    assert.deepEqual(keys(['overview', 'opc_now']), ['overview', 'opc']);
   });
 });
 
