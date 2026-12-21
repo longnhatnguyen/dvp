@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.27)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.28)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.28 (21/12/2026, plan `plans/261221-1720-tos-chep-them-v128`): chép thô thêm cột và bảng TOS cho Điều hành Container và Ô tô (mục 20.1b).** Không đổi endpoint, DTO, quyền, số trên màn.
 
 **v1.27 (21/12/2026, plan `plans/261221-1617-gate-cmnd`): vào ra nhận cả CMND; lưu loại giấy `docType` (`CCCD`/`CMND`) theo từng lượt; CMND 9 hoặc 12 số; không gửi `docType` = `CCCD` (mục 22.1, 22.4, 22.6).** Chỉ thêm: client cũ không gửi `docType` chạy như cũ.
 
@@ -1242,6 +1244,22 @@ Bố cục theo trang mẫu Trung tâm ĐHKT (4 ảnh user gửi 21/12/2026), ph
 | `BLOCK` (bảng mới, chép cả bảng như danh mục, khoá `rowguid`) | `rowguid`, `BLOCK`, `CAPACITY`, `RFPLUG_NO`, `IS_VIRTUAL`, `update_time` |
 
 Sau migration, lần đồng bộ kế tiếp phải chép lại đủ lịch sử 4 bảng có cột mới (dòng cũ đang trống cột mới): đặt lại mốc `copiedThrough` của các bảng đó, đọc theo trang 5.000 dòng như 12.1 (v1.17). `VESSEL_SCHEDULE`, `RORO_QUAYJOB` không chép lại. **Dòng đang mở của `CNTR_DETAILS` (chốt 21/12 sau khi MODRIC phát hiện):** bảng này chép theo `DateOut` nên cont chưa ra bãi (`DateOut IS NULL`, TOS test 24.409 dòng) không bao giờ về local. Mỗi lần đồng bộ thành công chép thêm **toàn bộ** dòng `DateOut IS NULL` như ảnh chụp (đọc theo trang 5.000 dòng): trong cùng transaction, xoá các dòng local có `DateOut IS NULL` rồi ghi ảnh chụp mới; dòng đã có `DateOut` vẫn theo luật cũ. Cont đã ra bãi sau đó được chép lại theo `DateOut` như thường.
+### 20.1b Chép thô thêm (v1.28, migration Port `TosRawMoreV128`, idempotent)
+Chỉ chép về, chưa dùng trong câu tính số (chờ anh em TOS chốt quy tắc tồn bãi, loại bãi, kế hoạch xuất, Local Size).
+
+| Bảng `tos.*` | Thêm (nullable, kiểu như TOS) | Cách chép |
+|---|---|---|
+| `QUAYJOB` | `CntrNo`, `CARGO_TYPE`, `cMaLoaiPT1`, `DMethod_OUT_CD` | Như cũ; chép lại lịch sử 1 lần |
+| `CNTR_DETAILS` | `CMStatus`, `LocalSZPT`, `CJMode_CD` | Như cũ, kể cả ảnh chụp dòng `DateOut IS NULL`; chép lại lịch sử 1 lần |
+| `RORO_CARGO_DETAILS` | `CMStatus`, `cBlock` | Danh mục, tự chép lại khi cột khác |
+| `VESSELS` (mới) | `ShipID`, `ShipName`, `VESSEL_TYPE`, `IsROROVessel`, `update_time` | Danh mục, chép cả bảng |
+| `RORO_BLOCK` (mới) | khoá, tên khối, `MXBAY`, `MXROW`, `update_time` | Danh mục |
+| `RORO_MNF_LD` (mới) | `rowguid`, `ShipKey`, `CargoClass`, `Manufacturer`, `VINNo`, `update_time` | Danh mục |
+| `CARGO_TYPE` (mới) | mã, diễn giải | Danh mục |
+| `EQUIPMENTS` (mới) | `EQU_NO`, loại, tên | Danh mục |
+
+Tên cột chính xác của bảng mới theo TOS (kiểm `INFORMATION_SCHEMA` trên RTC_TEST); bảng không có `update_time` thì so cả dòng như danh mục khác. `CMStatus`: I Incoming, O Outgoing, S Stacking, D Delivered, B Baplie Reserved, R Reserved, Z Remarshalling (theo chú thích thủ tục TOS `APIService_BigData_VanHanh_contOps`).
+
 Biển số (`TruckNo`) là dữ liệu cá nhân: chỉ ra khỏi API với quyền `opc.scope.plate`.
 
 ### 20.2 Mã quyền (thêm vào 4.1)
