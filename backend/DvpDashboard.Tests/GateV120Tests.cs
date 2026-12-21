@@ -152,6 +152,66 @@ public sealed class GateModuleTests(DvpApiFactory factory) : IClassFixture<DvpAp
     }
 
     [Fact]
+    public async Task Edit_pass_keeps_at_and_recorder_requires_reason_and_both_permissions()
+    {
+        using var session = await Rbac.UserWithAsync(factory, "sua.luot", null, "gate.gt_history.view", Rbac.GateScan);
+        const string id = "079200000777";
+        long passId; string at;
+        using (var post = await session.PostAsync("/api/gate/passes", Body(idNumber: id, direction: "in")))
+        {
+            await Expect.Status(post, HttpStatusCode.Created);
+            var dto = await Json.ReadObjectAsync(post);
+            passId = (long)dto["id"]!; at = (string)dto["at"]!;
+            Assert.Null(dto["editReason"]);
+            Assert.Null(dto["editedAt"]);
+        }
+        var edit = new { idNumber = id, fullName = "Nguyễn Văn B", dateOfBirth = "1990-05-01", gender = "Nam", direction = "out", note = "Giao hàng", editReason = "Chọn nhầm Vào" };
+        using (var put = await session.PutAsync($"/api/gate/passes/{passId}", edit))
+        {
+            await Expect.Status(put, HttpStatusCode.OK);
+            var dto = await Json.ReadObjectAsync(put);
+            Assert.Equal("out", (string?)dto["direction"]);
+            Assert.Equal("Nguyễn Văn B", (string?)dto["fullName"]);
+            Assert.Equal(at, (string?)dto["at"]);
+            Assert.Equal("sua.luot", (string?)dto["recordedBy"]);
+            Assert.Equal("Chọn nhầm Vào", (string?)dto["editReason"]);
+            Assert.Equal("sua.luot", (string?)dto["editedBy"]);
+            Assert.EndsWith("Z", (string?)dto["editedAt"]);
+        }
+        var page = await session.GetObjectAsync($"/api/gate/passes?idNumber={id}");
+        Assert.Equal("Chọn nhầm Vào", (string?)Json.Objects(page["items"]).Single()["editReason"]);
+
+        // Trường tuỳ chọn không gửi hoặc rỗng: xoá về null, không giữ cũ.
+        using (var clear = await session.PutAsync($"/api/gate/passes/{passId}", new { idNumber = id, fullName = "Nguyễn Văn B", direction = "out", gender = "", editReason = "Bỏ thông tin thừa" }))
+        {
+            await Expect.Status(clear, HttpStatusCode.OK);
+            var dto = await Json.ReadObjectAsync(clear);
+            Assert.Null(dto["dateOfBirth"]);
+            Assert.Null(dto["gender"]);
+            Assert.Null(dto["note"]);
+            Assert.Equal("Bỏ thông tin thừa", (string?)dto["editReason"]);
+            Assert.Equal(at, (string?)dto["at"]);
+        }
+        using (var noReason = await session.PutAsync($"/api/gate/passes/{passId}", new { idNumber = id, fullName = "X", direction = "in", editReason = "  " }))
+            await Expect.ValidationError(noReason, "editReason");
+        using (var missing = await session.PutAsync("/api/gate/passes/999999999", edit))
+            await Expect.Problem(missing, HttpStatusCode.NotFound, "not_found");
+
+        foreach (var (name, code) in new[] { ("sua.chiscan", Rbac.GateScan), ("sua.chixem", "gate.gt_history.view") })
+        {
+            using var other = await Rbac.UserWithAsync(factory, name, null, code);
+            using var put = await other.PutAsync($"/api/gate/passes/{passId}", edit);
+            await Expect.Problem(put, HttpStatusCode.Forbidden, "forbidden");
+        }
+
+        var admin = await AdminApi.LoginAsync(factory);
+        using var _ = admin.Session;
+        var audit = await admin.Session.GetObjectAsync("/api/admin/audit?action=gate.edit&user=sua.luot");
+        var detail = (string?)Json.Objects(audit["items"]).Single(i => ((string?)i["detail"])!.Contains("Chọn nhầm Vào"))["detail"];
+        Assert.Contains("direction: 'in' → 'out'", detail);
+    }
+
+    [Fact]
     public async Task History_search_by_name_without_accents_or_part_of_id()
     {
         using var session = await Rbac.UserWithAsync(factory, "tim.ten", null, "gate.gt_history.view", Rbac.GateScan);

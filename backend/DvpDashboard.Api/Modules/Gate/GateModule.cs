@@ -44,6 +44,22 @@ public static class GateModule
             return Results.Created($"/api/gate/passes/{saved.Id}", GateRules.Dto(saved));
         }).RequirePermission(Permissions.GateScan);
 
+        // Sửa 1 lượt (v1.24): cần CẢ gate.scan VÀ xem lịch sử (2 filter nối nhau = AND). Không đổi At, RecordedBy.
+        // Ghi lại cùng body thì kết quả dữ liệu như nhau (idempotent về nội dung), chỉ EditedAt và nhật ký thêm dòng.
+        gate.MapPut("/passes/{id:long}", async (long id, PassEditRequest? body, HttpContext http, GateStore store, AuditLog audit, TimeProvider time) =>
+        {
+            var errors = new Dictionary<string, string[]>();
+            if (GateRules.ValidateEdit(body, time, errors) is not { } edit) return ApiProblem.Validation(errors);
+            var actor = AuditLog.Actor(http);
+            // Không theo RequestAborted như POST: đã lưu thì phải ghi được nhật ký.
+            if (await store.UpdateAsync(id, edit.Pass, edit.Reason, actor, time.GetUtcNow().ToUniversalTime(), CancellationToken.None) is not { } r)
+                return ApiProblem.NotFound();
+            var changes = GateRules.Changes(r.Before, r.After);
+            await audit.WriteAsync(http, "gate.edit", actor,
+                $"Sửa lượt {id} (CCCD {r.After.IdNumber}): {(changes.Count == 0 ? "không đổi trường nào" : string.Join("; ", changes))}. Lý do: {edit.Reason}");
+            return Results.Ok(GateRules.Dto(r.After));
+        }).RequirePermission(Permissions.GateScan).RequirePermission(HistoryView);
+
         // Lượt mới nhất của 1 CCCD, để form gợi ý Vào/Ra và tự điền họ tên. Không ghi nhật ký: bảo vệ gọi mỗi lần quét.
         gate.MapGet("/passes/last", async (string? idNumber, GateStore store, CancellationToken ct) =>
         {

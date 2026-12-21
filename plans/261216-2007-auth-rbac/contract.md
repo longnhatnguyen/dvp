@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.21)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.24)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.24 (21/12/2026): sửa lượt vào ra `PUT /api/gate/passes/{id}` có lý do bắt buộc; `PassDto` thêm `editReason`, `editedBy`, `editedAt` (mục 22.1, 22.4).**
 
 **v1.21 (21/12/2026, plan `plans/261221-1800-gate-cccd`): module Quản lý vào ra thành module thật: bảo vệ ghi lượt người vào/ra cửa bằng CCCD, tra lịch sử, thống kê (mục 22).** Thay 3 nút `gate.*` của v1.20 bằng `gate.gt_history`, `gate.gt_stats`, thêm mã thao tác `gate.scan`; thêm schema `gate`, 4 endpoint `/api/gate/*`. Độc lập TOS và biển số xe. Endpoint cũ không đổi.
 
@@ -1423,8 +1425,11 @@ Bảng `gate.Passes`, mỗi dòng 1 lượt:
 | `Note` | nvarchar(500) null | Lý do vào/ra |
 | `At` | datetimeoffset | Giờ server lúc lưu (UTC). Client không gửi giờ |
 | `RecordedBy` | nvarchar(64) | Tên đăng nhập người ghi |
+| `EditReason` | nvarchar(500) null | v1.24: lý do lần sửa gần nhất |
+| `EditedBy` | nvarchar(256) null | v1.24: người sửa gần nhất |
+| `EditedAt` | datetimeoffset null | v1.24: giờ server lúc sửa gần nhất (UTC) |
 
-Chỉ mục `(IdNumber, At)`, `(At)`. Không lưu địa chỉ. Lượt đã ghi không sửa, không xoá qua API.
+Chỉ mục `(IdNumber, At)`, `(At)`. Không lưu địa chỉ. Lượt đã ghi không xoá qua API; v1.24 sửa được qua `PUT` (mục 22.4), migration Gate `GateEditV124`.
 
 ### 22.2 Mã quyền (thay 21.2)
 | Module | Màn (tab) | Mã | Tên hiển thị | V | X |
@@ -1472,6 +1477,17 @@ Trả **201** + `PassDto`:
 { "id": 1, "idNumber": "001090012345", "fullName": "Nguyễn Văn A", "dateOfBirth": "1990-05-01", "gender": "Nam", "direction": "in", "note": "Giao hàng", "at": "2026-12-21T03:00:00Z", "recordedBy": "baove1" }
 ```
 Không chống ghi trùng: mỗi POST là 1 lượt (bảo vệ bấm 2 lần thì có 2 lượt). Không ghi nhật ký thao tác (bảng lượt đã có `recordedBy`, `at`).
+
+**`PUT /api/gate/passes/{id}`** (v1.24) — cần **cả** `gate.scan` **và** `gate.gt_history.view` (thiếu 1: 403). XSRF, rate limit như POST. Body như POST cộng `editReason`:
+```json
+{ "idNumber": "001090012345", "fullName": "Nguyễn Văn A", "dateOfBirth": "1990-05-01", "gender": "Nam", "direction": "out", "note": "Giao hàng", "editReason": "Bảo vệ chọn nhầm Vào" }
+```
+- Luật các trường như POST; `editReason` bắt buộc 1–500 ký tự (sau trim), thiếu/sai: 400 `editReason`. Không có `id`: 404 `not_found`.
+- Thay toàn bộ trường dữ liệu (client gửi lại đủ trường): `dateOfBirth`, `gender`, `note` không gửi hoặc rỗng nghĩa là **xoá về null**, không giữ giá trị cũ. **Không đổi** `at` (giờ ghi gốc) và `recordedBy`. Ghi `editReason`, `editedBy` (người sửa), `editedAt` (giờ server). Sửa nhiều lần: ghi đè lý do mới nhất.
+- Mỗi lần sửa ghi nhật ký `gate.edit`: id, CCCD, các trường đổi `tên: 'cũ' → 'mới'`, lý do.
+- Trả **200** + `PassDto`.
+
+**v1.24 `PassDto`** thêm `editReason`, `editedBy`, `editedAt` (ISO UTC), cả 3 `null` khi chưa sửa. `/passes/last` không đổi.
 
 **`GET /api/gate/passes/last?idNumber=`** — cần `gate.scan`. Lượt mới nhất của CCCD đó: 200 + `{direction, at, fullName, dateOfBirth, gender}` (không trả ghi chú, người ghi, id: dữ liệu tối thiểu cho bảo vệ), không có thì **204**. `idNumber` sai dạng: 400. Dùng để form gợi ý Vào/Ra và tự điền họ tên.
 

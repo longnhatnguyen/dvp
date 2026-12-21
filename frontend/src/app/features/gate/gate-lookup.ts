@@ -5,7 +5,10 @@ import { Pager } from '../../shared/pager';
 import { DEFAULT_PAGE_SIZE } from '../../shared/pager-rules';
 import { loadError } from '../admin/admin-api';
 import { addDays, displayDay, spanDays, vnDay } from '../admin/audit-time';
-import { GateApi, PassQuery } from './gate-api';
+import { AuthService } from '../../core/auth';
+import { hasPermission } from '../../core/auth-rules';
+import { GateApi, PassDto, PassQuery } from './gate-api';
+import { GateEdit } from './gate-edit';
 import { formatAt } from './gate-scan';
 
 const MAX_DAYS = 366;
@@ -13,7 +16,7 @@ const MAX_DAYS = 366;
 /** Khối "Tra cứu" (`gate.gt_history.view`): lịch sử vào ra theo số CCCD (để trống = mọi người) trong khoảng ngày. */
 @Component({
   selector: 'app-gate-lookup',
-  imports: [Icon, DateInput, Pager],
+  imports: [Icon, DateInput, Pager, GateEdit],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../admin/admin-shared.scss', './gate.scss'],
   template: `
@@ -67,7 +70,7 @@ const MAX_DAYS = 366;
         @if (res.error()) { <p class="alert" role="alert"><app-icon name="critical" [size]="16" />Không tải được trang này. Đang hiện kết quả trước đó.</p> }
         <div class="table-wrap">
           <table class="data-table history">
-            <thead><tr><th scope="col">Giờ</th><th scope="col">Hướng</th><th scope="col">Họ tên</th><th scope="col">Số CCCD</th><th scope="col">Ghi chú</th><th scope="col">Người ghi</th></tr></thead>
+            <thead><tr><th scope="col">Giờ</th><th scope="col">Hướng</th><th scope="col">Họ tên</th><th scope="col">Số CCCD</th><th scope="col">Ngày sinh</th><th scope="col">Giới tính</th><th scope="col">Ghi chú</th><th scope="col">Lý do sửa</th><th scope="col">Người ghi</th>@if (canEdit()) { <th scope="col"><span class="sr-only">Sửa</span></th> }</tr></thead>
             <tbody>
               @for (r of result()!.items; track r.id) {
                 <tr>
@@ -75,8 +78,12 @@ const MAX_DAYS = 366;
                   <td><span class="dir" [class.dir--out]="r.direction === 'out'">{{ r.direction === 'in' ? 'Vào' : 'Ra' }}</span></td>
                   <td>{{ r.fullName }}</td>
                   <td class="mono">{{ r.idNumber }}</td>
+                  <td class="nowrap">{{ r.dateOfBirth ? displayDay(r.dateOfBirth) : '—' }}</td>
+                  <td>@if (r.gender) { <span class="dir" [class.dir--out]="r.gender === 'Nữ'">{{ r.gender }}</span> } @else { — }</td>
                   <td class="note">{{ r.note || '—' }}</td>
+                  <td class="note">@if (r.editReason) { {{ r.editReason }}<small class="edited">{{ r.editedBy }} · {{ r.editedAt ? formatAt(r.editedAt) : '' }}</small> } @else { — }</td>
                   <td translate="no">{{ r.recordedBy }}</td>
+                  @if (canEdit()) { <td><button type="button" class="icon-btn" (click)="editing.set(r)" [attr.aria-label]="'Sửa lượt của ' + r.fullName"><app-icon name="adminPencil" [size]="16" /></button></td> }
                 </tr>
               }
             </tbody>
@@ -86,10 +93,15 @@ const MAX_DAYS = 366;
           (pageChange)="page.set($event)" (pageSizeChange)="pageSize.set($event); page.set(1)" />
       }
     </section>
+    @if (editing(); as p) { <app-gate-edit [pass]="p" (closed)="editing.set(null)" /> }
   `,
 })
 export class GateLookup {
   private readonly api = inject(GateApi);
+  private readonly me = inject(AuthService).me;
+  /** Sửa lượt cần cả quyền ghi lượt và quyền xem lịch sử (contract v1.24). */
+  protected readonly canEdit = computed(() => hasPermission(this.me(), 'gate.scan') && hasPermission(this.me(), 'gate.gt_history.view'));
+  protected readonly editing = signal<PassDto | null>(null);
   protected readonly displayDay = displayDay;
   protected readonly formatAt = formatAt;
 

@@ -14,6 +14,10 @@ export interface PassDto {
   note: string | null;
   at: string;
   recordedBy: string;
+  /** v1.24: lý do, người, giờ sửa gần nhất; null khi chưa sửa. */
+  editReason: string | null;
+  editedBy: string | null;
+  editedAt: string | null;
 }
 
 /** `GET /passes/last`: chỉ đủ để gợi ý hướng và tự điền (không có ghi chú, người ghi). */
@@ -26,6 +30,10 @@ export interface CreatePass {
   gender?: Gender;
   direction: Direction;
   note?: string;
+}
+
+export interface UpdatePass extends CreatePass {
+  editReason: string;
 }
 
 export interface PassPage {
@@ -65,6 +73,11 @@ export class GateApi {
 
   async createPass(body: CreatePass): Promise<PassDto> {
     const pass = await firstValueFrom(this.http.post<PassDto>(`${BASE}/passes`, body));
+    this.saved.update(n => n + 1);
+    return pass;
+  }
+  async updatePass(id: number, body: UpdatePass): Promise<PassDto> {
+    const pass = await firstValueFrom(this.http.put<PassDto>(`${BASE}/passes/${id}`, body));
     this.saved.update(n => n + 1);
     return pass;
   }

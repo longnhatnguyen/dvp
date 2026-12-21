@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DvpDashboard.Api.Modules.Gate.Data;
 
-/// <summary>Một lượt người qua cửa (contract v1.21 mục 22.1). Ghi rồi không sửa, không xoá qua API.</summary>
+/// <summary>Một lượt người qua cửa (contract mục 22.1). Không xoá qua API; v1.24 sửa được qua PUT (giữ At, RecordedBy).</summary>
 public sealed class Pass
 {
     public long Id { get; set; }
@@ -17,6 +17,14 @@ public sealed class Pass
     public DateTimeOffset At { get; set; }
 
     public string RecordedBy { get; set; } = "";
+
+    /// <summary>v1.24: lý do lần sửa gần nhất (sửa nhiều lần thì ghi đè; lịch sử đầy đủ ở nhật ký <c>gate.edit</c>). Null nếu chưa sửa.</summary>
+    public string? EditReason { get; set; }
+
+    public string? EditedBy { get; set; }
+
+    /// <summary>Giờ server lúc sửa gần nhất (UTC). Khác <see cref="At"/>: At là giờ ghi gốc, không bao giờ đổi.</summary>
+    public DateTimeOffset? EditedAt { get; set; }
 }
 
 /// <summary>Schema <c>gate</c>, migration riêng (<c>Migrations/Gate</c>), cùng DB với <c>auth</c>, <c>port</c>. Chỉ module Gate dùng.</summary>
@@ -39,6 +47,8 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : DbC
             e.Property(p => p.Direction).HasMaxLength(3).IsUnicode(false);
             e.Property(p => p.Note).HasMaxLength(GateRules.NoteMaxLength);
             e.Property(p => p.RecordedBy).HasMaxLength(64);
+            e.Property(p => p.EditReason).HasMaxLength(GateRules.EditReasonMaxLength);
+            e.Property(p => p.EditedBy).HasMaxLength(256);
             e.HasIndex(p => new { p.IdNumber, p.At });
             e.HasIndex(p => p.At);
         });

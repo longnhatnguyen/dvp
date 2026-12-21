@@ -6,8 +6,13 @@ namespace DvpDashboard.Api.Modules.Gate.Contracts;
 /// </summary>
 public sealed record PassRequest(string? IdNumber, string? FullName, string? DateOfBirth, string? Gender, string? Direction, string? Note);
 
+/// <summary>Body <c>PUT /api/gate/passes/{id}</c> (v1.24): các trường như POST cộng lý do sửa bắt buộc.</summary>
+public sealed record PassEditRequest(
+    string? IdNumber, string? FullName, string? DateOfBirth, string? Gender, string? Direction, string? Note, string? EditReason);
+
 public sealed record PassDto(
-    long Id, string IdNumber, string FullName, string? DateOfBirth, string? Gender, string Direction, string? Note, string At, string RecordedBy);
+    long Id, string IdNumber, string FullName, string? DateOfBirth, string? Gender, string Direction, string? Note, string At, string RecordedBy,
+    string? EditReason, string? EditedBy, string? EditedAt);
 
 /// <summary>Lượt cuối cho form bảo vệ (contract 22): chỉ đủ để gợi ý Vào/Ra và tự điền; không có ghi chú, người ghi (dữ liệu tối thiểu).</summary>
 public sealed record LastPassDto(string Direction, string At, string FullName, string? DateOfBirth, string? Gender);

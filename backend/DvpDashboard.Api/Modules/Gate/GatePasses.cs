@@ -13,6 +13,7 @@ public static class GateRules
     public const int IdNumberLength = 12;
     public const int FullNameMaxLength = 100;
     public const int NoteMaxLength = 500;
+    public const int EditReasonMaxLength = 500;
     public const int DefaultDays = 30;
     public const int MaxDays = 366;
     public const string In = "in";
@@ -49,7 +50,7 @@ public static class GateRules
         DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
     public static PassDto Dto(Pass p) => new(p.Id, p.IdNumber, p.FullName, p.DateOfBirth is { } d ? Date(d) : null, p.Gender, p.Direction,
-        p.Note, IsoTime.Utc(p.At.UtcDateTime), p.RecordedBy);
+        p.Note, IsoTime.Utc(p.At.UtcDateTime), p.RecordedBy, p.EditReason, p.EditedBy, p.EditedAt is { } e ? IsoTime.Utc(e.UtcDateTime) : null);
 
     public static LastPassDto Last(Pass p) => new(p.Direction, IsoTime.Utc(p.At.UtcDateTime), p.FullName, p.DateOfBirth is { } d ? Date(d) : null, p.Gender);
 
@@ -121,6 +122,31 @@ public static class GateRules
         };
     }
 
+    /// <summary>Kiểm body PUT (v1.24): luật như POST cộng <c>editReason</c> bắt buộc 1–500 ký tự. Trả (lượt mới, lý do) hoặc null.</summary>
+    public static (Pass Pass, string Reason)? ValidateEdit(PassEditRequest? body, TimeProvider time, IDictionary<string, string[]> errors)
+    {
+        var pass = Validate(body is null ? null : new PassRequest(body.IdNumber, body.FullName, body.DateOfBirth, body.Gender, body.Direction, body.Note),
+            time, errors);
+        var reason = Clean(body?.EditReason);
+        if (string.IsNullOrEmpty(reason) || reason.Length > EditReasonMaxLength)
+            errors["editReason"] = [$"Lý do sửa phải từ 1 đến {EditReasonMaxLength} ký tự."];
+        return errors.Count > 0 ? null : (pass!, reason!);
+    }
+
+    /// <summary>Các trường đổi, dạng "tên: cũ → mới", cho nhật ký gate.edit. Rỗng nếu không đổi gì.</summary>
+    public static List<string> Changes(Pass before, Pass after)
+    {
+        var list = new List<string>();
+        void Add(string name, string? a, string? b) { if (!string.Equals(a, b, StringComparison.Ordinal)) list.Add($"{name}: '{a}' → '{b}'"); }
+        Add("idNumber", before.IdNumber, after.IdNumber);
+        Add("fullName", before.FullName, after.FullName);
+        Add("dateOfBirth", before.DateOfBirth is { } d1 ? Date(d1) : null, after.DateOfBirth is { } d2 ? Date(d2) : null);
+        Add("gender", before.Gender, after.Gender);
+        Add("direction", before.Direction, after.Direction);
+        Add("note", before.Note, after.Note);
+        return list;
+    }
+
     /// <summary>
     /// Thống kê (mục 22.4) trên các lượt trong khoảng. <paramref name="rows"/> đã sắp theo (At, Id).
     /// Thời gian ở lại: mỗi lượt "in" ghép với lượt kế tiếp cùng CCCD nếu lượt đó là "out"; "in" rồi "in" thì "in" đầu không có cặp.
@@ -156,6 +182,32 @@ public sealed class GateStore(IDbContextFactory<GateDbContext> factory)
         db.Passes.Add(pass);
         await db.SaveChangesAsync(ct);
         return pass;
+    }
+
+    /// <summary>
+    /// Sửa lượt <paramref name="id"/> (v1.24): chép các trường dữ liệu từ <paramref name="edit"/>, giữ At/RecordedBy, ghi lý do/người/giờ sửa.
+    /// Trả (bản trước khi sửa, bản sau) hoặc null nếu không có id. Hai người sửa cùng lúc: người lưu sau thắng (mỗi lần đều có dòng nhật ký).
+    /// </summary>
+    public async Task<(Pass Before, Pass After)?> UpdateAsync(long id, Pass edit, string reason, string editedBy, DateTimeOffset editedAt, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        if (await db.Passes.FirstOrDefaultAsync(p => p.Id == id, ct) is not { } pass) return null;
+        var before = new Pass
+        {
+            Id = pass.Id, IdNumber = pass.IdNumber, FullName = pass.FullName, DateOfBirth = pass.DateOfBirth, Gender = pass.Gender,
+            Direction = pass.Direction, Note = pass.Note, At = pass.At, RecordedBy = pass.RecordedBy,
+        };
+        pass.IdNumber = edit.IdNumber;
+        pass.FullName = edit.FullName;
+        pass.DateOfBirth = edit.DateOfBirth;
+        pass.Gender = edit.Gender;
+        pass.Direction = edit.Direction;
+        pass.Note = edit.Note;
+        pass.EditReason = reason;
+        pass.EditedBy = editedBy;
+        pass.EditedAt = editedAt;
+        await db.SaveChangesAsync(ct);
+        return (before, pass);
     }
 
     public async Task<Pass?> LastAsync(string idNumber, CancellationToken ct)
