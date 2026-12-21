@@ -85,13 +85,16 @@ function otsu(src: ImageData): ImageData {
   return new ImageData(d, src.width, src.height);
 }
 
-/** Đọc chữ trên thẻ bằng Tesseract (tiếng Việt). Chậm (vài giây đến vài chục giây), chỉ gọi khi QR thất bại. */
-export async function ocrCardText(file: Blob): Promise<string> {
+/**
+ * Đọc chữ trên thẻ bằng Tesseract (tiếng Việt), trên 2 bản ảnh: xám (giữ dấu và số nhỏ, vd "NHÀN" không thành "NHẮN")
+ * rồi nhị phân (đọc được dòng nhãn mờ trên nền hoa văn). Trả chữ theo thứ tự đó. Chậm, chỉ gọi khi QR thất bại.
+ */
+export async function ocrCardText(file: Blob): Promise<string[]> {
   const { createWorker } = await import('tesseract.js');
   const bmp = await createImageBitmap(file);
-  let canvas: HTMLCanvasElement;
+  let canvases: HTMLCanvasElement[];
   try {
-    canvas = preprocess(bmp);
+    canvases = preprocess(bmp);
   } finally {
     bmp.close();
   }
@@ -104,8 +107,9 @@ export async function ocrCardText(file: Blob): Promise<string> {
       langPath: ocrUrl('lang'),
       workerBlobURL: false,
     });
-    const { data } = await worker.recognize(canvas);
-    return data.text;
+    const texts: string[] = [];
+    for (const c of canvases) texts.push((await worker.recognize(c)).data.text);
+    return texts;
   } finally {
     await worker?.terminate().catch(() => {});
   }
@@ -126,9 +130,10 @@ function draw(bmp: ImageBitmap, sx: number, sy: number, sw: number, sh: number, 
 
 /**
  * Chuẩn bị ảnh cho OCR: phóng ảnh nhỏ lên ~2400px; lấy kênh sáng nhất (max R,G,B) để nền hoa văn màu bị bạc đi
- * mà chữ đen vẫn đậm; giãn tương phản; rồi nhị phân hoá thích nghi (so với trung bình cục bộ) để bỏ hoa văn.
+ * mà chữ đen vẫn đậm; giãn tương phản → bản xám. Từ bản xám nhị phân hoá thích nghi (so với trung bình cục bộ)
+ * để bỏ hoa văn → bản nhị phân. Nhị phân hoá làm méo dấu tiếng Việt và số nhỏ, nên trả cả 2: [xám, nhị phân].
  */
-function preprocess(bmp: ImageBitmap): HTMLCanvasElement {
+function preprocess(bmp: ImageBitmap): HTMLCanvasElement[] {
   const longest = Math.max(bmp.width, bmp.height);
   const scale = longest < 2400 ? Math.min(2400 / longest, 6) : Math.min(1, 3000 / longest);
   const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
@@ -136,7 +141,7 @@ function preprocess(bmp: ImageBitmap): HTMLCanvasElement {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return canvas;
+  if (!ctx) return [canvas];
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bmp, 0, 0, w, h);
   const img = ctx.getImageData(0, 0, w, h);
@@ -153,6 +158,18 @@ function preprocess(bmp: ImageBitmap): HTMLCanvasElement {
   for (; hi > 0 && (acc += hist[hi]) < n * 0.01; hi--);
   const range = Math.max(1, hi - lo);
   for (let p = 0; p < n; p++) g[p] = ((g[p] - lo) * 255) / range;
+  const gray = document.createElement('canvas');
+  gray.width = w;
+  gray.height = h;
+  const gctx = gray.getContext('2d');
+  if (gctx) {
+    const gi = gctx.createImageData(w, h);
+    for (let p = 0, i = 0; p < n; p++, i += 4) {
+      gi.data[i] = gi.data[i + 1] = gi.data[i + 2] = g[p];
+      gi.data[i + 3] = 255;
+    }
+    gctx.putImageData(gi, 0, 0);
+  }
   // Trung bình cục bộ bằng ảnh tích phân, cửa sổ ~1/40 cạnh dài.
   const integ = new Float64Array((w + 1) * (h + 1));
   for (let y = 0; y < h; y++) {
@@ -175,5 +192,5 @@ function preprocess(bmp: ImageBitmap): HTMLCanvasElement {
     }
   }
   ctx.putImageData(img, 0, 0);
-  return canvas;
+  return gctx ? [gray, canvas] : [canvas];
 }

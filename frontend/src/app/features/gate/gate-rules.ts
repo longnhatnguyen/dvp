@@ -51,6 +51,49 @@ function fixDigits(s: string): string {
 }
 
 /**
+ * Các ngày hợp lệ (yyyy-MM-dd) trong một dòng OCR, theo thứ tự xuất hiện. `loose`: nhận cả "13/021998" và 8 số liền
+ * "13021998" (chỉ dùng cho dòng nhãn ngày sinh, tránh bắt nhầm dãy số khác).
+ */
+function ocrDates(line: string, loose: boolean): string[] {
+  const s = line.replace(/[OoQD]/g, '0').replace(/[Il|]/g, '1');
+  const re = loose
+    ? /(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]?\s*(\d{4})|(?<!\d)(\d{2})(\d{2})(\d{4})(?!\d)/g
+    : /(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})/g;
+  const out: string[] = [];
+  const maxYear = new Date().getFullYear();
+  for (const m of s.matchAll(re)) {
+    const [d, mo, y] = m[1] ? [m[1], m[2], m[3]] : [m[4], m[5], m[6]];
+    const v = qrDate(d.padStart(2, '0') + mo.padStart(2, '0') + y);
+    // Năm vô lý ("13/0211998" → 1199) là OCR dính số: bỏ, để trống còn hơn điền sai. Ngày hết hạn (tương lai) vẫn giữ để lọc sau.
+    if (v && +y >= 1900 && +y <= maxYear + 30) out.push(v);
+  }
+  return out;
+}
+
+/** Hôm nay theo giờ máy, dạng yyyy-MM-dd. */
+function localToday(): string {
+  const t = new Date();
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Lấy trường từ chữ OCR của nhiều bản ảnh cùng một thẻ (bản trước ưu tiên). Chỉ khi không bản nào đọc ra ngày sinh
+ * theo nhãn, và chữ chắc là mặt trước, mới đoán ngày sinh là ngày đã qua sớm nhất trên thẻ (ngày hết hạn của thẻ còn
+ * hạn ở tương lai, của thẻ hết hạn thì muộn hơn ngày sinh). Mặt trước = đã đọc ra họ tên (nhãn họ tên chỉ ở mặt trước)
+ * và không có dòng chỉ mặt sau mới có: ngày cấp, "Nơi cư trú" (mặt sau thẻ 2024; thẻ chip cũ ghi "Nơi thường trú" ở mặt trước).
+ */
+export function parseCccdOcrAll(texts: string[]): Partial<CccdFields> {
+  const out = mergeOcr(...texts.map(parseCccdOcr));
+  if (out.dateOfBirth || !out.fullName) return out;
+  const back = texts.some(t => /date\s*of\s*issue|nam\s*cap\b|noi\s*cu\s*tru|date\s*,?\s*month\s*,?\s*year/.test(fold(t)));
+  if (back) return out;
+  const today = localToday();
+  const guess = texts.flatMap(t => t.split(/\r?\n/).flatMap(l => ocrDates(l, false))).filter(d => d <= today).sort()[0];
+  if (guess) out.dateOfBirth = guess;
+  return out;
+}
+
+/**
  * Lấy các trường từ chữ OCR mặt trước CCCD. Trường nào không chắc thì bỏ (người dùng nhập tay).
  * Nhãn khớp không dấu ("Ho va ten", "Full name"...) vì OCR hay mất dấu.
  */
@@ -88,14 +131,12 @@ export function parseCccdOcr(text: string): Partial<CccdFields> {
     if (name) { out.fullName = name.replace(/\s+/g, ' '); break; }
   }
 
-  // Ngày sinh dd/mm/yyyy sau nhãn (cùng dòng hoặc dòng kế).
-  const DATE = /(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})/;
+  // Ngày sinh dd/mm/yyyy sau nhãn (cùng dòng hoặc dòng kế). OCR hay mất dấu "/" trước năm ("13/021998") hoặc mất hết ("13021998").
   const di = folded.findIndex(l => /ngay\s*sinh|date\s*of\s*birth/.test(l));
   if (di >= 0) {
     const tail = lines[di].slice(folded[di].search(/(sinh|birth)/) + 5);
     for (const l of [tail, lines[di + 1] ?? '']) {
-      const m = DATE.exec(l.replace(/[OoQD]/g, '0').replace(/[Il|]/g, '1'));
-      const v = m ? qrDate(m[1].padStart(2, '0') + m[2].padStart(2, '0') + m[3]) : '';
+      const v = ocrDates(l, true)[0];
       if (v) { out.dateOfBirth = v; break; }
     }
   }
@@ -106,6 +147,17 @@ export function parseCccdOcr(text: string): Partial<CccdFields> {
     const seg = folded[gi].replace(/^.*?(gioi\s*t?\S*nh|\bse[xc]\b)/, '').split(/quo|nation/)[0].replace(/viet\s*nam/g, '');
     const m = /\b(nam|nu|male|female)\b/.exec(seg);
     if (m) out.gender = m[1] === 'nam' || m[1] === 'male' ? 'Nam' : 'Nữ';
+  }
+  return out;
+}
+
+/** Gộp kết quả OCR của nhiều bản ảnh: trường đã có ở bản trước thì giữ, bản sau chỉ lấp trường còn thiếu. */
+export function mergeOcr(...parts: Partial<CccdFields>[]): Partial<CccdFields> {
+  const out: Partial<CccdFields> = {};
+  for (const p of parts) {
+    for (const k of ['idNumber', 'fullName', 'dateOfBirth', 'gender'] as const) {
+      if (!out[k] && p[k]) (out as Record<string, string>)[k] = p[k]!;
+    }
   }
   return out;
 }

@@ -3,7 +3,7 @@ import { Icon } from '../../shared/icon';
 import { DateInput } from '../../shared/date-input';
 import { problemMessage, toProblem } from '../admin/admin-api';
 import { GateApi } from './gate-api';
-import { CccdFields, Direction, Gender, ID_RE, parseCccdOcr, parseCccdQr, suggestDirection, validatePass } from './gate-rules';
+import { CccdFields, Direction, Gender, ID_RE, parseCccdOcrAll, parseCccdQr, suggestDirection, validatePass } from './gate-rules';
 import { ocrCardText, readQrFromFile } from './qr-image';
 
 type Field = 'idNumber' | 'fullName' | 'dateOfBirth' | 'gender' | 'direction' | 'note';
@@ -145,13 +145,14 @@ export class GateScan {
         return;
       }
       this.reading.set('ocr');
-      const ocr = parseCccdOcr(await ocrCardText(file));
+      const ocr = parseCccdOcrAll(await ocrCardText(file));
       if (stale()) return;
       if (!Object.keys(ocr).length) {
         this.qrMsg.set({ kind: 'fail', text: READ_FAIL });
         return;
       }
       this.fill(ocr);
+      this.qrMsg.set({ kind: 'warn', text: 'Không đọc được mã QR, đã điền từ chữ trên thẻ. Đối chiếu lại số, họ tên, ngày sinh với thẻ trước khi lưu.' });
     } catch {
       if (stale()) return;
       this.qrMsg.set({ kind: 'fail', text: 'Không mở hoặc không đọc được ảnh này. Hãy thử ảnh khác hoặc nhập tay.' });

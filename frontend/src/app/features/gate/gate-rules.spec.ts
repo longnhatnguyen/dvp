@@ -1,7 +1,7 @@
 // Chạy: npx esbuild src/app/features/gate/gate-rules.spec.ts --bundle --platform=node --format=esm --outfile=<tmp>/g.mjs && node --test <tmp>/g.mjs
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { describeChange, formatStay, parseCccdOcr, parseCccdQr, qrDate, suggestDirection, validatePass } from './gate-rules';
+import { describeChange, formatStay, mergeOcr, parseCccdOcr, parseCccdOcrAll, parseCccdQr, qrDate, suggestDirection, validatePass } from './gate-rules';
 
 describe('parseCccdQr', () => {
   it('đọc đủ trường, bỏ địa chỉ', () => {
@@ -99,6 +99,63 @@ TRẦN VĂN GIẢ`;
   });
   it('giới tính bị nhiễu, nhãn quốc tịch méo: không lấy chữ Nam của Việt Nam', () => {
     strictEqual(parseCccdOcr('Giới tính / Sex: N? 0uoc tich / Natlonality: Viet Nam').gender, undefined);
+  });
+  it('ngày sinh thiếu dấu "/" giữa tháng và năm, hoặc dính liền 8 số', () => {
+    strictEqual(parseCccdOcr('Ngày sinh / Date of birth: 13/021998///./MÔÔI').dateOfBirth, '1998-02-13');
+    strictEqual(parseCccdOcr('Ngày sinh / Dote oi bước 13021998 .v').dateOfBirth, '1998-02-13');
+  });
+  it('năm vô lý khi mất dấu "/" thì bỏ, không điền', () => {
+    strictEqual(parseCccdOcr('Ngày sinh / Date of birth: 13/0211998').dateOfBirth, undefined);
+    strictEqual(parseCccdOcr('Ngày sinh / Date of birth: 1/3/021998').dateOfBirth, undefined);
+  });
+  it('nhãn ngày sinh méo: một bản riêng không tự đoán', () => {
+    strictEqual(parseCccdOcr('Số / No: 031198005911\nNgàyenh/Deeobee: “13/02/1998 |').dateOfBirth, undefined);
+  });
+});
+
+describe('parseCccdOcrAll (gộp nhiều bản OCR)', () => {
+  it('nhãn méo ở mọi bản: ngày đã qua sớm nhất trên mặt trước, không lấy ngày hết hạn', () => {
+    const t = `Số / No: 031198005911
+Họ và tên / Full name:
+ĐOÀN THỊ GIẢ
+Ngàyenh/Deeobee: “13/02/1998 |
+Có giá kị đồn:13/02/2038`;
+    strictEqual(parseCccdOcrAll([t]).dateOfBirth, '1998-02-13');
+    strictEqual(parseCccdOcrAll([t.replace('ĐOÀN THỊ GIẢ', '')]).dateOfBirth, undefined); // không đọc ra họ tên: không đoán
+    strictEqual(parseCccdOcrAll(['Có giá trị đến: 13/02/2038']).dateOfBirth, undefined);
+  });
+  it('ảnh mặt sau (không số CCCD, không nhãn hạn dùng): không lấy ngày cấp làm ngày sinh', () => {
+    const back = `Đặc điểm nhân dạng / Personal identification: Nốt ruồi
+Ngày, tháng, năm / Date, month, year: 10/07/2021
+CỤC TRƯỞNG CỤC CẢNH SÁT`;
+    strictEqual(parseCccdOcrAll([back, back]).dateOfBirth, undefined);
+  });
+  it('ảnh mặt sau thẻ Căn cước 2024 (QR ở mặt sau, có nhãn hạn dùng): không lấy ngày cấp', () => {
+    const back24 = `Nơi cư trú / Place of residence: Xã Giả, Hải Phòng
+Ngày, tháng, năm cấp / Date of issue: 01/07/2024
+Ngày, tháng, năm hết hạn / Date of expiry: 13/02/2038`;
+    strictEqual(parseCccdOcrAll([back24, back24]).dateOfBirth, undefined);
+  });
+  it('MRZ mặt sau lộ 12 số nhưng không có họ tên theo nhãn: không đoán ngày', () => {
+    const mrz = `Ngày, tháng, năm / Date, month, year: 10/07/2021
+IDVNM0981234567 031198005911 <<5`;
+    strictEqual(parseCccdOcrAll([mrz]).dateOfBirth, undefined);
+  });
+  it('thẻ hết hạn: ngày đọc theo nhãn ở bản sau thắng ngày đoán từ bản trước', () => {
+    const gray = 'Số / No: 031198005911\nNgàyenh/Deeobee: 1B/O2/I99B\nCó giá trị đến: 13/02/2024';
+    const bin = 'Số / No: 031198005911\nNgày sinh / Date of birth: 13/02/1998\nCó giá trị đến: 13/02/2024';
+    strictEqual(parseCccdOcrAll([gray, bin]).dateOfBirth, '1998-02-13');
+  });
+});
+
+// Tesseract chạy 2 lần: ảnh xám (giữ dấu, số nhỏ) và ảnh nhị phân (đọc được dòng nhãn mờ). Ảnh xám ưu tiên.
+describe('mergeOcr', () => {
+  it('lấy trường của bản đầu, bản sau chỉ lấp chỗ trống', () => {
+    deepStrictEqual(
+      mergeOcr({ idNumber: '031198005911', fullName: 'ĐOÀN THỊ GIẢ', dateOfBirth: '1998-02-13' },
+        { idNumber: '031498005911', fullName: 'ĐOÀN THỊ GIẮ', dateOfBirth: '1998-02-03', gender: 'Nữ' }),
+      { idNumber: '031198005911', fullName: 'ĐOÀN THỊ GIẢ', dateOfBirth: '1998-02-13', gender: 'Nữ' });
+    deepStrictEqual(mergeOcr({}, {}), {});
   });
 });
 
