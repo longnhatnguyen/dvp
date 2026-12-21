@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { Icon } from '../../shared/icon';
 import { DateInput } from '../../shared/date-input';
 import { problemMessage, toProblem } from '../admin/admin-api';
@@ -18,7 +18,7 @@ const FIELDS: Field[] = ['idNumber', 'fullName', 'dateOfBirth', 'gender', 'direc
   styleUrls: ['../admin/admin-shared.scss', './gate.scss'],
   template: `
     <app-admin-dialog #dlg heading="Sửa lượt vào ra" [busy]="busy()" (closed)="closed.emit()">
-      <form id="ge-form" class="form-grid" novalidate (submit)="$event.preventDefault(); save(dlg)">
+      <form id="ge-form" class="form-grid" novalidate (submit)="$event.preventDefault(); save()">
         <div class="field field--wide">
           <span class="field__label">Giờ ghi (không đổi)</span>
           <p class="mono">{{ formatAt(pass().at) }} · {{ pass().recordedBy }}</p>
@@ -71,8 +71,9 @@ const FIELDS: Field[] = ['idNumber', 'fullName', 'dateOfBirth', 'gender', 'direc
         @if (formError(); as e) { <p class="alert field--wide" role="alert"><app-icon name="critical" [size]="16" />{{ e }}</p> }
       </form>
       <div actions>
+        @if (!changed()) { <span class="muted">Chưa có thay đổi</span> }
         <button type="button" class="btn" (click)="dlg.close()" [disabled]="busy()">Huỷ</button>
-        <button type="submit" form="ge-form" class="btn btn--primary" [disabled]="busy()">{{ busy() ? 'Đang lưu…' : 'Lưu thay đổi' }}</button>
+        <button type="submit" form="ge-form" class="btn btn--primary" [disabled]="busy() || !changed()" [title]="changed() ? '' : 'Chưa có thay đổi nào'">{{ busy() ? 'Đang lưu…' : 'Lưu thay đổi' }}</button>
       </div>
     </app-admin-dialog>
   `,
@@ -94,6 +95,16 @@ export class GateEdit implements OnInit {
   protected readonly err = signal<Partial<Record<Field, string>>>({});
   protected readonly formError = signal<string | null>(null);
   protected readonly busy = signal(false);
+  /** Chỉ cho lưu khi ít nhất một ô khác bản gốc (lý do sửa không tính). */
+  protected readonly changed = computed(() => {
+    const p = this.pass();
+    return this.idNumber() !== p.idNumber
+      || this.fullName().trim() !== p.fullName
+      || this.dateOfBirth() !== (p.dateOfBirth ?? '')
+      || this.gender() !== (p.gender ?? '')
+      || this.direction() !== p.direction
+      || this.note().trim() !== (p.note ?? '');
+  });
 
   ngOnInit(): void {
     const p = this.pass();
@@ -110,8 +121,8 @@ export class GateEdit implements OnInit {
     this.formError.set(null);
   }
 
-  protected async save(dlg: AdminDialog): Promise<void> {
-    if (this.busy()) return;
+  protected async save(): Promise<void> {
+    if (this.busy() || !this.changed()) return;
     this.formError.set(null);
     const local: Partial<Record<Field, string>> = validatePass({ idNumber: this.idNumber(), fullName: this.fullName() });
     if (!this.editReason().trim()) local.editReason = 'Nhập lý do sửa.';
@@ -128,8 +139,8 @@ export class GateEdit implements OnInit {
         ...(this.note().trim() ? { note: this.note().trim() } : {}),
         editReason: this.editReason().trim(),
       });
-      this.busy.set(false);
-      dlg.close();
+      // busy của hộp thoại chưa kịp cập nhật nên dlg.close() sẽ bị chặn; báo cha gỡ hộp thoại luôn.
+      this.closed.emit();
     } catch (e) {
       const p = toProblem(e);
       const fe: Partial<Record<Field, string>> = {};
