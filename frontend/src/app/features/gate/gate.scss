@@ -43,3 +43,10 @@
 
 @media (pointer: coarse) { .seg button { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .drop { transition: none; } }
+
+// Hàng ô thẳng nhau: ô không giãn theo ô cao nhất; Giới tính, Hướng cao bằng ô nhập, nút chia đều.
+.form-grid { align-items: start; }
+.form-grid .field { align-content: start; margin-bottom: 0; }
+.form-grid .seg { display: flex; width: 100%; box-sizing: border-box; height: 40px; }
+.form-grid .seg button { flex: 1; justify-content: center; min-width: 0; min-height: 0; font-size: 14px; }
+@media (pointer: coarse) { .form-grid .seg { height: auto; } .form-grid .seg button { min-height: 44px; } }

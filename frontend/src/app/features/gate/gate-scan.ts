@@ -37,7 +37,6 @@ const READ_FAIL = 'Không đọc được mã QR lẫn chữ trên thẻ. Hãy c
           <input #idInput id="gs-id" class="input mono" [disabled]="!!reading()" inputmode="numeric" autocomplete="off" maxlength="12" [value]="idNumber()"
             (input)="setId($any($event.target).value)" [attr.aria-invalid]="!!err().idNumber" aria-describedby="gs-id-err" />
           @if (err().idNumber; as e) { <p class="field__error" id="gs-id-err">{{ e }}</p> }
-          @if (lastHint(); as h) { <p class="field__hint">{{ h }}</p> }
         </div>
         <div class="field">
           <label for="gs-name">Họ tên</label>
@@ -98,7 +97,6 @@ export class GateScan {
   protected readonly formError = signal<string | null>(null);
   protected readonly savedMsg = signal<string | null>(null);
   protected readonly qrMsg = signal<{ kind: 'ok' | 'warn' | 'fail'; text: string } | null>(null);
-  protected readonly lastHint = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly reading = signal<'qr' | 'ocr' | null>(null);
   protected readonly dragOver = signal(false);
@@ -154,7 +152,6 @@ export class GateScan {
         return;
       }
       this.fill(ocr);
-      this.qrMsg.set({ kind: 'warn', text: 'Đọc từ chữ trên thẻ, hãy kiểm tra lại từng ô trước khi lưu.' });
     } catch {
       if (stale()) return;
       this.qrMsg.set({ kind: 'fail', text: 'Không mở hoặc không đọc được ảnh này. Hãy thử ảnh khác hoặc nhập tay.' });
@@ -184,7 +181,6 @@ export class GateScan {
     const input = this.idInput().nativeElement;
     if (input.value !== v) input.value = v;
     this.clear('idNumber');
-    this.lastHint.set(null);
     if (ID_RE.test(v)) void this.lookupLast(v, fillEmpty);
   }
 
@@ -195,8 +191,7 @@ export class GateScan {
       const last = await this.api.lastPass(id);
       if (seq !== this.lookupSeq || id !== this.idNumber()) return;
       this.direction.set(suggestDirection(last));
-      if (!last) { this.lastHint.set('Chưa có lượt nào trước đây.'); return; }
-      this.lastHint.set(`Lượt cuối: ${last.direction === 'in' ? 'vào' : 'ra'} lúc ${formatAt(last.at)}.`);
+      if (!last) return;
       if (fillEmpty) {
         if (!this.fullName().trim()) this.fullName.set(last.fullName);
         if (!this.dateOfBirth() && last.dateOfBirth) this.dateOfBirth.set(last.dateOfBirth);
@@ -257,7 +252,6 @@ export class GateScan {
     this.formError.set(null);
     this.savedMsg.set(null);
     this.qrMsg.set(null);
-    this.lastHint.set(null);
     this.fileInput().nativeElement.value = '';
     this.idInput().nativeElement.focus();
   }
