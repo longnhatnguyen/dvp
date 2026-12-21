@@ -45,7 +45,7 @@
 .empty { margin: 0; padding: 24px 8px; text-align: center; color: var(--text-2); }
 .skel { height: 40px; margin-top: 8px; border-radius: 8px; }
 
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.stats { display: grid; grid-template-columns: repeat(2, minmax(130px, 220px)); gap: 8px; margin: 0 0 12px; }
 .stat { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; dt { font-size: 13px; color: var(--text-2); }
   dd { margin: 2px 0 0; font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--text-1); } }
 .stat-skel { height: 64px; margin: 0; }

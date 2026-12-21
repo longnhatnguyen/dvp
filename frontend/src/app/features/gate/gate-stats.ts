@@ -34,7 +34,7 @@ const FONT = 'Inter Variable, system-ui, "Segoe UI", sans-serif';
         <div class="alert" role="alert"><app-icon [name]="f.forbidden ? 'lock' : 'critical'" [size]="18" /><p>{{ f.message }}</p>
           @if (f.retry) { <button type="button" class="btn" (click)="res.reload()">Thử lại</button> }</div>
       } @else if (!stats()) {
-        <div class="stats">@for (i of [1, 2, 3, 4, 5]; track i) { <div class="skel stat-skel"></div> }</div>
+        <div class="stats">@for (i of [1, 2]; track i) { <div class="skel stat-skel"></div> }</div>
         <div class="skel chart-skel"></div>
       } @else {
         @let s = stats()!;
@@ -42,9 +42,6 @@ const FONT = 'Inter Variable, system-ui, "Segoe UI", sans-serif';
         <dl class="stats">
           <div class="stat"><dt>Lượt vào</dt><dd>{{ fmt(s.totalIn) }}</dd></div>
           <div class="stat"><dt>Lượt ra</dt><dd>{{ fmt(s.totalOut) }}</dd></div>
-          <div class="stat"><dt>Số người</dt><dd>{{ fmt(s.people) }}</dd></div>
-          <div class="stat"><dt>Đang ở trong</dt><dd>{{ fmt(s.insideNow) }}</dd></div>
-          <div class="stat"><dt>Ở lại trung bình</dt><dd>{{ stay() }}</dd></div>
         </dl>
         @if (s.totalIn + s.totalOut === 0) {
           <p class="empty">Không có lượt vào ra nào từ {{ displayDay(s.from) }} đến {{ displayDay(s.to) }}.</p>
@@ -92,7 +89,7 @@ export class GateStatsCard {
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: p.surface, borderColor: p.grid, textStyle: { color: p.ink, fontFamily: FONT } },
       xAxis: { type: 'category', data: days.map(d => displayDay(d.date).slice(0, 5)), axisLine: { lineStyle: { color: p.axis } }, axisTick: { show: false }, axisLabel: axisText },
       yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: p.grid } }, axisLabel: axisText },
-      series: [bar('Vào', p.series[0], 'in'), bar('Ra', p.series[1], 'out')],
+      series: [bar('Vào', p.status.good, 'in'), bar('Ra', p.status.critical, 'out')], // cùng màu nhãn Vào/Ra
     };
   });
 }
