@@ -40,6 +40,67 @@ export function parseCccdQr(text: string): CccdFields | null {
   return { idNumber, fullName, dateOfBirth: qrDate(parts[3]), gender };
 }
 
+/** Bỏ dấu, chữ thường: để khớp nhãn dù OCR mất dấu. Giữ nguyên độ dài từng ký tự cơ sở. */
+function fold(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+}
+
+/** Chuỗi số OCR: O/o/Q/D → 0, I/l/| → 1. Chỉ dùng trong chuỗi đã là ứng viên số. */
+function fixDigits(s: string): string {
+  return s.replace(/\s/g, '').replace(/[OoQD]/g, '0').replace(/[Il|]/g, '1');
+}
+
+/**
+ * Lấy các trường từ chữ OCR mặt trước CCCD. Trường nào không chắc thì bỏ (người dùng nhập tay).
+ * Nhãn khớp không dấu ("Ho va ten", "Full name"...) vì OCR hay mất dấu.
+ */
+export function parseCccdOcr(text: string): Partial<CccdFields> {
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const folded = lines.map(fold);
+  const out: Partial<CccdFields> = {};
+
+  // Số CCCD: ưu tiên dòng có nhãn "Số"/"No", sau đó mọi dòng.
+  const idLines = [...folded.keys()].sort((a, b) => +/\b(so|no)\b/.test(folded[b]) - +/\b(so|no)\b/.test(folded[a]));
+  for (const i of idLines) {
+    for (const m of lines[i].match(/[0-9OoQDIl|][0-9OoQDIl| ]{10,}[0-9OoQDIl|]/g) ?? []) {
+      const v = fixDigits(m);
+      if (ID_RE.test(v) && (m.match(/\d/g)?.length ?? 0) >= 6) { out.idNumber = v; break; }
+    }
+    if (out.idNumber) break;
+  }
+
+  // Họ tên: phần sau nhãn trên cùng dòng, hoặc dòng kế tiếp; phải viết hoa.
+  const ni = folded.findIndex(l => /ho\s*va\s*ten|full\s*name/.test(l));
+  if (ni >= 0) {
+    const after = lines[ni].replace(/^.*(full\s*name|t[eê]n)\s*[:.]?/i, '');
+    for (const cand of [after, lines[ni + 1] ?? '']) {
+      const name = cand.replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+      if (name.length >= 3 && name.includes(' ') && name === name.toUpperCase() && /\p{Lu}/u.test(name)) { out.fullName = name; break; }
+    }
+  }
+
+  // Ngày sinh dd/mm/yyyy sau nhãn (cùng dòng hoặc dòng kế).
+  const DATE = /(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})/;
+  const di = folded.findIndex(l => /ngay\s*sinh|date\s*of\s*birth/.test(l));
+  if (di >= 0) {
+    const tail = lines[di].slice(folded[di].search(/(sinh|birth)/) + 5);
+    for (const l of [tail, lines[di + 1] ?? '']) {
+      const m = DATE.exec(l.replace(/[OoQD]/g, '0').replace(/[Il|]/g, '1'));
+      const v = m ? qrDate(m[1].padStart(2, '0') + m[2].padStart(2, '0') + m[3]) : '';
+      if (v) { out.dateOfBirth = v; break; }
+    }
+  }
+
+  // Giới tính: chỉ xét đoạn sau nhãn, trước "Quốc tịch" (vì có chữ "Việt Nam").
+  const gi = folded.findIndex(l => /gioi\s*tinh|\bsex\b/.test(l));
+  if (gi >= 0) {
+    const seg = folded[gi].replace(/^.*?(gioi\s*tinh|\bsex\b)/, '').split(/quoc\s*tich|nationality/)[0];
+    const m = /\b(nam|nu|male|female)\b/.exec(seg);
+    if (m) out.gender = m[1] === 'nam' || m[1] === 'male' ? 'Nam' : 'Nữ';
+  }
+  return out;
+}
+
 /** Gợi ý hướng theo lượt cuối: vừa vào thì mặc định Ra, còn lại Vào. */
 export function suggestDirection(last: { direction: Direction } | null): Direction {
   return last?.direction === 'in' ? 'out' : 'in';

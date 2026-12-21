@@ -1,7 +1,7 @@
 // Chạy: npx esbuild src/app/features/gate/gate-rules.spec.ts --bundle --platform=node --format=esm --outfile=<tmp>/g.mjs && node --test <tmp>/g.mjs
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formatStay, parseCccdQr, qrDate, suggestDirection, validatePass } from './gate-rules';
+import { formatStay, parseCccdOcr, parseCccdQr, qrDate, suggestDirection, validatePass } from './gate-rules';
 
 describe('parseCccdQr', () => {
   it('đọc đủ trường, bỏ địa chỉ', () => {
@@ -43,5 +43,34 @@ describe('qrDate, suggestDirection, validatePass, formatStay', () => {
     strictEqual(formatStay(45), '45 phút');
     strictEqual(formatStay(120), '2 giờ');
     strictEqual(formatStay(95.4), '1 giờ 35 phút');
+  });
+});
+
+// Chuỗi OCR tự dựng (dữ liệu giả), có nhiễu kiểu Tesseract.
+describe('parseCccdOcr', () => {
+  it('đọc đủ trường, tên ở dòng sau nhãn, số bị O/l', () => {
+    const t = `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+CĂN CƯỚC CÔNG DÂN
+Số / No.: OO1O99Ol2345
+Họ và tên / Full name:
+NGUYỄN VĂN THỬ
+Ngày sinh / Date of birth: 15/03/1999
+Giới tính / Sex: Nam  Quốc tịch / Nationality: Việt Nam`;
+    deepStrictEqual(parseCccdOcr(t), { idNumber: '001099012345', fullName: 'NGUYỄN VĂN THỬ', dateOfBirth: '1999-03-15', gender: 'Nam' });
+  });
+  it('mất dấu, tên cùng dòng, giới tính Nữ, ngày có khoảng trắng', () => {
+    const t = `So/No: 031 188 000 111 ~
+Ho va ten / Full name: TRẦN THỊ GIẢ.
+Ngay sinh/Date of birth 01 / 0l / 1988
+Gioi tinh / Sex: Nữ Quoc tich / Nationality: Viet Nam`;
+    deepStrictEqual(parseCccdOcr(t), { idNumber: '031188000111', fullName: 'TRẦN THỊ GIẢ', dateOfBirth: '1988-01-01', gender: 'Nữ' });
+  });
+  it('không bắt "Nam" của quốc tịch khi thiếu giới tính; tên viết thường bị bỏ', () => {
+    const r = parseCccdOcr('Họ và tên / Full name:\nnguyen van a\nGiới tính / Sex: ?? Quốc tịch / Nationality: Việt Nam');
+    deepStrictEqual(r, {});
+  });
+  it('rác thì rỗng; dãy 11 số hay ngày sai không nhận', () => {
+    deepStrictEqual(parseCccdOcr('@@ ## \n\n xx'), {});
+    deepStrictEqual(parseCccdOcr('Số: 00109901234\nNgày sinh: 31/02/1990'), {});
   });
 });

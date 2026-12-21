@@ -3,12 +3,12 @@ import { Icon } from '../../shared/icon';
 import { DateInput } from '../../shared/date-input';
 import { problemMessage, toProblem } from '../admin/admin-api';
 import { GateApi } from './gate-api';
-import { Direction, Gender, ID_RE, parseCccdQr, suggestDirection, validatePass } from './gate-rules';
-import { readQrFromFile } from './qr-image';
+import { CccdFields, Direction, Gender, ID_RE, parseCccdOcr, parseCccdQr, suggestDirection, validatePass } from './gate-rules';
+import { ocrCardText, readQrFromFile } from './qr-image';
 
 type Field = 'idNumber' | 'fullName' | 'dateOfBirth' | 'gender' | 'direction' | 'note';
 const FIELDS: Field[] = ['idNumber', 'fullName', 'dateOfBirth', 'gender', 'direction', 'note'];
-const QR_FAIL = 'Không đọc được mã QR, hãy chụp gần, rõ mặt trước có QR hoặc nhập tay.';
+const READ_FAIL = 'Không đọc được mã QR lẫn chữ trên thẻ. Hãy chụp gần, rõ, đủ sáng mặt trước, hoặc nhập tay.';
 
 /** Khối "Ghi lượt" cho bảo vệ (`gate.scan`): tải ảnh CCCD để tự điền từ QR, hoặc nhập tay. */
 @Component({
@@ -23,38 +23,38 @@ const QR_FAIL = 'Không đọc được mã QR, hãy chụp gần, rõ mặt tr�
       <div class="drop" [class.drop--over]="dragOver()" (dragover)="$event.preventDefault(); dragOver.set(true)"
         (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
         <label class="btn" for="gs-file"><app-icon name="download" [size]="16" />Tải ảnh CCCD</label>
-        <input #file id="gs-file" class="sr-only" type="file" accept="image/*" (change)="onFile($event)" [disabled]="reading()" />
+        <input #file id="gs-file" class="sr-only" type="file" accept="image/*" (change)="onFile($event)" [disabled]="!!reading()" />
         <span class="drop__hint">hoặc kéo thả ảnh vào đây, hoặc dán (Ctrl+V). Ảnh chỉ đọc trên máy này, không gửi đi, không lưu.</span>
-        @if (reading()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>Đang đọc mã QR…</span> }
+        @if (reading()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>{{ reading() === 'ocr' ? 'Đang đọc chữ trên thẻ… (có thể mất vài chục giây)' : 'Đang đọc mã QR…' }}</span> }
       </div>
       @if (qrMsg(); as m) {
-        <p class="alert" [class.alert--ok]="m.ok" role="status"><app-icon [name]="m.ok ? 'check' : 'warning'" [size]="16" />{{ m.text }}</p>
+        <p class="alert" [class.alert--ok]="m.kind === 'ok'" [class.alert--warning]="m.kind === 'warn'" role="status"><app-icon [name]="m.kind === 'ok' ? 'check' : 'warning'" [size]="16" />{{ m.text }}</p>
       }
 
       <form class="form-grid" (submit)="$event.preventDefault(); save()" novalidate>
         <div class="field">
           <label for="gs-id">Số CCCD</label>
-          <input #idInput id="gs-id" class="input mono" inputmode="numeric" autocomplete="off" maxlength="12" [value]="idNumber()"
+          <input #idInput id="gs-id" class="input mono" [disabled]="!!reading()" inputmode="numeric" autocomplete="off" maxlength="12" [value]="idNumber()"
             (input)="setId($any($event.target).value)" [attr.aria-invalid]="!!err().idNumber" aria-describedby="gs-id-err" />
           @if (err().idNumber; as e) { <p class="field__error" id="gs-id-err">{{ e }}</p> }
           @if (lastHint(); as h) { <p class="field__hint">{{ h }}</p> }
         </div>
         <div class="field">
           <label for="gs-name">Họ tên</label>
-          <input id="gs-name" class="input" autocomplete="off" [value]="fullName()" (input)="fullName.set($any($event.target).value); clear('fullName')"
+          <input id="gs-name" class="input" [disabled]="!!reading()" autocomplete="off" [value]="fullName()" (input)="fullName.set($any($event.target).value); clear('fullName')"
             [attr.aria-invalid]="!!err().fullName" aria-describedby="gs-name-err" />
           @if (err().fullName; as e) { <p class="field__error" id="gs-name-err">{{ e }}</p> }
         </div>
         <div class="field">
           <label for="gs-dob">Ngày sinh</label>
-          <app-date-input inputId="gs-dob" [value]="dateOfBirth()" (valueChange)="dateOfBirth.set($event); clear('dateOfBirth')" [invalid]="!!err().dateOfBirth" />
+          <app-date-input inputId="gs-dob" [value]="dateOfBirth()" (valueChange)="dateOfBirth.set($event); clear('dateOfBirth')" [invalid]="!!err().dateOfBirth" [disabled]="!!reading()" />
           @if (err().dateOfBirth; as e) { <p class="field__error">{{ e }}</p> }
         </div>
         <div class="field">
           <span class="field__label" id="gs-gender">Giới tính</span>
           <div class="seg" role="group" aria-labelledby="gs-gender">
             @for (g of genders; track g) {
-              <button type="button" [class.active]="gender() === g" [attr.aria-pressed]="gender() === g" (click)="gender.set(gender() === g ? '' : g)">{{ g }}</button>
+              <button type="button" [class.active]="gender() === g" [attr.aria-pressed]="gender() === g" [disabled]="!!reading()" (click)="gender.set(gender() === g ? '' : g)">{{ g }}</button>
             }
           </div>
         </div>
@@ -74,7 +74,7 @@ const QR_FAIL = 'Không đọc được mã QR, hãy chụp gần, rõ mặt tr�
         @if (formError(); as e) { <p class="alert field--wide" role="alert"><app-icon name="critical" [size]="16" />{{ e }}</p> }
         @if (savedMsg(); as m) { <p class="alert alert--ok field--wide" role="status"><app-icon name="check" [size]="16" />{{ m }}</p> }
         <div class="field--wide actions">
-          <button type="submit" class="btn btn--primary" [disabled]="busy()">{{ busy() ? 'Đang lưu…' : 'Lưu lượt ' + (direction() === 'in' ? 'vào' : 'ra') }}</button>
+          <button type="submit" class="btn btn--primary" [disabled]="busy() || !!reading()">{{ busy() ? 'Đang lưu…' : reading() ? 'Đang đọc ảnh…' : 'Lưu lượt ' + (direction() === 'in' ? 'vào' : 'ra') }}</button>
           <button type="button" class="btn" (click)="reset()" [disabled]="busy()">Xoá form</button>
         </div>
       </form>
@@ -97,13 +97,15 @@ export class GateScan {
   protected readonly err = signal<Partial<Record<Field, string>>>({});
   protected readonly formError = signal<string | null>(null);
   protected readonly savedMsg = signal<string | null>(null);
-  protected readonly qrMsg = signal<{ ok: boolean; text: string } | null>(null);
+  protected readonly qrMsg = signal<{ kind: 'ok' | 'warn' | 'fail'; text: string } | null>(null);
   protected readonly lastHint = signal<string | null>(null);
   protected readonly busy = signal(false);
-  protected readonly reading = signal(false);
+  protected readonly reading = signal<'qr' | 'ocr' | null>(null);
   protected readonly dragOver = signal(false);
   /** Bỏ kết quả tra lượt cuối đã cũ khi số CCCD đổi tiếp. */
   private lookupSeq = 0;
+  /** Bỏ kết quả đọc ảnh khi người dùng bấm Xoá form trong lúc chờ. */
+  private readSeq = 0;
 
   protected onFile(ev: Event): void {
     const input = ev.target as HTMLInputElement;
@@ -117,7 +119,7 @@ export class GateScan {
     this.dragOver.set(false);
     const f = [...(ev.dataTransfer?.files ?? [])].find(x => x.type.startsWith('image/'));
     if (f) void this.readImage(f);
-    else this.qrMsg.set({ ok: false, text: 'Hãy thả một tệp ảnh.' });
+    else this.qrMsg.set({ kind: 'fail', text: 'Hãy thả một tệp ảnh.' });
   }
 
   protected onPaste(ev: ClipboardEvent): void {
@@ -127,28 +129,53 @@ export class GateScan {
     void this.readImage(f);
   }
 
+  /** QR trước (chính xác); không được thì OCR chữ trên thẻ (cần kiểm lại). Không điền gì thì để nhập tay. */
   private async readImage(file: Blob): Promise<void> {
-    this.reading.set(true);
+    if (this.reading()) return;
+    const seq = ++this.readSeq;
+    const stale = () => seq !== this.readSeq;
+    this.reading.set('qr');
     this.qrMsg.set(null);
     this.savedMsg.set(null);
     try {
       const text = await readQrFromFile(file);
-      const f = text ? parseCccdQr(text) : null;
-      if (!f) {
-        this.qrMsg.set({ ok: false, text: text ? 'Mã QR này không phải QR của CCCD. Hãy nhập tay.' : QR_FAIL });
+      if (stale()) return;
+      const qr = text ? parseCccdQr(text) : null;
+      if (qr) {
+        this.fill(qr);
+        this.qrMsg.set({ kind: 'ok', text: 'Đã điền từ mã QR. Kiểm tra lại trước khi lưu.' });
         return;
       }
-      this.fullName.set(f.fullName);
-      this.dateOfBirth.set(f.dateOfBirth);
-      this.gender.set(f.gender);
-      this.err.set({});
-      this.setId(f.idNumber, false);
-      this.qrMsg.set({ ok: true, text: 'Đã điền từ mã QR. Kiểm tra lại trước khi lưu.' });
+      this.reading.set('ocr');
+      const ocr = parseCccdOcr(await ocrCardText(file));
+      if (stale()) return;
+      if (!Object.keys(ocr).length) {
+        this.qrMsg.set({ kind: 'fail', text: READ_FAIL });
+        return;
+      }
+      this.fill(ocr);
+      this.qrMsg.set({ kind: 'warn', text: 'Đọc từ chữ trên thẻ, hãy kiểm tra lại từng ô trước khi lưu.' });
     } catch {
-      this.qrMsg.set({ ok: false, text: 'Không mở được ảnh này. ' + QR_FAIL });
+      if (stale()) return;
+      this.qrMsg.set({ kind: 'fail', text: 'Không mở hoặc không đọc được ảnh này. Hãy thử ảnh khác hoặc nhập tay.' });
     } finally {
-      this.reading.set(false);
+      if (!stale()) this.reading.set(null);
     }
+  }
+
+  /** Xoá sạch 4 ô định danh (tránh lẫn 2 người) rồi điền trường đọc được; giữ Hướng, Ghi chú. Không tự hiện lỗi ô. */
+  private fill(f: Partial<CccdFields>): void {
+    this.lookupSeq++;
+    this.setId('', false);
+    this.fullName.set('');
+    this.dateOfBirth.set('');
+    this.gender.set('');
+    if (f.fullName) this.fullName.set(f.fullName);
+    if (f.dateOfBirth) this.dateOfBirth.set(f.dateOfBirth);
+    if (f.gender) this.gender.set(f.gender);
+    this.err.set({});
+    this.formError.set(null);
+    if (f.idNumber) this.setId(f.idNumber, false);
   }
 
   protected setId(raw: string, fillEmpty = true): void {
@@ -186,7 +213,7 @@ export class GateScan {
   }
 
   protected async save(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy() || this.reading()) return;
     this.savedMsg.set(null);
     this.formError.set(null);
     const local = validatePass({ idNumber: this.idNumber(), fullName: this.fullName() });
@@ -217,6 +244,8 @@ export class GateScan {
 
   protected reset(): void {
     this.lookupSeq++;
+    this.readSeq++;
+    this.reading.set(null);
     this.idNumber.set('');
     this.idInput().nativeElement.value = '';
     this.fullName.set('');
