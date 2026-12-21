@@ -1,0 +1,3 @@
+// Nút chọn loại giấy (form ghi và form sửa). Đặt riêng vì gate.scss sát hạn mức 4 kB.
+// Loại giấy không mang nghĩa tốt/xấu: giữ kiểu chọn trung tính của nút phân đoạn chung, không xanh/đỏ như Vào/Ra.
+.seg--plain button.active:first-child, .seg--plain button.active:last-child { background: var(--surface); color: var(--text-1); }

@@ -1,7 +1,7 @@
 // Chạy: npx esbuild src/app/features/gate/gate-rules.spec.ts --bundle --platform=node --format=esm --outfile=<tmp>/g.mjs && node --test <tmp>/g.mjs
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { describeChange, formatStay, mergeOcr, parseCccdOcr, parseCccdOcrAll, parseCccdQr, qrDate, suggestDirection, validatePass } from './gate-rules';
+import { describeChange, formatStay, isIdNumber, mergeOcr, parseCccdOcr, parseCccdOcrAll, parseCccdQr, qrDate, suggestDirection, validatePass } from './gate-rules';
 
 describe('parseCccdQr', () => {
   it('đọc đủ trường, bỏ địa chỉ', () => {
@@ -148,6 +148,65 @@ IDVNM0981234567 031198005911 <<5`;
   });
 });
 
+// v1.27: CMND mặt trước (dữ liệu giả, tên và số bịa). Không đọc nguyên quán, nơi thường trú.
+describe('parseCccdOcr: CMND', () => {
+  const cmnd9 = `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+Độc lập - Tự do - Hạnh phúc
+GIẤY CHỨNG MINH NHÂN DÂN
+SỐ 031234567
+Họ tên NGUYỄN VĂN GIẢ
+Sinh ngày 04-12-1993
+Nguyên quán Xã Giả, Huyện Thử, Hải Phòng
+Nơi ĐKHK thường trú Số 9 Đường Giả, Hải Phòng`;
+  it('tiêu đề, số 9 số, họ tên cùng dòng nhãn, sinh ngày dạng gạch ngang, không giới tính, không địa chỉ', () => {
+    const r = parseCccdOcr(cmnd9);
+    deepStrictEqual(r, { docType: 'CMND', idNumber: '031234567', fullName: 'NGUYỄN VĂN GIẢ', dateOfBirth: '1993-12-04' });
+    strictEqual(/Hải Phòng|Giả, Huyện|Đường/.test(JSON.stringify(r)), false);
+  });
+  it('mất dấu, số dính O/l, tên dài xuống dòng', () => {
+    const t = `GIAY CHUNG MINH NHAN DAN
+SO O3l234567 ~
+Ho ten TRẦN THỊ THANH
+HƯƠNG GIẢ ]
+Sinh ngay 1-2-1990
+Nguyen quan Xa Gia`;
+    deepStrictEqual(parseCccdOcr(t), { docType: 'CMND', idNumber: '031234567', fullName: 'TRẦN THỊ THANH HƯƠNG GIẢ', dateOfBirth: '1990-02-01' });
+  });
+  it('CMND 12 số có giới tính', () => {
+    const t = `CHỨNG MINH NHÂN DÂN
+Số: 031099001122
+Họ và tên: LÊ VĂN THỬ
+Ngày sinh: 15/03/1999
+Giới tính: Nam Dân tộc: Kinh`;
+    deepStrictEqual(parseCccdOcr(t), { docType: 'CMND', idNumber: '031099001122', fullName: 'LÊ VĂN THỬ', dateOfBirth: '1999-03-15', gender: 'Nam' });
+  });
+  it('không lấy tiêu đề CMND làm họ tên khi mất nhãn', () => {
+    strictEqual(parseCccdOcr('GIẤY CHỨNG MINH NHÂN DÂN\nSố 031234567\nxx\nPHẠM VĂN GIẢ').fullName, 'PHẠM VĂN GIẢ');
+  });
+  it('thẻ CCCD: dãy 9 số không nhận, không có docType', () => {
+    deepStrictEqual(parseCccdOcr('CĂN CƯỚC CÔNG DÂN\nSố / No: 031234567'), {});
+  });
+  it('parseCccdOcrAll giữ docType qua các bản', () => {
+    strictEqual(parseCccdOcrAll(['xx', cmnd9]).docType, 'CMND');
+    strictEqual(mergeOcr({ idNumber: '031234567' }, { docType: 'CMND' }).docType, 'CMND');
+  });
+});
+
+describe('validatePass, isIdNumber theo loại giấy', () => {
+  it('CCCD đúng 12 số; 9 số gợi ý chọn CMND', () => {
+    deepStrictEqual(validatePass({ idNumber: '001099012345', fullName: 'A', docType: 'CCCD' }), {});
+    strictEqual(validatePass({ idNumber: '031234567', fullName: 'A', docType: 'CCCD' }).idNumber?.includes('CMND'), true);
+    strictEqual(isIdNumber('031234567', 'CCCD'), false);
+  });
+  it('CMND 9 hoặc 12 số', () => {
+    deepStrictEqual(validatePass({ idNumber: '031234567', fullName: 'A', docType: 'CMND' }), {});
+    deepStrictEqual(validatePass({ idNumber: '031099001122', fullName: 'A', docType: 'CMND' }), {});
+    deepStrictEqual(Object.keys(validatePass({ idNumber: '0312345678', fullName: 'A', docType: 'CMND' })), ['idNumber']);
+    strictEqual(isIdNumber('031234567', 'CMND'), true);
+    strictEqual(isIdNumber('03123456', 'CMND'), false);
+  });
+});
+
 // Tesseract chạy 2 lần: ảnh xám (giữ dấu, số nhỏ) và ảnh nhị phân (đọc được dòng nhãn mờ). Ảnh xám ưu tiên.
 describe('mergeOcr', () => {
   it('lấy trường của bản đầu, bản sau chỉ lấp chỗ trống', () => {
@@ -165,5 +224,7 @@ describe('describeChange', () => {
     strictEqual(describeChange("note: '' → 'Giao hàng'"), 'Ghi chú: (trống) → Giao hàng');
     strictEqual(describeChange("fullName: 'A' → 'B'"), 'Họ tên: A → B');
     strictEqual(describeChange('lạ'), 'lạ');
+    strictEqual(describeChange("docType: 'CCCD' → 'CMND'"), 'Loại giấy: CCCD → CMND');
+    strictEqual(describeChange("loại giấy: 'CCCD' → 'CMND'"), "loại giấy: 'CCCD' → 'CMND'");
   });
 });

@@ -7,14 +7,14 @@ import { loadError } from '../admin/admin-api';
 import { addDays, displayDay, spanDays, vnDay } from '../admin/audit-time';
 import { AuthService } from '../../core/auth';
 import { hasPermission } from '../../core/auth-rules';
-import { GateApi, PassDto, PassQuery } from './gate-api';
+import { EXACT_ID_RE, GateApi, PassDto, PassQuery } from './gate-api';
 import { GateEdit } from './gate-edit';
 import { GateEdits } from './gate-edits';
 import { formatAt } from './gate-scan';
 
 const MAX_DAYS = 366;
 
-/** Khối "Tra cứu" (`gate.gt_history.view`): lịch sử vào ra theo số CCCD (để trống = mọi người) trong khoảng ngày. */
+/** Khối "Tra cứu" (`gate.gt_history.view`): lịch sử vào ra theo số giấy CCCD/CMND hoặc họ tên (để trống = mọi người) trong khoảng ngày. */
 @Component({
   selector: 'app-gate-lookup',
   imports: [Icon, DateInput, Pager, GateEdit, GateEdits],
@@ -25,7 +25,7 @@ const MAX_DAYS = 366;
       <h2 id="gl-title" class="card-title">Tra cứu lịch sử</h2>
       <form class="filters" role="search" aria-label="Tra cứu lịch sử vào ra" (submit)="$event.preventDefault(); apply(idBox.value)">
         <div class="field">
-          <label for="gl-id">CCCD hoặc họ tên</label>
+          <label for="gl-id">Số giấy hoặc họ tên</label>
           <input #idBox id="gl-id" class="input" maxlength="100" autocomplete="off" placeholder="Để trống: mọi người"
             [attr.aria-invalid]="!!idError()" aria-describedby="gl-id-err" />
         </div>
@@ -71,14 +71,14 @@ const MAX_DAYS = 366;
         @if (res.error()) { <p class="alert" role="alert"><app-icon name="critical" [size]="16" />Không tải được trang này. Đang hiện kết quả trước đó.</p> }
         <div class="table-wrap">
           <table class="data-table history">
-            <thead><tr><th scope="col">Giờ</th><th scope="col">Hướng</th><th scope="col">Họ tên</th><th scope="col">Số CCCD</th><th scope="col">Ngày sinh</th><th scope="col">Giới tính</th><th scope="col">Ghi chú</th><th scope="col">Lý do sửa</th><th scope="col">Người ghi</th>@if (canEdit()) { <th scope="col"><span class="sr-only">Sửa</span></th> }</tr></thead>
+            <thead><tr><th scope="col">Giờ</th><th scope="col">Hướng</th><th scope="col">Họ tên</th><th scope="col">Số giấy</th><th scope="col">Ngày sinh</th><th scope="col">Giới tính</th><th scope="col">Ghi chú</th><th scope="col">Lý do sửa</th><th scope="col">Người ghi</th>@if (canEdit()) { <th scope="col"><span class="sr-only">Sửa</span></th> }</tr></thead>
             <tbody>
               @for (r of result()!.items; track r.id) {
                 <tr>
                   <td class="nowrap" data-label="Giờ">{{ formatAt(r.at) }}</td>
                   <td data-label="Hướng"><span class="dir" [class.dir--out]="r.direction === 'out'">{{ r.direction === 'in' ? 'Vào' : 'Ra' }}</span></td>
                   <td class="name" data-label="Họ tên">{{ r.fullName }}</td>
-                  <td class="mono" data-label="Số CCCD">{{ r.idNumber }}</td>
+                  <td class="nowrap" data-label="Số giấy"><span class="mono">{{ r.idNumber }}</span> <small class="doc">{{ r.docType || 'CCCD' }}</small></td>
                   <td class="nowrap" data-label="Ngày sinh">{{ r.dateOfBirth ? displayDay(r.dateOfBirth) : '—' }}</td>
                   <td data-label="Giới tính">@if (r.gender) { <span class="dir" [class.dir--out]="r.gender === 'Nữ'">{{ r.gender }}</span> } @else { — }</td>
                   <td class="note" data-label="Ghi chú">{{ r.note || '—' }}</td>
@@ -136,7 +136,7 @@ export class GateLookup {
   protected readonly res = this.api.passesResource(() => this.query());
   protected readonly result = computed(() => (this.res.hasValue() ? this.res.value() : null));
   protected readonly failure = computed(() => (this.res.error() ? loadError(this.res.error()) : null));
-  protected readonly who = computed(() => (this.idNumber() ? (/^\d{12}$/.test(this.idNumber()) ? `của số CCCD ${this.idNumber()}` : `khớp "${this.idNumber()}"`) : ''));
+  protected readonly who = computed(() => (this.idNumber() ? (EXACT_ID_RE.test(this.idNumber()) ? `của số giấy ${this.idNumber()}` : `khớp "${this.idNumber()}"`) : ''));
 
   protected apply(raw: string): void {
     const v = raw.trim().replace(/\s+/g, ' ');

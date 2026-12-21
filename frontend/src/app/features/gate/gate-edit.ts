@@ -4,18 +4,18 @@ import { DateInput } from '../../shared/date-input';
 import { problemMessage, toProblem } from '../admin/admin-api';
 import { AdminDialog } from '../admin/admin-dialog';
 import { GateApi, PassDto } from './gate-api';
-import { Direction, Gender, validatePass } from './gate-rules';
-import { formatAt } from './gate-scan';
+import { Direction, DocType, Gender, validatePass } from './gate-rules';
+import { DOC_TYPES, formatAt } from './gate-scan';
 
-type Field = 'idNumber' | 'fullName' | 'dateOfBirth' | 'gender' | 'direction' | 'note' | 'editReason';
-const FIELDS: Field[] = ['idNumber', 'fullName', 'dateOfBirth', 'gender', 'direction', 'note', 'editReason'];
+type Field = 'docType' | 'idNumber' | 'fullName' | 'dateOfBirth' | 'gender' | 'direction' | 'note' | 'editReason';
+const FIELDS: Field[] = ['docType', 'idNumber', 'fullName', 'dateOfBirth', 'gender', 'direction', 'note', 'editReason'];
 
 /** Sửa một lượt đã ghi (contract v1.24): bắt buộc lý do sửa; giờ ghi gốc không đổi. */
 @Component({
   selector: 'app-gate-edit',
   imports: [AdminDialog, Icon, DateInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrls: ['../admin/admin-shared.scss', './gate.scss'],
+  styleUrls: ['../admin/admin-shared.scss', './gate.scss', './gate-doc-type.scss'],
   template: `
     <app-admin-dialog #dlg heading="Sửa lượt vào ra" [busy]="busy()" (closed)="closed.emit()">
       <form id="ge-form" class="form-grid" novalidate (submit)="$event.preventDefault(); save()">
@@ -24,7 +24,16 @@ const FIELDS: Field[] = ['idNumber', 'fullName', 'dateOfBirth', 'gender', 'direc
           <p class="mono">{{ formatAt(pass().at) }} · {{ pass().recordedBy }}</p>
         </div>
         <div class="field">
-          <label for="ge-id">Số CCCD</label>
+          <span class="field__label" id="ge-doc">Loại giấy</span>
+          <div class="seg seg--plain" role="group" aria-labelledby="ge-doc">
+            @for (t of docTypes; track t) {
+              <button type="button" [class.active]="docType() === t" [attr.aria-pressed]="docType() === t" (click)="docType.set(t); clear('docType'); clear('idNumber')">{{ t }}</button>
+            }
+          </div>
+          @if (err().docType; as e) { <p class="field__error">{{ e }}</p> }
+        </div>
+        <div class="field">
+          <label for="ge-id">Số {{ docType() }}</label>
           <input id="ge-id" class="input mono" inputmode="numeric" autocomplete="off" maxlength="12" [value]="idNumber()"
             (input)="idNumber.set($any($event.target).value.replace(/\\D/g, '')); clear('idNumber')" [attr.aria-invalid]="!!err().idNumber" aria-describedby="ge-id-err" />
           @if (err().idNumber; as e) { <p class="field__error" id="ge-id-err">{{ e }}</p> }
@@ -84,7 +93,9 @@ export class GateEdit implements OnInit {
   readonly closed = output<void>();
   protected readonly formatAt = formatAt;
   protected readonly genders: Gender[] = ['Nam', 'Nữ'];
+  protected readonly docTypes = DOC_TYPES;
 
+  protected readonly docType = signal<DocType>('CCCD');
   protected readonly idNumber = signal('');
   protected readonly fullName = signal('');
   protected readonly dateOfBirth = signal('');
@@ -98,7 +109,8 @@ export class GateEdit implements OnInit {
   /** Chỉ cho lưu khi ít nhất một ô khác bản gốc (lý do sửa không tính). */
   protected readonly changed = computed(() => {
     const p = this.pass();
-    return this.idNumber() !== p.idNumber
+    return this.docType() !== (p.docType ?? 'CCCD')
+      || this.idNumber() !== p.idNumber
       || this.fullName().trim() !== p.fullName
       || this.dateOfBirth() !== (p.dateOfBirth ?? '')
       || this.gender() !== (p.gender ?? '')
@@ -108,6 +120,7 @@ export class GateEdit implements OnInit {
 
   ngOnInit(): void {
     const p = this.pass();
+    this.docType.set(p.docType ?? 'CCCD');
     this.idNumber.set(p.idNumber);
     this.fullName.set(p.fullName);
     this.dateOfBirth.set(p.dateOfBirth ?? '');
@@ -124,7 +137,7 @@ export class GateEdit implements OnInit {
   protected async save(): Promise<void> {
     if (this.busy() || !this.changed()) return;
     this.formError.set(null);
-    const local: Partial<Record<Field, string>> = validatePass({ idNumber: this.idNumber(), fullName: this.fullName() });
+    const local: Partial<Record<Field, string>> = validatePass({ idNumber: this.idNumber(), fullName: this.fullName(), docType: this.docType() });
     if (!this.editReason().trim()) local.editReason = 'Nhập lý do sửa.';
     this.err.set(local);
     if (Object.keys(local).length) return;
@@ -132,6 +145,7 @@ export class GateEdit implements OnInit {
     try {
       await this.api.updatePass(this.pass().id, {
         idNumber: this.idNumber(),
+        docType: this.docType(),
         fullName: this.fullName().trim(),
         ...(this.dateOfBirth() ? { dateOfBirth: this.dateOfBirth() } : {}),
         ...(this.gender() ? { gender: this.gender() as Gender } : {}),

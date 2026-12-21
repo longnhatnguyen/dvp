@@ -88,13 +88,15 @@ function otsu(src: ImageData): ImageData {
 /**
  * Đọc chữ trên thẻ bằng Tesseract (tiếng Việt), trên 2 bản ảnh: xám (giữ dấu và số nhỏ, vd "NHÀN" không thành "NHẮN")
  * rồi nhị phân (đọc được dòng nhãn mờ trên nền hoa văn). Trả chữ theo thứ tự đó. Chậm, chỉ gọi khi QR thất bại.
+ * `red`: lấy kênh tối nhất thay vì sáng nhất, để chữ đỏ (số CMND) thành đậm thay vì bị bạc đi. Chỉ gọi khi đã nhận ra
+ * CMND mà chưa đọc được số.
  */
-export async function ocrCardText(file: Blob): Promise<string[]> {
+export async function ocrCardText(file: Blob, red = false): Promise<string[]> {
   const { createWorker } = await import('tesseract.js');
   const bmp = await createImageBitmap(file);
   let canvases: HTMLCanvasElement[];
   try {
-    canvases = preprocess(bmp);
+    canvases = preprocess(bmp, red);
   } finally {
     bmp.close();
   }
@@ -133,7 +135,7 @@ function draw(bmp: ImageBitmap, sx: number, sy: number, sw: number, sh: number, 
  * mà chữ đen vẫn đậm; giãn tương phản → bản xám. Từ bản xám nhị phân hoá thích nghi (so với trung bình cục bộ)
  * để bỏ hoa văn → bản nhị phân. Nhị phân hoá làm méo dấu tiếng Việt và số nhỏ, nên trả cả 2: [xám, nhị phân].
  */
-function preprocess(bmp: ImageBitmap): HTMLCanvasElement[] {
+function preprocess(bmp: ImageBitmap, red = false): HTMLCanvasElement[] {
   const longest = Math.max(bmp.width, bmp.height);
   const scale = longest < 2400 ? Math.min(2400 / longest, 6) : Math.min(1, 3000 / longest);
   const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
@@ -149,7 +151,7 @@ function preprocess(bmp: ImageBitmap): HTMLCanvasElement[] {
   const g = new Uint8ClampedArray(n);
   const hist = new Uint32Array(256);
   for (let p = 0, i = 0; p < n; p++, i += 4) {
-    g[p] = Math.max(d[i], d[i + 1], d[i + 2]);
+    g[p] = red ? Math.min(d[i], d[i + 1], d[i + 2]) : Math.max(d[i], d[i + 1], d[i + 2]);
     hist[g[p]]++;
   }
   let lo = 0, hi = 255, acc = 0;

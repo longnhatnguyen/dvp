@@ -2,6 +2,8 @@
 
 export type Gender = 'Nam' | 'Nữ';
 export type Direction = 'in' | 'out';
+/** v1.27: loại giấy của lượt. */
+export type DocType = 'CCCD' | 'CMND';
 
 /** Các trường lấy từ QR CCCD. Địa chỉ, số CMND cũ, ngày cấp bị bỏ ngay khi đọc (không giữ, không gửi). */
 export interface CccdFields {
@@ -13,6 +15,16 @@ export interface CccdFields {
 }
 
 export const ID_RE = /^\d{12}$/;
+/** v1.27: CMND 9 số (cũ) hoặc 12 số (cấp 2012–2016). */
+export const CMND_RE = /^(\d{9}|\d{12})$/;
+
+/** Số giấy đúng dạng theo loại: CCCD đúng 12 số; CMND 9 hoặc 12 số. */
+export function isIdNumber(id: string, docType: DocType): boolean {
+  return (docType === 'CMND' ? CMND_RE : ID_RE).test(id);
+}
+
+/** Kết quả đọc chữ trên thẻ: thêm `docType` = `CMND` khi nhận ra tiêu đề CMND (không có = CCCD). */
+export type CardFields = CccdFields & { docType: DocType };
 
 /** "ddMMyyyy" → "yyyy-MM-dd"; sai dạng hoặc ngày không có thật thì rỗng. */
 export function qrDate(s: string): string {
@@ -82,7 +94,7 @@ function localToday(): string {
  * hạn ở tương lai, của thẻ hết hạn thì muộn hơn ngày sinh). Mặt trước = đã đọc ra họ tên (nhãn họ tên chỉ ở mặt trước)
  * và không có dòng chỉ mặt sau mới có: ngày cấp, "Nơi cư trú" (mặt sau thẻ 2024; thẻ chip cũ ghi "Nơi thường trú" ở mặt trước).
  */
-export function parseCccdOcrAll(texts: string[]): Partial<CccdFields> {
+export function parseCccdOcrAll(texts: string[]): Partial<CardFields> {
   const out = mergeOcr(...texts.map(parseCccdOcr));
   if (out.dateOfBirth || !out.fullName) return out;
   const back = texts.some(t => /date\s*of\s*issue|nam\s*cap\b|noi\s*cu\s*tru|date\s*,?\s*month\s*,?\s*year/.test(fold(t)));
@@ -98,19 +110,28 @@ export function parseCccdOcrAll(texts: string[]): Partial<CccdFields> {
  * Nhãn khớp không dấu ("Ho va ten", "Full name"...) vì OCR hay mất dấu.
  */
 /** Chữ in hoa của tiêu đề thẻ, không bao giờ là họ tên. */
-const HEADER_WORDS = /cong\s*hoa|chu\s*nghia|viet\s*nam|can\s*cuoc|cong\s*dan|socialist|republic|identity|doc\s*lap|hanh\s*phuc/;
+const HEADER_WORDS = /cong\s*hoa|chu\s*nghia|viet\s*nam|can\s*cuoc|cong\s*dan|socialist|republic|identity|doc\s*lap|hanh\s*phuc|chung\s*minh\s*nhan|minh\s*nhan\s*dan|giay\s*chung/;
+/** Tiêu đề CMND "CHỨNG MINH NHÂN DÂN" (OCR có thể mất dấu, mất một chữ). */
+const CMND_TITLE = /chung\s*minh\s*nh|minh\s*nhan\s*dan/;
 
-export function parseCccdOcr(text: string): Partial<CccdFields> {
+/**
+ * Mặt trước CCCD hoặc CMND (v1.27). CMND: số 9 hoặc 12 chữ số sau "Số", nhãn "Họ tên" (tên dài xuống dòng),
+ * "Sinh ngày 04-12-1993"; CMND 9 số không có giới tính. Không đọc "Nguyên quán", "Nơi ĐKHK thường trú" (không lưu địa chỉ).
+ */
+export function parseCccdOcr(text: string): Partial<CardFields> {
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const folded = lines.map(fold);
-  const out: Partial<CccdFields> = {};
+  const out: Partial<CardFields> = {};
+  const cmnd = folded.some(l => CMND_TITLE.test(l));
+  if (cmnd) out.docType = 'CMND';
+  const idOk = (s: string) => (cmnd ? CMND_RE : ID_RE).test(s);
 
   // Số CCCD: ưu tiên dòng có nhãn "Số"/"No", sau đó mọi dòng.
   const idLines = [...folded.keys()].sort((a, b) => +/\b(so|no)\b/.test(folded[b]) - +/\b(so|no)\b/.test(folded[a]));
   for (const i of idLines) {
-    for (const m of lines[i].match(/[0-9OoQDIl|][0-9OoQDIl| ]{10,}[0-9OoQDIl|]/g) ?? []) {
+    for (const m of lines[i].match(cmnd ? /[0-9OoQDIl|][0-9OoQDIl| ]{7,}[0-9OoQDIl|]/g : /[0-9OoQDIl|][0-9OoQDIl| ]{10,}[0-9OoQDIl|]/g) ?? []) {
       // Thử từng cụm (OCR hay dính rác "42 0340... II" quanh số), rồi cả chuỗi gộp (số bị tách "031 188 000 111").
-      const hit = [...m.split(/\s+/), m].find(c => ID_RE.test(fixDigits(c)) && (c.match(/\d/g)?.length ?? 0) >= 6);
+      const hit = [...m.split(/\s+/), m].find(c => idOk(fixDigits(c)) && (c.match(/\d/g)?.length ?? 0) >= 6);
       if (hit) { out.idNumber = fixDigits(hit); break; }
     }
     if (out.idNumber) break;
@@ -120,19 +141,25 @@ export function parseCccdOcr(text: string): Partial<CccdFields> {
   // vẫn khớp nhờ "h? va", "full", "name"; bỏ rác ký tự lẻ ("Ƒ 5 Z") quanh tên.
   // Tìm nhãn sau dòng số CCCD (tiêu đề thẻ "CỘNG HÒA... VIỆT NAM" ở trên cũng là chữ hoa), và loại cụm là chữ của tiêu đề.
   const idAt = out.idNumber ? lines.findIndex(l => fixDigits(l.replace(/\s+/g, '')).includes(out.idNumber!)) : -1;
-  const ni = folded.findIndex((l, i) => i > idAt && /\bh\S?\s*va\b|full\s*n|\bname\b/.test(l));
+  const ni = folded.findIndex((l, i) => i > idAt && (/\bh\S?\s*va\b|full\s*n|\bname\b/.test(l) || (cmnd && /\bh\S?\s*t\S?n\b/.test(l))));
   const nameFrom = (cand: string) => (cand.match(/\p{Lu}{2,}(?:[ \t]+\p{Lu}{2,})+/gu) ?? [])
     .filter(r => !HEADER_WORDS.test(fold(r)))
     .sort((a, b) => b.length - a.length)[0];
   const cands = ni >= 0 ? [lines[ni].replace(/^.*(full\s*\S*|name|t[eê]n)\s*[:.']?/i, ''), lines[ni + 1] ?? '']
     : idAt >= 0 ? [lines[idAt + 1] ?? '', lines[idAt + 2] ?? ''] : [];
-  for (const cand of cands) {
+  for (const [k, cand] of cands.entries()) {
     const name = nameFrom(cand);
-    if (name) { out.fullName = name.replace(/\s+/g, ' '); break; }
+    if (!name) continue;
+    out.fullName = name.replace(/\s+/g, ' ');
+    // CMND: tên dài xuống dòng; dòng kế chỉ toàn chữ HOA (bỏ rác 2 đầu) thì là phần còn lại của tên.
+    const more = cmnd && k === 0 && ni >= 0 ? (lines[ni + 1] ?? '').replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '') : '';
+    if (/^\p{Lu}{2,}(?:\s+\p{Lu}{2,})*$/u.test(more) && !HEADER_WORDS.test(fold(more))) out.fullName += ' ' + more.replace(/\s+/g, ' ');
+    break;
   }
 
   // Ngày sinh dd/mm/yyyy sau nhãn (cùng dòng hoặc dòng kế). OCR hay mất dấu "/" trước năm ("13/021998") hoặc mất hết ("13021998").
-  const di = folded.findIndex(l => /ngay\s*sinh|date\s*of\s*birth/.test(l));
+  // CMND ghi "Sinh ngày 04-12-1993".
+  const di = folded.findIndex(l => /ngay\s*sinh|sinh\s*ngay|date\s*of\s*birth/.test(l));
   if (di >= 0) {
     const tail = lines[di].slice(folded[di].search(/(sinh|birth)/) + 5);
     for (const l of [tail, lines[di + 1] ?? '']) {
@@ -152,10 +179,10 @@ export function parseCccdOcr(text: string): Partial<CccdFields> {
 }
 
 /** Gộp kết quả OCR của nhiều bản ảnh: trường đã có ở bản trước thì giữ, bản sau chỉ lấp trường còn thiếu. */
-export function mergeOcr(...parts: Partial<CccdFields>[]): Partial<CccdFields> {
-  const out: Partial<CccdFields> = {};
+export function mergeOcr(...parts: Partial<CardFields>[]): Partial<CardFields> {
+  const out: Partial<CardFields> = {};
   for (const p of parts) {
-    for (const k of ['idNumber', 'fullName', 'dateOfBirth', 'gender'] as const) {
+    for (const k of ['idNumber', 'fullName', 'dateOfBirth', 'gender', 'docType'] as const) {
       if (!out[k] && p[k]) (out as Record<string, string>)[k] = p[k]!;
     }
   }
@@ -168,9 +195,14 @@ export function suggestDirection(last: { direction: Direction } | null): Directi
 }
 
 /** Lỗi phía máy khách của form ghi lượt (server vẫn validate lại). */
-export function validatePass(f: { idNumber: string; fullName: string }): Partial<Record<'idNumber' | 'fullName', string>> {
+export function validatePass(f: { idNumber: string; fullName: string; docType?: DocType }): Partial<Record<'idNumber' | 'fullName', string>> {
   const e: Partial<Record<'idNumber' | 'fullName', string>> = {};
-  if (!ID_RE.test(f.idNumber.trim())) e.idNumber = 'Số CCCD gồm đúng 12 chữ số.';
+  const id = f.idNumber.trim();
+  if (f.docType === 'CMND') {
+    if (!CMND_RE.test(id)) e.idNumber = 'Số CMND gồm 9 hoặc 12 chữ số.';
+  } else if (!ID_RE.test(id)) {
+    e.idNumber = /^\d{9}$/.test(id) ? 'Số CCCD gồm đúng 12 chữ số. Số 9 chữ số là CMND: chọn CMND.' : 'Số CCCD gồm đúng 12 chữ số.';
+  }
   if (!f.fullName.trim()) e.fullName = 'Nhập họ tên.';
   return e;
 }
@@ -185,7 +217,7 @@ export function formatStay(minutes: number | null): string {
 }
 
 const CHANGE_LABELS: Record<string, string> = {
-  idNumber: 'Số CCCD', fullName: 'Họ tên', dateOfBirth: 'Ngày sinh', gender: 'Giới tính', direction: 'Hướng', note: 'Ghi chú',
+  idNumber: 'Số giấy', docType: 'Loại giấy', fullName: 'Họ tên', dateOfBirth: 'Ngày sinh', gender: 'Giới tính', direction: 'Hướng', note: 'Ghi chú',
 };
 
 /** Dòng thay đổi của API (`direction: 'in' → 'out'`) thành chữ cho người đọc (`Hướng: Vào → Ra`). Giá trị rỗng là "(trống)". */

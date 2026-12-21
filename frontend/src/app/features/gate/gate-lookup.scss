@@ -2,6 +2,8 @@
 .link-btn { all: unset; cursor: pointer; text-decoration: underline dotted; }
 .link-btn:hover { color: var(--accent); }
 .link-btn:focus-visible { outline: 2px solid var(--accent); }
+// Loại giấy cạnh số: nhãn nhỏ, chữ mờ.
+.doc { font-size: 11px; color: var(--text-3); }
 
 @media (max-width: 640px) {
   .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }

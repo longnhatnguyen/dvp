@@ -3,26 +3,27 @@ import { Icon } from '../../shared/icon';
 import { DateInput } from '../../shared/date-input';
 import { problemMessage, toProblem } from '../admin/admin-api';
 import { GateApi } from './gate-api';
-import { CccdFields, Direction, Gender, ID_RE, parseCccdOcrAll, parseCccdQr, suggestDirection, validatePass } from './gate-rules';
+import { CardFields, Direction, DocType, Gender, isIdNumber, mergeOcr, parseCccdOcrAll, parseCccdQr, suggestDirection, validatePass } from './gate-rules';
 import { ocrCardText, readQrFromFile } from './qr-image';
 
-type Field = 'idNumber' | 'fullName' | 'dateOfBirth' | 'gender' | 'direction' | 'note';
-const FIELDS: Field[] = ['idNumber', 'fullName', 'dateOfBirth', 'gender', 'direction', 'note'];
+type Field = 'docType' | 'idNumber' | 'fullName' | 'dateOfBirth' | 'gender' | 'direction' | 'note';
+const FIELDS: Field[] = ['docType', 'idNumber', 'fullName', 'dateOfBirth', 'gender', 'direction', 'note'];
+export const DOC_TYPES: DocType[] = ['CCCD', 'CMND'];
 const READ_FAIL = 'Không đọc được mã QR lẫn chữ trên thẻ. Hãy chụp gần, rõ, đủ sáng mặt trước, hoặc nhập tay.';
 
-/** Khối "Ghi lượt" cho bảo vệ (`gate.scan`): tải ảnh CCCD để tự điền từ QR, hoặc nhập tay. */
+/** Khối "Ghi lượt" cho bảo vệ (`gate.scan`): tải ảnh CCCD/CMND để tự điền (QR, hoặc chữ trên thẻ), hoặc nhập tay. */
 @Component({
   selector: 'app-gate-scan',
   imports: [Icon, DateInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrls: ['../admin/admin-shared.scss', './gate.scss'],
+  styleUrls: ['../admin/admin-shared.scss', './gate.scss', './gate-doc-type.scss'],
   host: { '(paste)': 'onPaste($event)' },
   template: `
     <section class="card scan" aria-labelledby="gs-title">
       <h2 id="gs-title" class="card-title">Ghi lượt vào ra</h2>
       <div class="drop" [class.drop--over]="dragOver()" (dragover)="$event.preventDefault(); dragOver.set(true)"
         (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
-        <label class="btn" for="gs-file"><app-icon name="download" [size]="16" />Tải ảnh CCCD</label>
+        <label class="btn" for="gs-file"><app-icon name="download" [size]="16" />Tải ảnh CCCD, CMND</label>
         <input #file id="gs-file" class="sr-only" type="file" accept="image/*" (change)="onFile($event)" [disabled]="!!reading()" />
         <span class="drop__hint">hoặc kéo thả ảnh vào đây, hoặc dán (Ctrl+V). Ảnh chỉ đọc trên máy này, không gửi đi, không lưu.</span>
         @if (reading()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>{{ reading() === 'ocr' ? 'Đang đọc chữ trên thẻ… (có thể mất vài chục giây)' : 'Đang đọc mã QR…' }}</span> }
@@ -33,7 +34,16 @@ const READ_FAIL = 'Không đọc được mã QR lẫn chữ trên thẻ. Hãy c
 
       <form class="form-grid" (submit)="$event.preventDefault(); save()" novalidate>
         <div class="field">
-          <label for="gs-id">Số CCCD</label>
+          <span class="field__label" id="gs-doc">Loại giấy</span>
+          <div class="seg seg--plain" role="group" aria-labelledby="gs-doc">
+            @for (t of docTypes; track t) {
+              <button type="button" [class.active]="docType() === t" [attr.aria-pressed]="docType() === t" [disabled]="!!reading()" (click)="setDocType(t)">{{ t }}</button>
+            }
+          </div>
+          @if (err().docType; as e) { <p class="field__error">{{ e }}</p> }
+        </div>
+        <div class="field">
+          <label for="gs-id">Số {{ docType() }}</label>
           <input #idInput id="gs-id" class="input mono" [disabled]="!!reading()" inputmode="numeric" autocomplete="off" maxlength="12" [value]="idNumber()"
             (input)="setId($any($event.target).value)" [attr.aria-invalid]="!!err().idNumber" aria-describedby="gs-id-err" />
           @if (err().idNumber; as e) { <p class="field__error" id="gs-id-err">{{ e }}</p> }
@@ -86,6 +96,8 @@ export class GateScan {
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('file');
 
   protected readonly genders: Gender[] = ['Nam', 'Nữ'];
+  protected readonly docTypes = DOC_TYPES;
+  protected readonly docType = signal<DocType>('CCCD');
   protected readonly idNumber = signal('');
   protected readonly fullName = signal('');
   protected readonly dateOfBirth = signal('');
@@ -140,14 +152,19 @@ export class GateScan {
       if (stale()) return;
       const qr = text ? parseCccdQr(text) : null;
       if (qr) {
-        this.fill(qr);
+        this.fill({ ...qr, docType: 'CCCD' });
         this.qrMsg.set({ kind: 'ok', text: 'Đã điền từ mã QR. Kiểm tra lại trước khi lưu.' });
         return;
       }
       this.reading.set('ocr');
-      const ocr = parseCccdOcrAll(await ocrCardText(file));
+      let ocr = parseCccdOcrAll(await ocrCardText(file));
       if (stale()) return;
-      if (!Object.keys(ocr).length) {
+      // CMND in số màu đỏ: bản thường làm bạc chữ đỏ, đọc thêm 1 lượt giữ chữ đỏ chỉ khi đã nhận ra CMND mà thiếu số.
+      if (ocr.docType === 'CMND' && !ocr.idNumber) {
+        ocr = mergeOcr(ocr, parseCccdOcrAll(await ocrCardText(file, true)));
+        if (stale()) return;
+      }
+      if (!Object.keys(ocr).some(k => k !== 'docType')) {
         this.qrMsg.set({ kind: 'fail', text: READ_FAIL });
         return;
       }
@@ -162,8 +179,9 @@ export class GateScan {
   }
 
   /** Xoá sạch 4 ô định danh (tránh lẫn 2 người) rồi điền trường đọc được; giữ Hướng, Ghi chú. Không tự hiện lỗi ô. */
-  private fill(f: Partial<CccdFields>): void {
+  private fill(f: Partial<CardFields>): void {
     this.lookupSeq++;
+    this.docType.set(f.docType ?? 'CCCD');
     this.setId('', false);
     this.fullName.set('');
     this.dateOfBirth.set('');
@@ -182,7 +200,16 @@ export class GateScan {
     const input = this.idInput().nativeElement;
     if (input.value !== v) input.value = v;
     this.clear('idNumber');
-    if (ID_RE.test(v)) void this.lookupLast(v, fillEmpty);
+    if (isIdNumber(v, this.docType())) void this.lookupLast(v, fillEmpty);
+  }
+
+  protected setDocType(t: DocType): void {
+    if (t === this.docType()) return;
+    this.docType.set(t);
+    this.clear('docType');
+    this.clear('idNumber');
+    // Số đã gõ trở nên hợp lệ theo loại mới (vd 9 số khi chuyển sang CMND): tra lượt cuối như khi gõ.
+    if (isIdNumber(this.idNumber(), t)) void this.lookupLast(this.idNumber(), true);
   }
 
   /** Gợi ý hướng và điền các ô còn trống theo lượt cuối của số CCCD này. */
@@ -212,13 +239,14 @@ export class GateScan {
     if (this.busy() || this.reading()) return;
     this.savedMsg.set(null);
     this.formError.set(null);
-    const local = validatePass({ idNumber: this.idNumber(), fullName: this.fullName() });
+    const local = validatePass({ idNumber: this.idNumber(), fullName: this.fullName(), docType: this.docType() });
     this.err.set(local);
     if (Object.keys(local).length) return;
     this.busy.set(true);
     try {
       const p = await this.api.createPass({
         idNumber: this.idNumber(),
+        docType: this.docType(),
         fullName: this.fullName().trim(),
         ...(this.dateOfBirth() ? { dateOfBirth: this.dateOfBirth() } : {}),
         ...(this.gender() ? { gender: this.gender() as Gender } : {}),
@@ -244,6 +272,7 @@ export class GateScan {
     this.reading.set(null);
     this.idNumber.set('');
     this.idInput().nativeElement.value = '';
+    this.docType.set('CCCD');
     this.fullName.set('');
     this.dateOfBirth.set('');
     this.gender.set('');
