@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.16)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.17)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.17 (21/12/2026): đọc TOS theo trang 5.000 dòng (mục 12.1 "Cách chép").** Không đổi endpoint, DTO, quyền hay số trên màn. Mỗi lần đọc một bảng TOS tách thành nhiều câu, mỗi câu tối đa 5.000 dòng theo thứ tự khoá, nghỉ ngắn giữa 2 trang. Ghi vào bản chép vẫn trong 1 transaction như cũ.
 
 **v1.16 (18/12/2026, plan `plans/261218-0845-quan-tri-dang-nhap-nguoi-dung`): quản trị bổ sung theo Function List mục 1–2 (mục 18).** Chỉ thêm, trừ 2 điểm ⚠:
 - Cài đặt bảo mật (hết phiên, khoá tạm) lưu DB: `GET/PUT /api/admin/settings` (18.1).
@@ -733,6 +735,8 @@ Bất biến: bản chép của 4 bảng tác nghiệp đủ và liền mạch t
 3. **Danh mục.** `VESSEL_SCHEDULE`, `RORO_CARGO_DETAILS` nhỏ (8.766 và 34.619 dòng ở 18/12/2026): chép cả bảng mỗi lần, so với bản chép để biết dòng nào thêm, sửa, xoá (không phụ thuộc `update_time`).
 4. **Khoảng chép rộng hơn `[from, to]`** (lần đầu, lấp hở) chỉ để giữ bất biến, cho bước (b) về sau luôn có bản chép đủ của mọi ngày nó chạm. Lịch sử vẫn ghi `from`, `to` như người gọi gửi; độ phủ (mục 8) chỉ theo `[from, to]`; ngày chỉ được chép mà không trong `[from, to]` thì chưa dựng số (trừ khi bị dòng đổi chạm, bước 5).
 5. **Tính lại**, trên bản chép, theo đúng định nghĩa mục 12.2: số container, RoRo, cổng, lưu bãi của mọi ngày trong `[from, to]` và mọi ngày cũ, ngày mới của dòng đổi (RoRo: cả ngày của dòng tác nghiệp nối tới chi tiết hàng vừa đổi), nếu ngày đó không sau `to` lớn nhất đã đồng bộ thành công (kể cả lần này). Theo bất biến, bản chép của các ngày đó đã đủ. Ngày sau đó chưa được phủ (mục 8), bản chép của nó chưa đủ: chưa dựng số, lần chạy có khoảng chứa ngày đó sẽ dựng. Chuyến tàu (12.3) của mọi `ShipKey` có trong số vừa tính lại, có dòng `VESSEL_SCHEDULE` đổi, hoặc có chi tiết hàng RoRo đổi, nếu chuyến có tác nghiệp xong trong bản chép. Tác nghiệp cuối (`lastWorkAt`) tính trên mọi ngày của bản chép.
+
+**Đọc theo trang (v1.17).** Mọi lần đọc TOS ở bước (a), (b) và danh mục chia trang theo khoá của bảng (bảng trên; ở TOS cả 6 khoá đều NOT NULL, duy nhất, có chỉ mục): `SELECT TOP (5000) … WHERE <lọc> AND <khoá> > @sau ORDER BY <khoá>`, `@sau` là khoá dòng cuối của trang trước (trang đầu không có điều kiện này). Trang ít hơn 5.000 dòng là trang cuối. Giữa 2 trang nghỉ 200 ms để TOS không bị đọc dồn. Mỗi trang đổ vào bảng tạm ở DB dashboard; chỉ khi đọc xong mọi trang của mọi bảng mới mở transaction ghi (không đổi). Dòng TOS thêm hoặc sửa trong lúc đang đọc các trang có `update_time` sau mốc của lần chạy, lần sau bước (b) lấy lại; khoá không đổi nên không dòng có sẵn nào bị bỏ sót hay đọc 2 lần trong 1 lượt.
 
 **Giả định (v1.14):** `update_time` của TOS ghi theo cùng đồng hồ với `GETDATE()` của TOS (giờ Việt Nam); lệch tới 15 phút được bù bằng phần chồng mốc. Lần chép đầu ghi khoảng 1,4 triệu dòng trong 1 transaction: file log của DB dashboard tăng khoảng 1 GB (đo 18/12 trên SQL Express; trần 10 GB của Express chỉ tính file dữ liệu).
 - **Không chạy song song:** đang có lần chạy thì 409 `sync_running`, kể cả từ máy chủ khác cùng DB.

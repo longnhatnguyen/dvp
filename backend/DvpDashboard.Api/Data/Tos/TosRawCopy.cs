@@ -35,6 +35,12 @@ public sealed class TosRawCopy(ITosSource tos)
     public const string DwellDays = "#days_dwell";
 
     private const int TimeoutSeconds = 600;
+
+    /// <summary>Số dòng tối đa của 1 câu đọc TOS (contract v1.17 mục 12.1 "Đọc theo trang").</summary>
+    public const int PageSize = 5000;
+
+    /// <summary>Nghỉ giữa 2 trang để không đọc dồn TOS đang chạy.</summary>
+    public static readonly TimeSpan PagePause = TimeSpan.FromMilliseconds(200);
     private const string Raw = TosRawTables.Schema;
 
     /// <summary>
@@ -215,12 +221,28 @@ public sealed class TosRawCopy(ITosSource tos)
     private static async Task CreateStageAsync(SqlConnection local, TosRawTable table, string stage, CancellationToken ct) =>
         await ExecAsync(local, null, $"SELECT TOP 0 {table.ColumnList} INTO {stage} FROM {Raw}.[{table.Name}];", [], ct);
 
+    /// <summary>
+    /// Đọc theo trang <see cref="PageSize"/> dòng, theo khoá tăng dần; mỗi trang đổ vào bảng tạm rồi mới đọc trang sau. Trang ít hơn
+    /// <see cref="PageSize"/> dòng là trang cuối. Trang nằm trong bộ nhớ (vài MB) để lấy khoá dòng cuối làm mốc cho trang sau.
+    /// </summary>
     private async Task CopyAsync(SqlConnection local, TosRawQuery query, string stage, CancellationToken ct)
     {
-        await using var rows = await tos.ReadAsync(query, ct);
-        using var bulk = new SqlBulkCopy(local) { DestinationTableName = stage, BulkCopyTimeout = TimeoutSeconds, EnableStreaming = true };
-        foreach (var column in query.Table.Columns) bulk.ColumnMappings.Add(column, column);
-        await bulk.WriteToServerAsync(rows.Reader, ct);
+        object? after = null;
+        while (true)
+        {
+            using var page = new DataTable();
+            await using (var rows = await tos.ReadAsync(query with { Take = PageSize, AfterKey = after }, ct))
+                page.Load(rows.Reader, LoadOption.OverwriteChanges);
+            if (page.Rows.Count > 0)
+            {
+                using var bulk = new SqlBulkCopy(local) { DestinationTableName = stage, BulkCopyTimeout = TimeoutSeconds };
+                foreach (var column in query.Table.Columns) bulk.ColumnMappings.Add(column, column);
+                await bulk.WriteToServerAsync(page, ct);
+            }
+            if (page.Rows.Count < PageSize) return;
+            after = page.Rows[^1][query.Table.Key];
+            await Task.Delay(PagePause, ct);
+        }
     }
 
     private static async Task<Dictionary<string, DateTime>> ReadMarksAsync(SqlConnection local, CancellationToken ct)

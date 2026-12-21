@@ -40,6 +40,28 @@ public sealed class TosRawSyncTests
     }
 
     [Fact]
+    public async Task Tos_is_read_in_pages_of_5000_rows_by_key_without_losing_or_repeating_rows()
+    {
+        await using var factory = new TosSyncFactory();
+        // 2 trang đầy + 1 dòng: 3 câu đọc khoảng (a) của QUAYJOB, câu sau bắt đầu sau khoá dòng cuối câu trước.
+        var boxes = 2 * TosRawCopy.PageSize + 1;
+        factory.Tos.Move("2026-11-10", "SHIPA2026", "DS", "2", boxes).Ship("SHIPA2026", atd: "2026-11-12 08:00");
+        var (admin, _) = await SessionsAsync(factory);
+        await SyncAsync(admin, "2026-11-01", "2026-11-30");
+
+        Assert.Equal(boxes, await RawCountAsync(factory, "QUAYJOB"));
+        Assert.Equal(boxes, await StoredTeuAsync(factory, "2026-11-10"));
+        var pages = factory.Tos.Reads.Where(r => r.Table == TosRawTables.QuayJob && r.From is not null).ToList();
+        Assert.Equal(3, pages.Count);
+        Assert.All(pages, r => Assert.Equal(TosRawCopy.PageSize, r.Take));
+        Assert.Null(pages[0].AfterKey);
+        Assert.NotNull(pages[1].AfterKey);
+        Assert.True(Comparer<object>.Default.Compare(pages[2].AfterKey!, pages[1].AfterKey!) > 0);
+        // Mọi lần đọc TOS đều có giới hạn trang, kể cả bảng danh mục.
+        Assert.All(factory.Tos.Reads, r => Assert.Equal(TosRawCopy.PageSize, r.Take));
+    }
+
+    [Fact]
     public async Task Late_edit_outside_the_range_recomputes_both_the_old_and_the_new_day()
     {
         await using var factory = new TosSyncFactory();

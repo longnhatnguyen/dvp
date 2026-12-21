@@ -59,8 +59,22 @@ public sealed class SqlTosSource(IConfiguration config) : ITosSource
                 where.Add($"[{TosRawTables.UpdateTime}] > @changedAfter");
                 command.Parameters.Add(new SqlParameter("@changedAfter", SqlDbType.DateTime) { Value = after });
             }
-            command.CommandText = ReadUncommitted + $"SELECT {table.ColumnList} FROM dbo.[{table.Name}]"
-                + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "") + ";";
+            // Trang (v1.17): khoá của 6 bảng trên TOS đều NOT NULL, duy nhất, có chỉ mục (kiểm 21/12/2026), nên "khoá > dòng cuối trang
+            // trước, ORDER BY khoá" không bỏ sót, không lặp dòng. Giá trị khoá lấy từ chính reader của TOS nên cùng kiểu, cùng collation.
+            if (query.AfterKey is { } afterKey)
+            {
+                where.Add($"[{table.Key}] > @afterKey");
+                command.Parameters.Add(new SqlParameter("@afterKey", afterKey));
+            }
+            var top = "";
+            if (query.Take is { } take)
+            {
+                top = "TOP (@take) ";
+                command.Parameters.Add(new SqlParameter("@take", SqlDbType.Int) { Value = take });
+            }
+            command.CommandText = ReadUncommitted + $"SELECT {top}{table.ColumnList} FROM dbo.[{table.Name}]"
+                + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "")
+                + (query.Take is null ? "" : $" ORDER BY [{table.Key}]") + ";";
             var reader = await command.ExecuteReaderAsync(ct);
             return new TosRows(reader, command, connection);
         }

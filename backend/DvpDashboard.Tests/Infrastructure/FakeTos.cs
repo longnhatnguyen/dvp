@@ -70,7 +70,15 @@ public sealed class FakeTosSource : ITosSource
         {
             Reads.Add(query);
             data = NewTable(table);
-            foreach (var row in RowsOf(table).Where(r => Matches(table, query, r))) data.Rows.Add(row);
+            var rows = RowsOf(table).Where(r => Matches(table, query, r));
+            if (query.Take is { } take)
+            {
+                // Như TOS thật: TOP (take) … WHERE khoá > AfterKey ORDER BY khoá.
+                var key = IndexOf(table, table.Key);
+                rows = rows.Where(r => query.AfterKey is null || Comparer<object>.Default.Compare(r[key]!, query.AfterKey) > 0)
+                    .OrderBy(r => r[key], Comparer<object?>.Default).Take(take);
+            }
+            foreach (var row in rows) data.Rows.Add(row);
         }
         return Task.FromResult(new TosRows(data.CreateDataReader()));
     }
