@@ -162,7 +162,7 @@ public sealed class TosRawCopy(ITosSource tos)
                                                 EXCEPT SELECT {BinColumns(table)} FROM {Whole(table)}) AS b) AS k;
                 """, [], ct);
             // Chuyến của bản cũ và bản mới của dòng đổi (đọc trước khi thay bản cũ). BLOCK (v1.19) không gắn chuyến nào.
-            if (table.Columns.Contains("ShipKey"))
+            if (TosRawTables.ShipLinked.Contains(table))
             {
                 ships.AddRange(await ReadStringsAsync(local, tx, $"""
                     SELECT t.[ShipKey] FROM {Raw}.[{table.Name}] AS t WHERE {Bin(table.Key, "t")} IN (SELECT kb FROM {diff})

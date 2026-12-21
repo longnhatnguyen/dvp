@@ -23,7 +23,7 @@ namespace DvpDashboard.Api.Migrations.Port
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Department", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Public.Department", b =>
                 {
                     b.Property<long>("Id")
                         .HasColumnType("bigint");
@@ -51,36 +51,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("Departments", "port");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.OpsTarget", b =>
-                {
-                    b.Property<string>("Key")
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
-
-                    b.Property<int>("Year")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Month")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<decimal>("Value")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.HasKey("Key", "Year", "Month");
-
-                    b.ToTable("OpsTargets", "port");
-                });
-
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.ContainerDaily", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.ContainerDaily", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -140,7 +111,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("ContainerDaily", "port");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.DwellDaily", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.DwellDaily", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -166,7 +137,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("DwellDaily", "port");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.GateDaily", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.GateDaily", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -192,7 +163,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("GateDaily", "port");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.RevenueDaily", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.RevenueDaily", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -218,7 +189,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("RevenueDaily", "port");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.RoroDaily", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.RoroDaily", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -269,7 +240,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("RoroDaily", "port");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.StaffMonthly", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.StaffMonthly", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -291,7 +262,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("StaffMonthly", "port");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.SyncRun", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.SyncRun", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -353,7 +324,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("SyncRuns", "port");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.SyncSchedule", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.SyncSchedule", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("int");
@@ -387,7 +358,7 @@ namespace DvpDashboard.Api.Migrations.Port
                         });
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosBlockRow", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosBlockRow", b =>
                 {
                     b.Property<Guid>("RowGuid")
                         .HasColumnType("uniqueidentifier")
@@ -421,7 +392,34 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("BLOCK", "tos");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosCntrDetailsRow", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosCargoTypeRow", b =>
+                {
+                    b.Property<Guid>("RowGuid")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("rowguid");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)")
+                        .HasColumnName("Code")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("Description")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("RowGuid");
+
+                    b.ToTable("CARGO_TYPE", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosCntrDetailsRow", b =>
                 {
                     b.Property<decimal>("Id")
                         .HasColumnType("numeric(18, 0)")
@@ -437,6 +435,18 @@ namespace DvpDashboard.Api.Migrations.Port
                         .HasMaxLength(2)
                         .HasColumnType("nvarchar(2)")
                         .HasColumnName("CARGO_TYPE")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CjModeCd")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)")
+                        .HasColumnName("CJMode_CD")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CmStatus")
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)")
+                        .HasColumnName("CMStatus")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<string>("CntrNo")
@@ -457,6 +467,12 @@ namespace DvpDashboard.Api.Migrations.Port
                         .HasMaxLength(4)
                         .HasColumnType("nvarchar(4)")
                         .HasColumnName("ISO_SZTP")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("LocalSzpt")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("LocalSZPT")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<string>("OprId")
@@ -482,7 +498,41 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("CNTR_DETAILS", "tos");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosGateMonitorRow", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosEquipmentRow", b =>
+                {
+                    b.Property<Guid>("RowGuid")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("rowguid");
+
+                    b.Property<string>("EquNo")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("EQU_NO")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("EquType1")
+                        .HasMaxLength(5)
+                        .HasColumnType("nvarchar(5)")
+                        .HasColumnName("EQU_TYPE1")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("MkrName")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("MKR_NAME")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("RowGuid");
+
+                    b.ToTable("EQUIPMENTS", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosGateMonitorRow", b =>
                 {
                     b.Property<Guid>("RowGuid")
                         .HasColumnType("uniqueidentifier")
@@ -557,11 +607,23 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("GATE_MONITOR", "tos");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosQuayJobRow", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosQuayJobRow", b =>
                 {
                     b.Property<decimal>("Id")
                         .HasColumnType("numeric(18, 0)")
                         .HasColumnName("ID");
+
+                    b.Property<string>("CMaLoaiPt1")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("cMaLoaiPT1")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CargoType")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)")
+                        .HasColumnName("CARGO_TYPE")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<string>("CntrClass")
                         .IsRequired()
@@ -570,10 +632,22 @@ namespace DvpDashboard.Api.Migrations.Port
                         .HasColumnName("CntrClass")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
+                    b.Property<string>("CntrNo")
+                        .HasMaxLength(11)
+                        .HasColumnType("nvarchar(11)")
+                        .HasColumnName("CntrNo")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
                     b.Property<string>("DMethodCd")
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)")
                         .HasColumnName("DMethod_CD")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("DMethodOutCd")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("DMethod_OUT_CD")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<DateTime?>("Fdate")
@@ -638,17 +712,59 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("QUAYJOB", "tos");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosRoroCargoRow", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosRoroBlockRow", b =>
                 {
                     b.Property<Guid>("RowGuid")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("rowguid");
+
+                    b.Property<string>("Block")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("BLOCK")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<int?>("MxBay")
+                        .HasColumnType("int")
+                        .HasColumnName("MXBAY");
+
+                    b.Property<int?>("MxRow")
+                        .HasColumnType("int")
+                        .HasColumnName("MXROW");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("RowGuid");
+
+                    b.ToTable("RORO_BLOCK", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosRoroCargoRow", b =>
+                {
+                    b.Property<Guid>("RowGuid")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("rowguid");
+
+                    b.Property<string>("CBlock")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("cBlock")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<string>("CargoClass")
                         .IsRequired()
                         .HasMaxLength(1)
                         .HasColumnType("nvarchar(1)")
                         .HasColumnName("CargoClass")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CmStatus")
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)")
+                        .HasColumnName("CMStatus")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<DateTime?>("DateIn")
@@ -694,7 +810,49 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("RORO_CARGO_DETAILS", "tos");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosRoroQuayJobRow", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosRoroMnfLdRow", b =>
+                {
+                    b.Property<Guid>("RowGuid")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("rowguid");
+
+                    b.Property<string>("CargoClass")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)")
+                        .HasColumnName("CargoClass")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("Manufacturer")
+                        .HasMaxLength(2019)
+                        .HasColumnType("nvarchar(2019)")
+                        .HasColumnName("Manufacturer")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("ShipKey")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("ShipKey")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.Property<string>("VinNo")
+                        .IsRequired()
+                        .HasMaxLength(2019)
+                        .HasColumnType("nvarchar(2019)")
+                        .HasColumnName("VINNo")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.HasKey("RowGuid");
+
+                    b.ToTable("RORO_MNF_LD", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosRoroQuayJobRow", b =>
                 {
                     b.Property<Guid>("RowGuid")
                         .HasColumnType("uniqueidentifier")
@@ -732,7 +890,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("RORO_QUAYJOB", "tos");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosSyncWatermark", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosSyncWatermark", b =>
                 {
                     b.Property<string>("TableName")
                         .HasMaxLength(64)
@@ -746,7 +904,45 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("SyncWatermark", "tos");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosVesselScheduleRow", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosVesselRow", b =>
+                {
+                    b.Property<Guid>("RowGuid")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("rowguid");
+
+                    b.Property<bool>("IsRoroVessel")
+                        .HasColumnType("bit")
+                        .HasColumnName("IsROROVessel");
+
+                    b.Property<string>("ShipId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("ShipID")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("ShipName")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("ShipName")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.Property<string>("VesselType")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)")
+                        .HasColumnName("VESSEL_TYPE")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.HasKey("RowGuid");
+
+                    b.ToTable("VESSELS", "tos");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.TosVesselScheduleRow", b =>
                 {
                     b.Property<string>("ShipKey")
                         .HasMaxLength(20)
@@ -817,7 +1013,7 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("VESSEL_SCHEDULE", "tos");
                 });
 
-            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.VesselVisit", b =>
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Ingestion.Tos.VesselVisit", b =>
                 {
                     b.Property<string>("ShipKey")
                         .HasMaxLength(20)
@@ -879,6 +1075,35 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.HasIndex("ManualPeriod");
 
                     b.ToTable("VesselVisits", "port");
+                });
+
+            modelBuilder.Entity("DvpDashboard.Api.Modules.Operations.Public.OpsTarget", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Key", "Year", "Month");
+
+                    b.ToTable("OpsTargets", "port");
                 });
 #pragma warning restore 612, 618
         }

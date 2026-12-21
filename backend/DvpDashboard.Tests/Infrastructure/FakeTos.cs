@@ -37,6 +37,12 @@ public sealed class FakeTosSource : ITosSource
     /// <summary>(v1.19) Khối bãi (bảng BLOCK).</summary>
     public List<FakeBlock> Blocks { get; } = [];
 
+    /// <summary>
+    /// (v1.28) Dòng thô của 5 danh mục chỉ chép về (VESSELS, RORO_BLOCK, RORO_MNF_LD, CARGO_TYPE, EQUIPMENTS), đúng thứ tự
+    /// <see cref="TosRawTable.Columns"/>. Bảng không có ở đây: trống.
+    /// </summary>
+    public Dictionary<TosRawTable, List<object?[]>> RawCatalogs { get; } = [];
+
     /// <summary>(v1.19) Hãng xe, giờ vào/ra bãi cho mọi xe của 1 nhóm RoRo (chi tiết hàng). Nhóm không có ở đây: các cột này null.</summary>
     public Dictionary<TosRoroGroup, FakeRoroCargoInfo> RoroInfo { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -106,6 +112,7 @@ public sealed class FakeTosSource : ITosSource
             return QuayJobs.Select(q => new object?[]
             {
                 q.Id, q.Fdate, q.ShipKey, q.OprId, q.JobType, q.CntrClass, q.Status, q.IsoSztp, q.JobStatus, q.UpdateTime, q.DMethod, q.StartDate,
+                q.CntrNo, q.CargoType, q.CMaLoaiPt1, q.DMethodOut,
             });
         if (table == TosRawTables.GateMonitor)
             return Gates.Select(g => new object?[]
@@ -116,6 +123,7 @@ public sealed class FakeTosSource : ITosSource
             return Dwell.Select(c => new object?[]
             {
                 c.Id, c.DateIn, c.DateOut, c.UpdateTime, c.CntrNo, c.IsoSztp, c.CargoType, c.OprId, c.Status, c.Block,
+                c.CmStatus, c.LocalSzpt, c.CjMode,
             });
         if (table == TosRawTables.VesselSchedule)
             return Vessels.Select(v => new object?[]
@@ -129,9 +137,12 @@ public sealed class FakeTosSource : ITosSource
             {
                 r.Cargo, r.Group.ShipKey, r.Group.Operator, r.Group.CargoClass, r.Weight, OldUpdateTime,
                 RoroInfo.GetValueOrDefault(r.Group)?.Maker, RoroInfo.GetValueOrDefault(r.Group)?.DateIn, RoroInfo.GetValueOrDefault(r.Group)?.DateOut,
+                RoroInfo.GetValueOrDefault(r.Group)?.CmStatus, RoroInfo.GetValueOrDefault(r.Group)?.Block,
             });
         if (table == TosRawTables.Block)
             return Blocks.Select(b => new object?[] { b.RowGuid, b.Name, b.Capacity, b.RfPlugs, b.IsVirtual, b.UpdateTime });
+        if (TosRawTables.Catalogs.Contains(table))
+            return RawCatalogs.GetValueOrDefault(table) ?? [];
         throw new ArgumentOutOfRangeException(nameof(table), table.Name, null);
     }
 
@@ -271,6 +282,10 @@ public sealed class FakeQuayJob
     public DateTime? UpdateTime { get; set; } = FakeTosSource.OldUpdateTime;
     public string? DMethod { get; set; }
     public DateTime? StartDate { get; set; }
+    public string? CntrNo { get; set; }
+    public string? CargoType { get; set; }
+    public string? CMaLoaiPt1 { get; set; }
+    public string? DMethodOut { get; set; }
 }
 
 public sealed class FakeSchedule
@@ -318,9 +333,12 @@ public sealed class FakeYardStay
     public string? OprId { get; set; }
     public string? Status { get; set; }
     public string? Block { get; set; }
+    public string? CmStatus { get; set; }
+    public string? LocalSzpt { get; set; }
+    public string? CjMode { get; set; }
 }
 
-public sealed record FakeRoroCargoInfo(string? Maker, DateTime? DateIn, DateTime? DateOut);
+public sealed record FakeRoroCargoInfo(string? Maker, DateTime? DateIn, DateTime? DateOut, string? CmStatus = null, string? Block = null);
 
 public sealed class FakeBlock
 {
