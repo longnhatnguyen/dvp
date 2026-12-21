@@ -54,6 +54,9 @@ function fixDigits(s: string): string {
  * Lấy các trường từ chữ OCR mặt trước CCCD. Trường nào không chắc thì bỏ (người dùng nhập tay).
  * Nhãn khớp không dấu ("Ho va ten", "Full name"...) vì OCR hay mất dấu.
  */
+/** Chữ in hoa của tiêu đề thẻ, không bao giờ là họ tên. */
+const HEADER_WORDS = /cong\s*hoa|chu\s*nghia|viet\s*nam|can\s*cuoc|cong\s*dan|socialist|republic|identity|doc\s*lap|hanh\s*phuc/;
+
 export function parseCccdOcr(text: string): Partial<CccdFields> {
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const folded = lines.map(fold);
@@ -72,14 +75,17 @@ export function parseCccdOcr(text: string): Partial<CccdFields> {
 
   // Họ tên: cụm chữ HOA dài nhất (≥2 từ, mỗi từ ≥2 chữ) ở phần sau nhãn hoặc dòng kế. Nhãn méo ("Hạ và ml nem")
   // vẫn khớp nhờ "h? va", "full", "name"; bỏ rác ký tự lẻ ("Ƒ 5 Z") quanh tên.
-  const ni = folded.findIndex(l => /\bh\S?\s*va\b|full\s*n|\bname\b/.test(l));
-  if (ni >= 0) {
-    const after = lines[ni].replace(/^.*(full\s*\S*|name|t[eê]n)\s*[:.']?/i, '');
-    for (const cand of [after, lines[ni + 1] ?? '']) {
-      const runs = cand.match(/\p{Lu}{2,}(?:[ \t]+\p{Lu}{2,})+/gu) ?? [];
-      const name = runs.sort((a, b) => b.length - a.length)[0];
-      if (name) { out.fullName = name.replace(/\s+/g, ' '); break; }
-    }
+  // Tìm nhãn sau dòng số CCCD (tiêu đề thẻ "CỘNG HÒA... VIỆT NAM" ở trên cũng là chữ hoa), và loại cụm là chữ của tiêu đề.
+  const idAt = out.idNumber ? lines.findIndex(l => fixDigits(l.replace(/\s+/g, '')).includes(out.idNumber!)) : -1;
+  const ni = folded.findIndex((l, i) => i > idAt && /\bh\S?\s*va\b|full\s*n|\bname\b/.test(l));
+  const nameFrom = (cand: string) => (cand.match(/\p{Lu}{2,}(?:[ \t]+\p{Lu}{2,})+/gu) ?? [])
+    .filter(r => !HEADER_WORDS.test(fold(r)))
+    .sort((a, b) => b.length - a.length)[0];
+  const cands = ni >= 0 ? [lines[ni].replace(/^.*(full\s*\S*|name|t[eê]n)\s*[:.']?/i, ''), lines[ni + 1] ?? '']
+    : idAt >= 0 ? [lines[idAt + 1] ?? '', lines[idAt + 2] ?? ''] : [];
+  for (const cand of cands) {
+    const name = nameFrom(cand);
+    if (name) { out.fullName = name.replace(/\s+/g, ' '); break; }
   }
 
   // Ngày sinh dd/mm/yyyy sau nhãn (cùng dòng hoặc dòng kế).

@@ -87,6 +87,16 @@ h Cô gi tị đền ¡ e/QQ/2038`;
     const r = parseCccdOcr('Hạ và ml nem:\nƑ 5 Z Ï TRẦN THỊ GIẢ.');
     deepStrictEqual(r, { fullName: 'TRẦN THỊ GIẢ' });
   });
+  it('không lấy tiêu đề thẻ làm họ tên', () => {
+    const t = `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+Độc lập - Tự do - Hạnh phúc
+CĂN CƯỚC CÔNG DÂN
+Số / No.: 001099012345
+Hạ và lên / Fu nem:
+TRẦN VĂN GIẢ`;
+    strictEqual(parseCccdOcr(t).fullName, 'TRẦN VĂN GIẢ');
+    strictEqual(parseCccdOcr('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nSố: 001099012345\nxx yy\nLÊ THỊ GIẢ').fullName, 'LÊ THỊ GIẢ'); // mất nhãn: lấy dòng chữ hoa ngay dưới số
+  });
   it('giới tính bị nhiễu, nhãn quốc tịch méo: không lấy chữ Nam của Việt Nam', () => {
     strictEqual(parseCccdOcr('Giới tính / Sex: N? 0uoc tich / Natlonality: Viet Nam').gender, undefined);
   });
