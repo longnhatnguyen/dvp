@@ -36,6 +36,16 @@ public sealed class GateModuleTests(DvpApiFactory factory) : IClassFixture<DvpAp
     }
 
     [Fact]
+    public async Task Gate_only_user_with_history_and_stats_has_no_overview()
+    {
+        // Tổng quan chỉ gồm chỉ tiêu Container/RoRo; quyền xem lịch sử/thống kê cổng không mở nó.
+        using var session = await Rbac.UserWithAsync(factory, "baove.du", null, Rbac.GateScan, GateModule.HistoryView, GateModule.StatsView);
+        var me = await session.MeAsync();
+        Assert.Equal(["gate"], Json.Strings(me["tabs"]));
+        Assert.Equal(["gate"], Json.Strings(me["modules"]));
+    }
+
+    [Fact]
     public async Task Scan_only_user_sees_gate_without_overview_and_cannot_read_history_or_stats()
     {
         using var session = await Rbac.UserWithAsync(factory, "chi.scan", null, Rbac.GateScan);
@@ -73,11 +83,11 @@ public sealed class GateModuleTests(DvpApiFactory factory) : IClassFixture<DvpAp
     }
 
     [Fact]
-    public async Task History_user_has_overview_but_cannot_scan()
+    public async Task History_user_has_no_overview_and_cannot_scan()
     {
         using var session = await Rbac.UserWithAsync(factory, "chi.lichsu", null, "gate.gt_history.view");
         var me = await session.MeAsync();
-        Assert.Equal(["overview", "gate"], Json.Strings(me["tabs"]));
+        Assert.Equal(["gate"], Json.Strings(me["tabs"]));
 
         using (var post = await session.PostAsync("/api/gate/passes", Body()))
             await Expect.Problem(post, HttpStatusCode.Forbidden, "forbidden");

@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.25)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.26)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.26 (21/12/2026): màn `gate` (mọi mã `gate.*`) không mở `overview`; tài khoản chỉ có quyền gate thì `tabs` = `["gate"]`, không Tổng quan, không Yêu thích (mục 4.2).**
 
 **v1.25 (21/12/2026): lịch sử sửa từng lượt: bảng `gate.PassEdits`, `GET /api/gate/passes/{id}/edits` (mục 22.1, 22.4).**
 
@@ -267,7 +269,7 @@ Hợp quyền của mọi vai trò tài khoản có (v1.16: gồm cả vai trò 
 | Màn `throughput` / `operations` / `roro` / `finance` xem được | Có ít nhất 1 mã `.view` của màn đó (cột "Màn" ở 4.1) |
 | Màn `workforce` xem được | Có ít nhất 1 mã `hr.*.view` **và** `workforceScope` khác null |
 | Màn `gate` xem được (v1.21) | Có ít nhất 1 mã `gate.*.view`, **hoặc** có `gate.scan` (mục 22.2) |
-| `overview` | Có ít nhất 1 màn số liệu khác (như trước v1.9). Màn `gate` mở chỉ nhờ `gate.scan` **không** tính: người chỉ có `gate.scan` không có `overview` |
+| `overview` | Có ít nhất 1 màn số liệu khác (như trước v1.9). **v1.26:** màn `gate` **không** tính (dù mở nhờ `gate.scan` hay mã `gate.*.view`): Tổng quan không có chỉ tiêu cổng |
 | `tabs` | Các màn xem được, thứ tự `overview, throughput, roro, operations, workforce, finance` (không đổi) |
 | `modules` (v1.9) | Module có ít nhất 1 màn xem được, thứ tự `container, roro, finance, hr`. Không có `bulk` |
 | Báo cáo, KPI, cảnh báo | Mục 8 |
@@ -1388,7 +1390,7 @@ Module mới cho vào ra cổng cảng. Chưa có nguồn số liệu: có mã q
 
 Danh mục: 90 + 5 = **95 mã**. Trên cây, module `gate` đứng sau `opr`, trước `bulk`.
 
-- Màn, `tabs`, `modules` theo luật 4.2 (có ít nhất 1 mã `gate.*.view` thì có tab `gate`, module `gate`, và `overview`). Thứ tự `tabs`: `overview, throughput, roro, operations, opc_now, opc_period, opr_now, opr_period, gate, workforce, finance`; `modules`: `container, roro, opc, opr, gate, finance, hr`.
+- Màn, `tabs`, `modules` theo luật 4.2 (có ít nhất 1 mã `gate.*.view` thì có tab `gate`, module `gate`; v1.26: không vì thế mà có `overview`). Thứ tự `tabs`: `overview, throughput, roro, operations, opc_now, opc_period, opr_now, opr_period, gate, workforce, finance`; `modules`: `container, roro, opc, opr, gate, finance, hr`.
 - **Migration Auth `GatePermissionsV120`:** vai trò đang có `container.tp_summary.view` được thêm mọi mã `gate.*` (view, export). Như v1.19: mã chép cứng, so collation nhị phân, `INSERT … WHERE NOT EXISTS`, vai trò được thêm mã nhận `ConcurrencyStamp` mới. Down xoá mọi mã `gate.*`. Vai trò mẫu (4.5) theo đúng luật này: Ban Giám đốc, Khai thác.
 
 ### 21.3 Endpoint

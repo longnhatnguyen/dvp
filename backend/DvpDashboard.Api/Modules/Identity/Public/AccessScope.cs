@@ -35,7 +35,8 @@ public sealed class AccessScope
             .Where(s => s.Reports.Any(r => Has(r.ViewCode)) && (s.Tab != "workforce" || Workforce != WorkforceScope.None))
             .Select(s => s.Tab)
             .ToHashSet(StringComparer.Ordinal);
-        if (dataTabs.Count > 0) dataTabs.Add("overview");
+        // Tổng quan chỉ gồm chỉ tiêu Container/RoRo: chỉ mở khi có màn số liệu ngoài gate (gate tự chứa, không góp KPI vào Tổng quan).
+        if (dataTabs.Any(t => t != "gate")) dataTabs.Add("overview");
         // v1.21 mục 22.2: gate.scan (bảo vệ ghi lượt) mở màn gate để vào form ghi, nhưng không phải màn số liệu nên không mở overview.
         if (Has(Codes.GateScan)) dataTabs.Add("gate");
         Tabs = TabOrder.Where(dataTabs.Contains).ToList();
