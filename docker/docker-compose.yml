@@ -1,0 +1,30 @@
+# DVP One trong Docker, mở cổng 6789. Chạy từ thư mục docker/: docker compose up -d --build
+# Cần file docker/.env (không commit) có SQL_PASSWORD của login dvp_docker trên SQLEXPRESS máy host.
+# Dùng chung DB DvpDashboard và App_Data (khoá cookie) với bản dev :4200/:5051.
+name: dvp-one
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    environment:
+      # Development: cookie không bắt buộc https (chạy http nội bộ), đọc user secrets (chuỗi kết nối TOS).
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Dashboard: "Server=host.docker.internal,1433;Database=DvpDashboard;User Id=dvp_docker;Password=${SQL_PASSWORD};TrustServerCertificate=True"
+      # Bản dev đã tự đồng bộ TOS; tắt ở đây để không chạy 2 nơi.
+      SyncScheduler__Enabled: "false"
+    volumes:
+      - ../backend/DvpDashboard.Api/App_Data:/app/App_Data
+      - ${APPDATA}/Microsoft/UserSecrets/9682763c-300d-4af0-913b-ac7a93a3455d:/home/app/.microsoft/usersecrets/9682763c-300d-4af0-913b-ac7a93a3455d:ro
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+    ports:
+      - "6789:80"
+    depends_on:
+      - api
+    restart: unless-stopped

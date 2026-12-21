@@ -1,0 +1,15 @@
+**/node_modules
+**/bin
+**/obj
+**/dist
+**/.angular
+**/App_Data
+.git
+.claude
+plans
+docs
+tools
+docker/.env
+*.zip
+*.txt
+backend/Dashboard*
