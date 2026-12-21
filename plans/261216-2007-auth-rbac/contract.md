@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.26)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.27)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.27 (21/12/2026, plan `plans/261221-1617-gate-cmnd`): vào ra nhận cả CMND; lưu loại giấy `docType` (`CCCD`/`CMND`) theo từng lượt; CMND 9 hoặc 12 số; không gửi `docType` = `CCCD` (mục 22.1, 22.4, 22.6).** Chỉ thêm: client cũ không gửi `docType` chạy như cũ.
 
 **v1.26 (21/12/2026): màn `gate` (mọi mã `gate.*`) không mở `overview`; tài khoản chỉ có quyền gate thì `tabs` = `["gate"]`, không Tổng quan, không Yêu thích (mục 4.2).**
 
@@ -1421,7 +1423,8 @@ Bảng `gate.Passes`, mỗi dòng 1 lượt:
 | Cột | Kiểu | Ghi chú |
 |---|---|---|
 | `Id` | bigint identity | |
-| `IdNumber` | varchar(12) | Đúng 12 chữ số |
+| `IdNumber` | varchar(12) | Số giấy: CCCD đúng 12 chữ số; CMND (v1.27) 9 hoặc 12 chữ số |
+| `DocType` | varchar(4) | v1.27: `CCCD` hoặc `CMND`, NOT NULL, mặc định `CCCD` |
 | `FullName` | nvarchar(100) | |
 | `DateOfBirth` | date null | |
 | `Gender` | nvarchar(10) null | `"Nam"` hoặc `"Nữ"` |
@@ -1434,6 +1437,8 @@ Bảng `gate.Passes`, mỗi dòng 1 lượt:
 | `EditedAt` | datetimeoffset null | v1.24: giờ server lúc sửa gần nhất (UTC) |
 
 Chỉ mục `(IdNumber, At)`, `(At)`. Không lưu địa chỉ. Lượt đã ghi không xoá qua API; v1.24 sửa được qua `PUT` (mục 22.4), migration Gate `GateEditV124`.
+
+**v1.27** migration Gate `GateDocTypeV127`: thêm `DocType` varchar(4) NOT NULL default `'CCCD'`, dòng cũ nhận `CCCD`. Down: xoá cột. Không gộp lượt của một người giữa số CMND và số CCCD: mọi thống kê, `last`, tra cứu tính theo `IdNumber` như cũ.
 
 **v1.25 bảng `PassEdits`** (migration Gate `GatePassEditsV125`): `Id` bigint identity, `PassId` bigint FK → `Passes` (cascade), `Reason` nvarchar(500), `EditedBy` nvarchar(256), `EditedAt` datetimeoffset, `Changes` nvarchar(4000) (JSON mảng chuỗi `tên: 'cũ' → 'mới'`, như nhật ký). Chỉ mục `(PassId, EditedAt)`. Ghi cùng giao dịch với lần sửa. Migration chép các lượt đã sửa trước v1.25 thành 1 dòng (lý do/người/giờ gần nhất, `Changes` rỗng).
 
@@ -1471,7 +1476,8 @@ Body:
 
 | Trường | Luật |
 |---|---|
-| `idNumber` | Bắt buộc, đúng 12 chữ số `0-9` (bỏ khoảng trắng 2 đầu) |
+| `docType` | v1.27. Tuỳ chọn, `"CCCD"` hoặc `"CMND"`; không gửi hoặc `null` = `"CCCD"`; giá trị khác: 400 `docType` |
+| `idNumber` | Bắt buộc, bỏ khoảng trắng 2 đầu; `CCCD`: đúng 12 chữ số `0-9`; `CMND` (v1.27): 9 hoặc 12 chữ số. Sai: 400 `idNumber` |
 | `fullName` | Bắt buộc, 1–100 ký tự sau khi bỏ khoảng trắng 2 đầu |
 | `dateOfBirth` | Tuỳ chọn, `yyyy-MM-dd`, không sau hôm nay (giờ VN), từ năm 1900 |
 | `gender` | Tuỳ chọn, `"Nam"` hoặc `"Nữ"` |
@@ -1496,6 +1502,8 @@ Không chống ghi trùng: mỗi POST là 1 lượt (bảo vệ bấm 2 lần th
 **`GET /api/gate/passes/{id}/edits`** (v1.25) — cần `gate.gt_history.view`. 200 + mảng `{reason, editedBy, editedAt, changes: string[]}` sắp `editedAt` giảm dần (mới nhất trước); lượt chưa sửa: `[]`; không có id: 404. Không ghi nhật ký xem (đã có `view.gate_person` khi tra).
 
 **v1.24 `PassDto`** thêm `editReason`, `editedBy`, `editedAt` (ISO UTC), cả 3 `null` khi chưa sửa. `/passes/last` không đổi.
+
+**v1.27:** `PassDto` thêm `docType`. `PUT` nhận `docType` như POST (không gửi = `CCCD`); đổi loại giấy ghi vào nhật ký `gate.edit` và `changes` là `loại giấy: 'CCCD' → 'CMND'`. `/passes/last` trả thêm `docType`, nhận `idNumber` 9 hoặc 12 chữ số. Tra cứu: `idNumber` 9 hoặc 12 chữ số; frontend đủ 9 hoặc 12 số gửi `idNumber`, còn lại gửi `q`.
 
 **`GET /api/gate/passes/last?idNumber=`** — cần `gate.scan`. Lượt mới nhất của CCCD đó: 200 + `{direction, at, fullName, dateOfBirth, gender}` (không trả ghi chú, người ghi, id: dữ liệu tối thiểu cho bảo vệ), không có thì **204**. `idNumber` sai dạng: 400. Dùng để form gợi ý Vào/Ra và tự điền họ tên.
 
@@ -1534,3 +1542,4 @@ Không chống ghi trùng: mỗi POST là 1 lượt (bảo vệ bấm 2 lần th
 | 7 | `me.tabs`/`me.modules` của người chỉ có `gate.scan`: `["gate"]`, không `overview` |
 | 9 | v1.25: sửa 2 lần thì `edits` trả 2 dòng, mới trước, có `changes`; thiếu `gt_history.view`: 403; id lạ: 404 |
 | 8 | Kiến trúc: module `Gate` chỉ dùng `Public` của module khác, không dùng DbContext khác |
+| 10 | v1.27: CMND 9 số và 12 số hợp lệ; CCCD 9 số: 400 `idNumber`; `docType` lạ: 400 `docType`; không gửi `docType` lưu `CCCD`; PUT đổi loại giấy có trong `changes`; `last` và tra cứu nhận 9 số |
