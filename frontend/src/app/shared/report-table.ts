@@ -123,6 +123,43 @@ export function buildTable(report: Report): TableModel {
         rows: (report.calendar ?? []).map(p => [text(formatDate(p.date)), num(p.value, report.format, report.decimals, report.unit)]),
       };
 
+    // Contract v1.19: tỷ trọng theo hãng/nhóm. Cột "Tỷ trọng" tính trên tổng các mục có số, như thanh xếp hạng.
+    case 'donut': {
+      const actual = report.series.find(s => s.role === 'actual') ?? report.series[0];
+      const others = report.series.filter(s => s !== actual);
+      const total = (actual?.data ?? []).reduce<number>((t, v) => t + (v ?? 0), 0);
+      return {
+        columns: [
+          { label: 'Hạng mục', numeric: false }, { label: report.unit || actual?.name || 'Giá trị', numeric: true },
+          { label: 'Tỷ trọng', numeric: true }, ...others.map(s => ({ label: s.name, numeric: true })),
+        ],
+        rows: report.categories
+          .map((c, i) => {
+            const v = actual?.data[i] ?? null;
+            if (v == null && others.every(s => s.data[i] == null)) return null;
+            return [
+              text(c), seriesCell(report, actual, v), num(v == null || !total ? null : (v / total) * 100, 'percent', 1, '%'),
+              ...others.map(s => seriesCell(report, s, s.data[i])),
+            ];
+          })
+          .filter((r): r is Cell[] => r !== null),
+        sortable: true,
+      };
+    }
+
+    // Contract v1.19: tỷ lệ lấp đầy (1 số) và các số đi kèm (series `table`, mỗi series 1 số).
+    case 'gauge':
+      return {
+        columns: [{ label: 'Chỉ số', numeric: false }, { label: 'Giá trị', numeric: true }],
+        rows: report.series
+          .filter(s => s.data[0] != null || s.role === 'actual')
+          // Dòng số đi kèm là số đếm (TEU, cont, xe): không thừa hưởng định dạng % của tỷ lệ.
+          .map(s => [
+            text(s.role === 'actual' ? report.title : s.name),
+            s.role === 'actual' ? seriesCell(report, s, s.data[0] ?? null) : num(s.data[0] ?? null, s.format ?? 'number', s.decimals ?? 0, s.unit ?? ''),
+          ]),
+      };
+
     case 'bar-vs-line': {
       const { actual, comparison } = barLineSeries(report);
       if (!comparison) return buildTable({ ...report, kind: 'line' });
@@ -145,7 +182,7 @@ export function buildTable(report: Report): TableModel {
     }
 
     default: {
-      const isMonthly = report.kind !== 'hbar';
+      const isMonthly = report.kind !== 'hbar' && report.kind !== 'bar';
       const columns: TableColumn[] = [
         { label: isMonthly ? axisLabel(report) : 'Hạng mục', numeric: false },
         ...report.series.map(s => ({ label: s.role === 'actual' && !isMonthly ? report.unit : s.name, numeric: true })),

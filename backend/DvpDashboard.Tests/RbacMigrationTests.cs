@@ -42,7 +42,7 @@ public sealed class RbacMigrationTests(SyncedPortFixture fixture) : IClassFixtur
         var sender = services.ServiceProvider.GetRequiredService<ISender>();
         var everything = AccessScope.Of(PermissionCatalog.All.Where(c => c != Permissions.HrScopeOwn), null);
         var full = new Dictionary<string, DashboardDto>();
-        foreach (var tab in Demo.Tabs) full[tab] = await DashboardAsync(sender, tab, everything);
+        foreach (var tab in Demo.DashboardTabs) full[tab] = await DashboardAsync(sender, tab, everything);
 
         var compared = 0;
         foreach (var (id, codes) in roles)

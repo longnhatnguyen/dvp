@@ -16,6 +16,13 @@ const STATUS: Record<StatusKey, { label: string; icon: IconName }> = {
   critical: { label: 'Vượt ngưỡng', icon: 'critical' },
 };
 
+/** Nhãn trạng thái của KPI so với định mức nhập tay (v1.19, `targetLabel = "Định mức"`). */
+const NORM_STATUS: Record<StatusKey, { label: string; icon: IconName }> = {
+  good: { label: 'Đạt định mức', icon: 'check' },
+  warning: { label: 'Sát định mức', icon: 'warning' },
+  critical: { label: 'Chậm định mức', icon: 'critical' },
+};
+
 /** Nối số với đơn vị bằng khoảng trắng không ngắt: "27,5 tỷ" không bị tách khi dòng phải xuống. */
 function keepUnit(s: string): string {
   return s.replace(/(\d) (?=\S)/g, '$1\u00a0');
@@ -53,6 +60,11 @@ export class KpiTile {
   /** Nhãn kỳ so sánh của API (contract v1.7 `compareLabel`, vd "Kỳ trước 01–17/11/2026", "Cùng kỳ 2025"). */
   readonly compareLabel = input<string | null>(null);
 
+  /** Câu thay cho "Chưa có số liệu cho kỳ này" khi số null vì thiếu số nhập tay (v1.19: "Chưa nhập kế hoạch"). */
+  readonly emptyText = input<string | null>(null);
+  /** Dòng phụ khi có số nhưng không có dòng so sánh nào (v1.19: "Chưa nhập định mức"). */
+  readonly hint = input<string | null>(null);
+
   /** Nhãn dòng so sánh; thiếu thì "Cùng kỳ". */
   protected readonly cmpLabel = computed(() => this.compareLabel() || 'Cùng kỳ');
   /** Như trên, viết thường chữ đầu để ghép sau "so với". */
@@ -76,7 +88,9 @@ export class KpiTile {
   });
   protected readonly statusView = computed(() => {
     const s = this.status();
-    return s ? STATUS[s] : null;
+    if (!s) return null;
+    // v1.19: KPI so với định mức nhập tay dùng cùng chữ với thẻ tàu ("Đạt/Chậm định mức"), không gọi là "ngưỡng".
+    return this.kpi().targetLabel === 'Định mức' ? NORM_STATUS[s] : STATUS[s];
   });
 
   /**

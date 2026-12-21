@@ -37,6 +37,7 @@
 // Tháng không có số liệu: ghi chú dưới biểu đồ, ô mẫu cùng màu dải nền trên biểu đồ.
 .card__gap { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--text-3); }
 .card__gap-swatch { width: 12px; height: 10px; border-radius: 2px; background: var(--border); flex: none; }
+.card__gap--target { font-size: 12px; color: var(--text-3); a { color: var(--text-2); } }
 
 @container (max-width: 720px) { .seg__label { display: none; } }
 

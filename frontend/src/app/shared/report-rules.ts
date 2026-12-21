@@ -43,9 +43,12 @@ export function rankWithOther(categories: readonly string[], values: readonly (n
   };
 }
 
-/** Thẻ xếp hạng (hãng khai thác): thanh ngang không có ngưỡng và nhiều hơn TOP_N mục. */
+/**
+ * Thẻ xếp hạng (hãng khai thác): thanh ngang không có ngưỡng và nhiều hơn TOP_N mục. Thẻ `donut` (v1.19, tỷ trọng
+ * theo hãng, CY/Shipside) cũng vẽ bằng thanh xếp hạng kèm tỷ trọng thay cho vòng tròn (báo cáo UX mục 4).
+ */
 export function isRanked(r: Report): boolean {
-  return r.kind === 'hbar' && !(r.thresholds?.length) && r.categories.length > TOP_N;
+  return r.kind === 'donut' || (r.kind === 'hbar' && !(r.thresholds?.length) && r.categories.length > TOP_N);
 }
 
 /**
@@ -53,7 +56,7 @@ export function isRanked(r: Report): boolean {
  * trước ô cuối có số. Các ô null ở cuối là ô chưa tới (sau `dataEnd`), không tính. API trả null khi chưa đồng bộ phủ (contract mục 8).
  */
 export function missingIndices(r: Report): number[] {
-  if (r.kind !== 'bar-vs-line' && r.kind !== 'line' && r.kind !== 'stacked-bar') return [];
+  if (r.kind !== 'bar-vs-line' && r.kind !== 'line' && r.kind !== 'stacked-bar' && r.kind !== 'plan-vs-actual') return [];
   const shown = r.series.filter(s => (r.kind === 'stacked-bar' ? s.role === 'part' : s.role === 'actual'));
   if (shown.length === 0) return [];
   const empty = r.categories.map((_, i) => shown.every(s => s.data[i] == null));
@@ -112,3 +115,22 @@ export function collapseRanked(r: Report, n: number): Report {
     series: r.series.map(s => ({ ...s, data: [...keep.map(i => s.data[i]), add(s.data)] })),
   };
 }
+
+/** Giá trị của thẻ `gauge` (series `actual`, 1 số, %) và các dòng số đi kèm (series `table`). */
+export interface MeterView {
+  value: number | null;
+  /** Bề rộng thanh, 0–100. */
+  width: number;
+  /** Vượt 100% (dữ liệu chưa sạch hoặc sức chứa nhập thiếu): thanh đầy, ghi rõ. */
+  over: boolean;
+  rows: { name: string; value: number | null; unit: string; decimals: number }[];
+}
+
+export function meterView(r: Pick<Report, 'series' | 'unit' | 'decimals'>): MeterView {
+  const value = r.series.find(s => s.role === 'actual')?.data[0] ?? null;
+  const rows = r.series
+    .filter(s => s.role === 'table')
+    .map(s => ({ name: s.name, value: s.data[0] ?? null, unit: s.unit ?? '', decimals: s.decimals ?? 0 }));
+  return { value, width: value == null ? 0 : Math.max(0, Math.min(100, value)), over: value != null && value > 100, rows };
+}
+

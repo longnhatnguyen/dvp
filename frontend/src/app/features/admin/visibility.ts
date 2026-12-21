@@ -1,9 +1,12 @@
 // "Tài khoản này sẽ thấy gì", tính thuần từ quyền và phòng ban theo contract mục 4 (và mục 8 về phạm vi lương).
 // Không import Angular, để chạy spec bằng esbuild + node:test.
 
-export type DataTab = 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance';
+export type DataTab =
+  | 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance'
+  /** Contract v1.19 mục 20.2. */
+  | 'opc_now' | 'opc_period' | 'opr_now' | 'opr_period';
 export type AdminPage = 'users' | 'groups' | 'roles' | 'org' | 'audit' | 'settings';
-export type DataModule = 'container' | 'roro' | 'finance' | 'hr';
+export type DataModule = 'container' | 'roro' | 'opc' | 'opr' | 'finance' | 'hr';
 
 export interface Visibility {
   /** Theo thứ tự của contract mục 4.2: overview, throughput, roro, operations, workforce, finance. */
@@ -16,6 +19,8 @@ export interface Visibility {
   needsDepartment: boolean;
   /** Có `data.sync`: thấy nút Đồng bộ, trang lịch sử đồng bộ và kỳ ghi nhận (contract v1.9 mục 4). */
   sync: boolean;
+  /** Có `data.targets`: thấy màn Kế hoạch và định mức (contract v1.19 mục 20.5). */
+  targets: boolean;
 }
 
 export interface RoleLike {
@@ -41,11 +46,18 @@ export function computeVisibility(perms: ReadonlySet<string>, departmentCode: st
   if (sees('container.tp_')) others.push('throughput');
   if (sees('roro.')) others.push('roro');
   if (sees('container.op_')) others.push('operations');
+  // v1.19: thứ tự tabs overview, throughput, roro, operations, opc_now, opc_period, opr_now, opr_period, workforce, finance.
+  if (sees('opc.now_')) others.push('opc_now');
+  if (sees('opc.pd_')) others.push('opc_period');
+  if (sees('opr.now_')) others.push('opr_now');
+  if (sees('opr.pd_')) others.push('opr_period');
   if (sees('hr.') && workforceScope) others.push('workforce');
   if (sees('finance.')) others.push('finance');
   const modules: DataModule[] = [];
   if (others.includes('throughput') || others.includes('operations')) modules.push('container');
   if (others.includes('roro')) modules.push('roro');
+  if (others.includes('opc_now') || others.includes('opc_period')) modules.push('opc');
+  if (others.includes('opr_now') || others.includes('opr_period')) modules.push('opr');
   if (others.includes('finance')) modules.push('finance');
   if (others.includes('workforce')) modules.push('hr');
   // Thứ tự trang quản trị của contract v1.16 mục 18.6.
@@ -57,6 +69,7 @@ export function computeVisibility(perms: ReadonlySet<string>, departmentCode: st
     admin,
     needsDepartment: perms.has('hr.scope.own') && !departmentCode,
     sync: perms.has('data.sync'),
+    targets: perms.has('data.targets'),
   };
 }
 

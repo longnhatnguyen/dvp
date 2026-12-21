@@ -1,3 +1,4 @@
+using DvpDashboard.Api.Data;
 using DvpDashboard.Api.Auth;
 using DvpDashboard.Api.Data.Tos;
 
@@ -43,6 +44,9 @@ public sealed class PortMetrics(PortSnapshot data, AccessScope scope)
     public double? Value(string code, Slice s)
     {
         var r = s.Range;
+        // Kế hoạch nhập tay (v1.19): không phụ thuộc đồng bộ TOS.
+        if (code == "teu_plan") return data.Targets.PlanFor(OpsTargetKeys.ContainerTeuPlan, r);
+        if (code == "roro_plan") return data.Targets.PlanFor(OpsTargetKeys.RoroUnitsPlan, r);
         if (!Covers(r)) return null;
         return code switch
         {
@@ -64,9 +68,63 @@ public sealed class PortMetrics(PortSnapshot data, AccessScope scope)
             "roro_tonnes" => Roro(s).Sum(x => x.Tonnes),
             "roro_calls" => RoroCalls(s),
             "roro_units_per_call" => Div(Roro(s).Sum(x => x.Units), RoroCalls(s)),
+            "teu_plan_pct" => data.Targets.PlanFor(OpsTargetKeys.ContainerTeuPlan, r) is { } teuPlan ? Pct(Teu(s), teuPlan) : null,
+            "roro_plan_pct" => data.Targets.PlanFor(OpsTargetKeys.RoroUnitsPlan, r) is { } roroPlan ? Pct(Roro(s).Sum(x => x.Units), roroPlan) : null,
+            "roro_uph" => OpsRules.Productivity(OpsRules.ByShip(RoroWork(r))),
+            "roro_yard_avg" => RoroYardAverage(r),
             _ => throw new ArgumentOutOfRangeException(nameof(code), code, "KPI không tồn tại"),
         };
     }
+
+    /// <summary>Kế hoạch, định mức nhập tay (v1.19). Màn phải khai <see cref="PortFactKinds.Targets"/>.</summary>
+    public OpsTargetValues Targets => data.Targets;
+
+    /// <summary>(v1.19) Tác nghiệp container dỡ/xếp có ngày tác nghiệp trong khoảng: năng suất theo tác nghiệp luôn theo ngày tác nghiệp.</summary>
+    public IEnumerable<WorkGroup> ContainerWork(DateRange r) => In(data.ContainerWork, r, w => w.Day);
+
+    /// <summary>(v1.19) Tác nghiệp container theo cách gom của khoảng (kỳ ghi nhận hoặc ngày tác nghiệp), như <see cref="Containers"/>.</summary>
+    public IEnumerable<WorkGroup> ContainerWork(Slice s) => Pick(data.ContainerWork, s, w => w.Month, w => w.Day);
+
+    /// <summary>(v1.19) Tác nghiệp RoRo có ngày tác nghiệp trong khoảng.</summary>
+    public IEnumerable<WorkGroup> RoroWork(DateRange r) => In(data.RoroWork, r, w => w.Day);
+
+    /// <summary>(v1.19) Tác nghiệp RoRo theo cách gom của khoảng, như <see cref="Roro"/>.</summary>
+    public IEnumerable<WorkGroup> RoroWork(Slice s) => Pick(data.RoroWork, s, w => w.Month, w => w.Day);
+
+    /// <summary>
+    /// Bình quân theo ngày của số xe trong bãi lúc 23:59 (v1.19 <c>roro_yard_avg</c>): vào bãi lúc ≤ 23:59, chưa ra hoặc ra sau 23:59.
+    /// Các ngày của khoảng, cắt ở ngày cuối đã đồng bộ.
+    /// </summary>
+    private double? RoroYardAverage(DateRange r)
+    {
+        var range = data.Within(r);
+        var end = range.End > ReportingEnd ? ReportingEnd : range.End;
+        if (end < range.Start) return null;
+        var days = end.DayNumber - range.Start.DayNumber + 1;
+        // Mảng hiệu: +1 ở ngày đầu tiên xe có mặt lúc 23:59, −1 ở ngày đầu tiên xe đã ra lúc 23:59.
+        var delta = new int[days + 1];
+        foreach (var stay in data.RoroYard)
+        {
+            var first = FirstNightIn(stay.DateIn);
+            var gone = stay.DateOut is { } o ? FirstNightIn(o) : int.MaxValue;
+            var from = Math.Max(first - range.Start.DayNumber, 0);
+            var to = gone == int.MaxValue ? days : Math.Min(gone - range.Start.DayNumber, days);
+            if (from >= to) continue;
+            delta[from]++;
+            delta[to]--;
+        }
+        double sum = 0;
+        var current = 0;
+        for (var i = 0; i < days; i++) sum += current += delta[i];
+        return sum / days;
+
+        // Ngày đầu tiên mà mốc 23:59 của nó không trước thời điểm t.
+        static int FirstNightIn(DateTime t) =>
+            DateOnly.FromDateTime(t).DayNumber + (t.TimeOfDay > NightCheck ? 1 : 0);
+    }
+
+    /// <summary>Mốc đếm tồn bãi trong ngày (v1.19 <c>roro_yard_avg</c>).</summary>
+    private static readonly TimeSpan NightCheck = new(23, 59, 0);
 
     /// <summary>Phần "Chờ cầu" và "Làm hàng tại cầu" của thời gian tàu ở cảng, bình quân trên cùng tập chuyến với <c>port_stay</c>.</summary>
     public (double? Wait, double? AtBerth) VesselTime(Slice s)

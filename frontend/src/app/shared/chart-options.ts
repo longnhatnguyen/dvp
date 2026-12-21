@@ -10,6 +10,7 @@ interface TooltipParam {
   marker: string;
   axisValueLabel?: string;
   name: string;
+  data?: unknown;
 }
 
 const FONT = 'Inter Variable, system-ui, "Segoe UI", sans-serif';
@@ -29,6 +30,14 @@ function neutral(p: ChartPalette): string {
   const hex = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   const [a, b] = [hex(p.inkMuted), hex(p.surface)];
   return '#' + a.map((x, i) => Math.round(x * 0.55 + b[i] * 0.45).toString(16).padStart(2, '0')).join('');
+}
+
+/** Màu `color` pha với nền theo tỷ lệ `w` (0–1), ra màu đặc: nhạt đi mà không làm mờ nhãn số. */
+function tint(color: string, p: ChartPalette, w: number): string {
+  const hex = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  if (!/^#[0-9a-f]{6}$/i.test(color) || !/^#[0-9a-f]{6}$/i.test(p.surface)) return color;
+  const [a, b] = [hex(color), hex(p.surface)];
+  return '#' + a.map((x, i) => Math.round(x * w + b[i] * (1 - w)).toString(16).padStart(2, '0')).join('');
 }
 
 type BarStatus = 'warning' | 'critical' | null;
@@ -62,7 +71,7 @@ const TARGET_ALERT_RATIO: Record<string, number> = { op_cranes: 0.9 };
  */
 function barStatus(v: number | null, thresholds: Threshold[], bad: 'up' | 'down' | null, targetRatio: number): BarStatus {
   if (v == null || bad === null) return null;
-  const limit = (t: Threshold) => (t.severity === 'target' ? t.value * targetRatio : t.value);
+  const limit = (t: Threshold) => ((t.severity ?? 'target') === 'target' ? t.value * targetRatio : t.value);
   const beyond = (t: Threshold) => (bad === 'up' ? v > limit(t) : v < limit(t));
   if (thresholds.some(t => t.severity === 'critical' && beyond(t))) return 'critical';
   if (thresholds.some(t => t.severity !== 'critical' && beyond(t))) return 'warning';
@@ -77,6 +86,9 @@ export function buildChartOption(report: Report, p: ChartPalette, direction: Dir
     case 'stacked-bar': return stacked(report, p);
     case 'hbar': return hbar(report, p, direction);
     case 'calendar': return calendar(report, p);
+    case 'plan-vs-actual': return planVsActual(report, p);
+    case 'bar': return bars(report, p);
+    // `donut` vẽ bằng thanh xếp hạng (ReportRank), `gauge` bằng thanh lấp đầy (ReportMeter): báo cáo UX mục 4.
     default: return null;
   }
 }
@@ -391,7 +403,7 @@ function hbar(report: Report, p: ChartPalette, direction: Direction | null): Cha
               // Nhãn ngưỡng hiển thị ở chú thích HTML phía trên biểu đồ → không đè lên trục.
               data: report.thresholds.map(t => ({
                 xAxis: t.value,
-                lineStyle: { ...thresholdLine[t.severity], width: 1.5 },
+                lineStyle: { ...thresholdLine[t.severity ?? 'target'], width: 1.5 },
                 label: { show: false },
               })),
             }
@@ -463,6 +475,125 @@ function calendar(report: Report, p: ChartPalette): ChartOption {
           },
           rich: { on: { color: '#ffffff', fontSize: 11 }, off: { color: '#191919', fontSize: 11 } },
         },
+      },
+    ],
+  };
+}
+
+/**
+ * Thực tế và kế hoạch (contract v1.19 mục 20.3): cột thực tế (màu series 1) cạnh cột kế hoạch (xám), một trục.
+ * % hoàn thành (`role = ratio`) không vẽ trên trục thứ hai (dataviz: không dùng 2 trục giá trị): ghi trong tooltip,
+ * bảng số và ô KPI "% hoàn thành". Tháng chưa nhập kế hoạch: không có cột kế hoạch, không vẽ 0 giả.
+ */
+function planVsActual(report: Report, p: ChartPalette): ChartOption {
+  const actual = report.series.find(s => s.role === 'actual') ?? report.series[0];
+  const plan = report.series.find(s => s.role === 'plan');
+  const ratio = report.series.find(s => s.role === 'ratio');
+  const highlight = new Set(report.highlight ?? []);
+  const planColor = neutral(p);
+  return {
+    ...base(p),
+    legend: legend(p),
+    grid: { top: 36, left: 8, right: 8, bottom: 4, containLabel: true },
+    tooltip: {
+      ...(base(p)['tooltip'] as object),
+      ...axisTooltip(report, params => {
+        const i = (params[0] as TooltipParam & { dataIndex?: number })?.dataIndex;
+        const r = i == null ? null : ratio?.data[i];
+        const pl = i == null ? null : plan?.data[i];
+        const line = (label: string, value: string) =>
+          `<div style="display:flex;gap:12px;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid ${p.grid}"><span>${label}</span><b>${value}</b></div>`;
+        if (plan && pl == null && i != null && actual.data[i] != null) return line('Kế hoạch', 'Chưa nhập');
+        return r == null ? missingRow(report, params) : line(esc(ratio?.name ?? '% hoàn thành'), formatValue(r, 'percent', ratio?.decimals ?? 1, '%'));
+      }),
+    },
+    xAxis: categoryAxis(report, p),
+    yAxis: valueAxis(report, p, maxAbs(actual.data, plan?.data ?? [])),
+    series: [
+      {
+        name: actual.name,
+        type: 'bar',
+        color: p.series[0],
+        barMaxWidth: 22,
+        barGap: '12%',
+        data: actual.data.map((v, i) => ({
+          value: v,
+          itemStyle: { color: p.series[0], opacity: highlight.size === 0 || highlight.has(i) ? 1 : DIMMED, borderRadius: [4, 4, 0, 0] },
+        })),
+        markArea: missingArea(report, p),
+        markLine: currentMark(report, p),
+      },
+      plan && {
+        name: plan.name,
+        type: 'bar',
+        color: planColor,
+        barMaxWidth: 22,
+        data: plan.data.map(v => ({ value: v, itemStyle: { color: planColor, borderRadius: [4, 4, 0, 0] } })),
+      },
+    ].filter(Boolean),
+  };
+}
+
+/**
+ * Cột dọc theo hạng mục (Nhập/Xuất/Bình quân; Hiện tại/BQ tuần…), một màu, số ghi trên đầu cột (≤ 5 cột).
+ * `thresholds` là đường định mức nét đứt màu chữ; tên đường ở chú thích HTML phía trên (report-card).
+ * Cột đầu là "Hiện tại" khi có `highlight`; các cột khác nhạt đi.
+ */
+function bars(report: Report, p: ChartPalette): ChartOption {
+  const actual = report.series.find(s => s.role === 'actual') ?? report.series[0];
+  const highlight = new Set(report.highlight ?? []);
+  const thresholds = report.thresholds ?? [];
+  const max = Math.max(maxAbs(actual.data), ...thresholds.map(t => t.value));
+  const compare = /^(opc|opr)_now_compare/.test(report.id);
+  return {
+    ...base(p),
+    grid: { top: 24, left: 8, right: 8, bottom: 4, containLabel: true },
+    tooltip: {
+      ...(base(p)['tooltip'] as object),
+      trigger: 'item',
+      formatter: (raw: unknown) => {
+        const x = raw as TooltipParam;
+        const norm = thresholds[0];
+        if ((x.data as { missing?: boolean } | undefined)?.missing) return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>Chưa có số`;
+        const ref = norm ? `<div style="margin-top:2px;opacity:.8">${esc(norm.label)}: ${fmt(report, norm.value)}</div>` : '';
+        return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>${fmt(report, x.value as number)}${ref}`;
+      },
+    },
+    xAxis: categoryAxis(report, p),
+    yAxis: valueAxis(report, p, max),
+    series: [
+      {
+        name: actual.name,
+        type: 'bar',
+        barMaxWidth: 48,
+        label: {
+          show: true,
+          position: 'top',
+          color: p.ink,
+          fontSize: 12,
+          fontWeight: 600,
+          formatter: (x: { value: number | null; data?: { missing?: boolean } }) =>
+            x.data?.missing ? 'Chưa có số' : x.value == null ? '—' : formatValue(x.value, report.format, report.decimals, ''),
+        },
+        // Thẻ so sánh (20.4): cột Hiện tại màu nhấn, các cột bình quân xám nhạt; ô thiếu số ghi "Chưa có số" ở chân cột.
+        data: actual.data.map((v, i) =>
+          compare && v == null
+            ? { value: 0, missing: true, itemStyle: { color: 'transparent' }, label: { color: p.inkMuted, fontWeight: 400, fontSize: 11 } }
+            : {
+                value: v,
+                itemStyle: compare
+                  ? { color: i === 0 ? p.series[0] : tint(p.series[0], p, 0.45), borderRadius: [4, 4, 0, 0] }
+                  : { color: p.series[0], opacity: highlight.size === 0 || highlight.has(i) ? 1 : 0.55, borderRadius: [4, 4, 0, 0] },
+                ...(compare && i > 0 ? { label: { color: p.ink, fontWeight: 400 } } : {}),
+              },
+        ),
+        markLine: thresholds.length
+          ? {
+              silent: true,
+              symbol: 'none',
+              data: thresholds.map(t => ({ yAxis: t.value, lineStyle: { color: p.ink, type: 'dashed', width: 1.5 }, label: { show: false } })),
+            }
+          : undefined,
       },
     ],
   };

@@ -782,3 +782,26 @@ html.print-measure {
   .chart svg { max-width: 100%; height: auto; }
   .data-table { font-size: 11px; }
 }
+
+// ===== Chế độ TV của màn Điều hành (contract v1.19 mục 20.6) =====
+// Ẩn menu, thanh trên và thông báo; nội dung chiếm cả màn. Tự co giãn theo màn hình: `--tv-zoom` do TvMode
+// tính từ chiều rộng cửa sổ (bố cục chuẩn 1440 px), zoom giữ nguyên tỷ lệ của mọi khối và biểu đồ.
+html.tv {
+  .sidebar, .topbar, .notice-region, .skip-link { display: none !important; }
+  .shell { grid-template-columns: minmax(0, 1fr) !important; }
+  .content { padding: 12px 20px 12px !important; zoom: var(--tv-zoom, 1); }
+  // Màn hình treo tường: không thao tác chuột, bỏ nút tải/in/yêu thích/phóng to và các dòng phụ để cả màn vừa một khung.
+  .card__actions, .card__foot, .card__note, .card__info { display: none !important; }
+  .card .chart { height: 150px !important; }
+  .report-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .card .skel-block { max-height: 150px; }
+  .card { padding: 12px 14px; }
+  .card__subtitle { margin-top: 0; }
+}
+
+/* Dòng chốt của thẻ so sánh hiện tại và bình quân (report-card, 20.4). */
+.card__lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 6px 0 0; }
+.card__lead-value { font-size: 26px; font-weight: 700; line-height: 1.15; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.card__lead-delta { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.card__lead-delta[data-tone='good'] { color: var(--good-text); }
+.card__lead-delta[data-tone='bad'] { color: var(--critical-text); }

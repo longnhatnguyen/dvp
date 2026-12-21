@@ -1,9 +1,9 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Params, RedirectFunction, Route, Router, UrlTree } from '@angular/router';
 import { AuthService, trangParam } from './auth';
-import { AdminArea, AdminPageKey, CHANGE_PASSWORD_PATH, FORBIDDEN_PATH, LOGIN_PATH, adminPageOf, safeReturnUrl } from './auth-rules';
+import { AdminArea, AdminPageKey, CHANGE_PASSWORD_PATH, FORBIDDEN_PATH, LOGIN_PATH, adminPageOf, canEditTargets, safeReturnUrl } from './auth-rules';
 import { TabId } from './models';
-import { CONTAINER_TABS, TABS, tabPath } from './tabs';
+import { CONTAINER_TABS, OPS_MODULES, OpsModule, TABS, tabPath } from './tabs';
 
 /** Chưa đăng nhập thì sang `/dang-nhap?returnUrl=…`. */
 export const authGuard: CanActivateFn = (_route, state) => {
@@ -41,6 +41,23 @@ export const redirectContainer: RedirectFunction = ({ queryParams }) => {
   const tab = CONTAINER_TABS.find(t => auth.canView(t)) ?? 'throughput';
   return inject(Router).createUrlTree([tabPath(tab)], { queryParams: queryParams as Params });
 };
+
+/**
+ * `/dieu-hanh/container`, `/dieu-hanh/o-to` (contract v1.19 mục 20.6): sang màn đầu tiên xem được (Hiện tại, rồi Định kỳ).
+ * Không xem được màn nào thì về `/khong-co-quyen`.
+ */
+export function redirectOps(module: OpsModule): RedirectFunction {
+  return ({ queryParams }) => {
+    const auth = inject(AuthService);
+    const m = OPS_MODULES.find(x => x.module === module)!;
+    const tab = [m.now, m.period].find(t => auth.canView(t));
+    if (!tab) return forbiddenTree('/' + m.path);
+    return inject(Router).createUrlTree([tabPath(tab)], { queryParams: queryParams as Params });
+  };
+}
+
+/** Màn "Kế hoạch và định mức": cần `data.targets` (contract v1.19 mục 20.5). */
+export const targetsGuard: CanActivateFn = (_route, state) => canEditTargets(inject(AuthService).me()) || forbiddenTree(state.url);
 
 export function adminGuard(area: AdminArea): CanActivateFn {
   return (_route, state) => inject(AuthService).canAdmin(area) || forbiddenTree(state.url);

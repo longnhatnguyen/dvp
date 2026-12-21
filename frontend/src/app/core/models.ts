@@ -1,6 +1,8 @@
 // Kiểu dữ liệu khớp với DvpDashboard.Api/Contracts/DashboardDtos.cs
 
-export type TabId = 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance';
+export type TabId = 'overview' | 'throughput' | 'roro' | 'operations' | 'workforce' | 'finance' | OpsTabId;
+/** Contract v1.19 mục 20: màn Điều hành, chế độ Hiện tại (`*_now`, `/api/live`) và Định kỳ (`*_period`, `/api/dashboard`). */
+export type OpsTabId = 'opc_now' | 'opc_period' | 'opr_now' | 'opr_period';
 /** Contract v1.8 mục 15.1. `realtime`, `shift` chưa làm: FE không gửi. */
 export type PeriodType = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'mtd' | 'qtd' | 'ytd' | 'custom';
 /** Contract v1.7 mục 15.2. `plan` chưa có: FE không gửi. */
@@ -47,8 +49,12 @@ export interface KpiValue {
 /** Contract v1.6: mọi số lấy từ TOS đã đồng bộ. */
 export type DataSource = 'tos';
 
-export type ReportKind = 'bar-vs-line' | 'line' | 'stacked-bar' | 'hbar' | 'segments' | 'calendar';
-export type SeriesRole = 'actual' | 'compare' | 'part' | 'table';
+export type ReportKind =
+  | 'bar-vs-line' | 'line' | 'stacked-bar' | 'hbar' | 'segments' | 'calendar'
+  /** Contract v1.19 mục 20.3, 20.4. */
+  | 'plan-vs-actual' | 'donut' | 'bar' | 'gauge';
+/** `plan`, `ratio`: contract v1.19 (biểu đồ thực tế và kế hoạch). */
+export type SeriesRole = 'actual' | 'compare' | 'part' | 'table' | 'plan' | 'ratio';
 
 export interface Series {
   name: string;
@@ -62,7 +68,8 @@ export interface Series {
 export interface Threshold {
   label: string;
   value: number;
-  severity: 'target' | 'warning' | 'critical';
+  /** Contract v1.19: đường định mức (`{ label: "Định mức", value }`) có thể không có `severity`; coi như `target`. */
+  severity?: 'target' | 'warning' | 'critical';
 }
 
 export interface SegmentGroup {
@@ -151,4 +158,72 @@ export interface Meta {
   periodTypes?: PeriodType[];
   compareModes?: CompareMode[];
   maxCustomDays?: number;
+}
+
+// ----- Điều hành, chế độ Hiện tại (contract v1.19 mục 20.4) -----
+
+export interface LiveVessel {
+  shipKey: string;
+  shipId: string;
+  voyage: string;
+  operator: string;
+  berth: string;
+  berthDate: string;
+  lastMove: string | null;
+  discharged: number;
+  loaded: number;
+  /** null: TOS không có số kế hoạch của tàu (container). */
+  total: number | null;
+  remaining: number | null;
+  productivity: number | null;
+  norm: number | null;
+  status: 'ok' | 'slow' | 'none';
+  /** Contract v1.19 mục 20.4: kế hoạch Nhập, Xuất của tàu; null khi TOS không có. Thiếu (API cũ) coi như null. */
+  dischargePlan?: number | null;
+  loadPlan?: number | null;
+  /** Dự kiến xong (ETC), ISO; null khi không có. */
+  etc?: string | null;
+}
+
+export interface LiveTruckRow {
+  /** null khi không có quyền `opc.scope.plate`. */
+  truckNo: string | null;
+  operation: string;
+  cntrNo: string;
+  location: string;
+  equipment: string;
+  timeIn: string;
+  minutes: number;
+}
+
+export interface LiveTrucks {
+  /** null: chưa nhập chuẩn thời gian, danh sách là mọi xe trong cảng. */
+  thresholdMinutes: number | null;
+  total: number;
+  showPlate: boolean;
+  rows: LiveTruckRow[];
+}
+
+export interface LiveDto {
+  tab: OpsTabId;
+  /** Giờ của lần đồng bộ thành công gần nhất (giờ Việt Nam); null khi chưa đồng bộ. */
+  asOf: string | null;
+  lastSyncAt: string | null;
+  kpis: KpiValue[];
+  vessels: LiveVessel[] | null;
+  trucks: LiveTrucks | null;
+  reports: Report[];
+}
+
+// ----- Kế hoạch và định mức (contract v1.19 mục 20.5) -----
+
+export type PlanKey = 'container_teu_plan' | 'roro_units_plan';
+export type NormKey = 'container_bph' | 'gate_minutes' | 'roro_uph' | 'roro_yard_capacity';
+
+export interface OpsTargets {
+  year: number;
+  plans: Record<PlanKey, (number | null)[]>;
+  norms: Record<NormKey, number | null>;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
 }

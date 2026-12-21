@@ -192,6 +192,8 @@ Tổng quan · Tháng 11/2026 · so với Kế hoạch                          
 | Toast là phản hồi lỗi duy nhất trong form quản trị; modal lồng modal | NN/g: lỗi phải hiện gần chỗ sai |
 | Thêm bộ lọc phòng hay hãng tàu vào thanh lọc chung; tự làm mới theo thời gian thực | Giữ thanh lọc một hàng. Số liệu theo tháng, có dòng "Số liệu đến" là đủ. |
 
+**Ngoại lệ (contract v1.19 mục 20.4, 20.6, 21/12/2026):** màn Điều hành ở chế độ Hiện tại và Chế độ TV tự tải lại mỗi 5 phút, ghi "Số liệu lúc HH:mm dd/MM"; các màn khác vẫn không tự làm mới.
+
 ## 5. Giả định và câu hỏi mở cho CR7
 
 **Câu hỏi mở**

@@ -30,6 +30,15 @@ public static class Permissions
     /// <summary>Đồng bộ TOS và sửa kỳ ghi nhận chuyến tàu. Không phải quyền admin:*, không mở màn nào. Trước v1.9 là <c>data:sync</c>.</summary>
     public const string DataSync = "data.sync";
 
+    /// <summary>(v1.19) Xem và sửa kế hoạch, định mức nhập tay (<c>/api/targets</c>). Không phải quyền admin:*, không mở màn nào.</summary>
+    public const string DataTargets = "data.targets";
+
+    /// <summary>
+    /// (v1.19) Xem biển số xe (<c>TruckNo</c>, dữ liệu cá nhân) ở thẻ "Xe trong cảng quá chuẩn". Thiếu mã này thì <c>truckNo</c> luôn null.
+    /// Không mở màn nào.
+    /// </summary>
+    public const string OpcScopePlate = "opc.scope.plate";
+
     /// <summary>Phạm vi Nhân sự mọi phòng. Khác <see cref="HrScopeOwn"/>: có cả hai thì tính là mọi phòng (validate không cho lưu cả hai).</summary>
     public const string HrScopeAll = "hr.scope.all";
 

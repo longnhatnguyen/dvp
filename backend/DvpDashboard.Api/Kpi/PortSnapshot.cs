@@ -18,7 +18,16 @@ public enum PortFactKinds
     Revenue = 32,
     /// <summary>Chấm công. Chỉ nạp cho người xem mọi phòng (contract v1.6 mục 8, phạm vi own).</summary>
     Staff = 64,
+    /// <summary>Các nhóm có trước v1.19. Không gồm nhóm của module Điều hành (đọc bản chép thô, chỉ màn Điều hành cần).</summary>
     All = Containers | Roro | Vessels | Gates | Dwell | Revenue | Staff,
+    /// <summary>(v1.19) Tác nghiệp container dỡ/xếp theo chuyến × ngày × phương án (năng suất theo tác nghiệp, CY/Shipside).</summary>
+    ContainerWork = 128,
+    /// <summary>(v1.19) Tác nghiệp RoRo theo chuyến × ngày × hãng xe (năng suất xe/h, sản lượng theo hãng xe).</summary>
+    RoroWork = 256,
+    /// <summary>(v1.19) Xe RoRo trong bãi (tồn bãi bình quân).</summary>
+    RoroYard = 512,
+    /// <summary>(v1.19) Kế hoạch và định mức nhập tay.</summary>
+    Targets = 1024,
 }
 
 /// <summary>
@@ -34,6 +43,10 @@ public sealed class PortSnapshot
     private IReadOnlyList<DwellFact>? _dwell;
     private IReadOnlyList<RevenueFact>? _revenue;
     private IReadOnlyList<StaffFact>? _staff;
+    private IReadOnlyList<WorkGroup>? _containerWork;
+    private IReadOnlyList<WorkGroup>? _roroWork;
+    private IReadOnlyList<YardStay>? _roroYard;
+    private OpsTargetValues? _targets;
 
     private PortSnapshot(DateRange window, DateOnly dataStart, DateOnly reportingEnd, SyncCoverage coverage)
     {
@@ -57,6 +70,10 @@ public sealed class PortSnapshot
     public IReadOnlyList<DwellFact> Dwell => Loaded(_dwell, PortFactKinds.Dwell);
     public IReadOnlyList<RevenueFact> Revenue => Loaded(_revenue, PortFactKinds.Revenue);
     public IReadOnlyList<StaffFact> Staff => Loaded(_staff, PortFactKinds.Staff);
+    public IReadOnlyList<WorkGroup> ContainerWork => Loaded(_containerWork, PortFactKinds.ContainerWork);
+    public IReadOnlyList<WorkGroup> RoroWork => Loaded(_roroWork, PortFactKinds.RoroWork);
+    public IReadOnlyList<YardStay> RoroYard => Loaded(_roroYard, PortFactKinds.RoroYard);
+    public OpsTargetValues Targets => _targets ?? throw new InvalidOperationException($"Màn này chưa khai báo cần nhóm số liệu {PortFactKinds.Targets}.");
 
     /// <summary>
     /// Cửa sổ dữ liệu: bao của mọi khoảng màn cần (kỳ, kỳ so sánh, ô biểu đồ và kỳ so sánh của chúng, xu hướng 12 tháng của ô KPI),
@@ -87,6 +104,10 @@ public sealed class PortSnapshot
         if (kinds.HasFlag(PortFactKinds.Revenue)) s._revenue = await source.RevenueAsync(window, ct);
         if (kinds.HasFlag(PortFactKinds.Staff))
             s._staff = scope.Workforce == WorkforceScope.All ? await source.StaffAsync(window, ct) : [];
+        if (kinds.HasFlag(PortFactKinds.ContainerWork)) s._containerWork = await source.ContainerWorkAsync(window, ct);
+        if (kinds.HasFlag(PortFactKinds.RoroWork)) s._roroWork = await source.RoroWorkAsync(window, ct);
+        if (kinds.HasFlag(PortFactKinds.RoroYard)) s._roroYard = await source.RoroYardAsync(window, ct);
+        if (kinds.HasFlag(PortFactKinds.Targets)) s._targets = await source.TargetsAsync(ct);
         return s;
     }
 

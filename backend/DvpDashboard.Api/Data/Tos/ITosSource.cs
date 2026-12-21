@@ -21,10 +21,14 @@ public interface ITosSource
 /// [From, ToExclusive). <see cref="ChangedAfter"/>: <c>update_time</c> sau mốc này. Không có cả hai: cả bảng (chỉ cho bảng danh mục).
 /// <see cref="Take"/> (v1.17, đọc theo trang): tối đa bấy nhiêu dòng, theo thứ tự <see cref="TosRawTable.Key"/> tăng dần, chỉ các dòng có
 /// khoá lớn hơn <see cref="AfterKey"/> (khoá dòng cuối của trang trước; null ở trang đầu).
+/// <see cref="Open"/> (v1.19): chỉ dòng có ngày nghiệp vụ NULL (cont chưa ra bãi), không kèm lọc ngày.
 /// </summary>
 public sealed record TosRawQuery(TosRawTable Table, DateTime? From = null, DateTime? ToExclusive = null, DateTime? ChangedAfter = null,
-    int? Take = null, object? AfterKey = null)
+    int? Take = null, object? AfterKey = null, bool Open = false)
 {
+    /// <summary>(v1.19 mục 20.1) Ảnh chụp mọi dòng đang mở (ngày nghiệp vụ NULL).</summary>
+    public static TosRawQuery OpenRows(TosRawTable table) => new(table, Open: true);
+
     public static TosRawQuery Window(TosRawTable table, DateOnly from, DateOnly to) =>
         new(table, from.ToDateTime(TimeOnly.MinValue), to.AddDays(1).ToDateTime(TimeOnly.MinValue));
 

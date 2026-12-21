@@ -27,6 +27,9 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
     public DbSet<SyncSchedule> SyncSchedules => Set<SyncSchedule>();
 
+    /// <summary>Kế hoạch và định mức nhập tay (contract v1.19 mục 20.5).</summary>
+    public DbSet<OpsTarget> OpsTargets => Set<OpsTarget>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasDefaultSchema(Schema);
@@ -113,6 +116,14 @@ public sealed class PortDbContext(DbContextOptions<PortDbContext> options) : DbC
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.UpdatedBy).HasMaxLength(64);
             e.HasData(new SyncSchedule { Id = SyncSchedule.SingletonId, Enabled = false, IntervalHours = SyncSchedule.DefaultIntervalHours });
+        });
+        b.Entity<OpsTarget>(e =>
+        {
+            // Duy nhất theo (Key, Year, Month): khoá chính luôn, không cần cột Id.
+            e.HasKey(x => new { x.Key, x.Year, x.Month });
+            e.Property(x => x.Key).HasMaxLength(32);
+            e.Property(x => x.Value).HasPrecision(18, 2);
+            e.Property(x => x.UpdatedBy).HasMaxLength(64);
         });
     }
 }

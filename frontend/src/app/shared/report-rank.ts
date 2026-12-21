@@ -4,7 +4,11 @@ import { Report } from '../core/models';
 import { TOP_N, rankWithOther } from './report-rules';
 
 /** Danh từ đếm của thẻ xếp hạng, cho "Tổng cộng 14 hãng". */
-export const RANK_NOUN: Record<string, string> = { tp_lines: 'hãng', rr_operators: 'hãng' };
+export const RANK_NOUN: Record<string, string> = {
+  tp_lines: 'hãng', rr_operators: 'hãng',
+  // Contract v1.19 (id báo cáo theo mã gốc của mục 20.2).
+  opc_pd_lines: 'hãng', opr_pd_makers: 'hãng', opc_now_stock_line: 'hãng', opr_now_stock_maker: 'hãng', opc_pd_cy: 'nhóm',
+};
 
 /**
  * Xếp hạng thanh ngang (mẫu mix-and-operators.png): thẻ gọn Top 5 + "Khác (N)" + dòng tổng; bản phóng to (`all`) hiện đủ.
@@ -15,7 +19,7 @@ export const RANK_NOUN: Record<string, string> = { tp_lines: 'hãng', rr_operato
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let rk = view();
-    <ol class="rank" [class.rank--big]="all()">
+    <ol class="rank" [class.rank--big]="all()" [class.rank--wide]="report().kind === 'donut'">
       @for (x of rk.rows; track x.name) {
         <li class="rank__row" [title]="x.name + ': ' + x.valueText + ' (' + x.shareText + ')'">
           <span class="rank__name" translate="no">{{ x.name }}</span>
@@ -39,6 +43,8 @@ export const RANK_NOUN: Record<string, string> = { tp_lines: 'hãng', rr_operato
 .rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .rank__row { display: grid; grid-template-columns: minmax(48px, 72px) minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 30px; font-size: 13px; }
 .rank--big .rank__row { grid-template-columns: minmax(56px, 120px) minmax(0, 1fr) auto; }
+/* Tỷ trọng theo nhóm, hãng xe (v1.19): tên dài hơn mã hãng tàu. */
+.rank--wide .rank__row { grid-template-columns: minmax(64px, 168px) minmax(0, 1fr) auto; }
 .rank__row--other { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--border); color: var(--text-2); }
 .rank__name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rank__row--other .rank__name { font-weight: 500; }

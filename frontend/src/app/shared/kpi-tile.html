@@ -47,7 +47,7 @@
     @if (showFormula()) {
       <p class="tile__formula">{{ kpi().formula }}</p>
     } @else if (kpi().value == null) {
-      <p class="tile__nodata">Chưa có số liệu cho kỳ này</p>
+      <p class="tile__nodata">{{ emptyText() ?? 'Chưa có số liệu cho kỳ này' }}</p>
     } @else {
       @if (lines().length) {
         <ul class="tile__cmp">
@@ -58,6 +58,8 @@
             </li>
           }
         </ul>
+      } @else if (hint(); as h) {
+        <p class="tile__nodata">{{ h }}</p>
       }
     }
 

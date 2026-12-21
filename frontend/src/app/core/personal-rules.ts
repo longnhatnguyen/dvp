@@ -132,6 +132,9 @@ const PREFIX_TAB: Record<string, TabId> = { ov: 'overview', tp: 'throughput', op
  * `*_summary` là nhóm chỉ tiêu, không phải thẻ báo cáo: null.
  */
 export function tabOfReport(id: string): TabId | null {
+  // v1.19 mục 20.4: `opc_now_*`, `opc_pd_*`, `opr_now_*`, `opr_pd_*` về màn Hiện tại / Định kỳ của module.
+  const ops = /^(opc|opr)_(now|pd)_[a-z0-9_]+$/.exec(id);
+  if (ops) return id.endsWith('_summary') ? null : (`${ops[1]}_${ops[2] === 'now' ? 'now' : 'period'}` as TabId);
   const m = /^([a-z]{2})_[a-z0-9_]+$/.exec(id);
   if (!m || id.endsWith('_summary')) return null;
   return PREFIX_TAB[m[1]] ?? null;

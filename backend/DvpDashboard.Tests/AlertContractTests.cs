@@ -28,7 +28,7 @@ public sealed class AlertContractTests(SyncedPortFixture fixture) : IClassFixtur
 
         using var session = new ApiSession(fixture.Factory);
         await session.LoginAsync(Demo.Bgd, fixture.DemoPassword);
-        foreach (var tab in Demo.Tabs)
+        foreach (var tab in Demo.DashboardTabs)
             Assert.Empty(Json.Alerts(await session.GetObjectAsync($"/api/dashboard/{tab}?{Demo.Nov2026}")));
     }
 
@@ -39,7 +39,7 @@ public sealed class AlertContractTests(SyncedPortFixture fixture) : IClassFixtur
         using var session = new ApiSession(fixture.Factory);
         await session.LoginAsync(Demo.Bgd, fixture.DemoPassword);
 
-        foreach (var tab in Demo.Tabs)
+        foreach (var tab in Demo.DashboardTabs)
         {
             var dashboard = await session.GetObjectAsync($"/api/dashboard/{tab}?{Demo.Nov2026}");
             Assert.Equal("yoy", (string?)dashboard["compare"]);

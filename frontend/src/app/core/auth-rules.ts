@@ -1,7 +1,7 @@
 // Luật thuần về đăng nhập và phân quyền phía FE (contract v1.1 mục 1, 4, 5, 10).
 // Không phụ thuộc Angular để chạy spec bằng node:test.
 import type { TabId } from './models';
-import { LIVE_TABS, TABS } from './tabs';
+import { FAVORITE_TABS, TABS } from './tabs';
 
 /** `me.admin` (contract mục 5; v1.16 thêm settings, org, groups). */
 export type AdminArea = 'users' | 'groups' | 'roles' | 'org' | 'audit' | 'settings';
@@ -34,12 +34,23 @@ export interface Me {
   groups?: string[];
 }
 
-export type ModuleCode = 'container' | 'roro' | 'finance' | 'hr';
+/** v1.19 thêm `opc`, `opr` (Điều hành Container, Điều hành Ô tô). */
+export type ModuleCode = 'container' | 'roro' | 'opc' | 'opr' | 'finance' | 'hr';
 
 /** Quyền đồng bộ TOS và sửa kỳ ghi nhận: `data.sync` trong `permissions` (v1.9); API cũ thì theo `canSyncData`. */
 export function canSync(me: Me | null): boolean {
   if (!me) return false;
   return me.permissions ? me.permissions.includes('data.sync') : !!me.canSyncData;
+}
+
+/** Kế hoạch và định mức nhập tay: `data.targets` (contract v1.19 mục 20.5). API cũ chưa có `permissions`: không. */
+export function canEditTargets(me: Me | null): boolean {
+  return !!me?.permissions?.includes('data.targets');
+}
+
+/** Có một mã quyền cụ thể (vd `opc.now_vessels.export`). API cũ chưa có `permissions`: không. */
+export function hasPermission(me: Me | null, code: string): boolean {
+  return !!me?.permissions?.includes(code);
 }
 
 export const LOGIN_PATH = '/dang-nhap';
@@ -94,6 +105,9 @@ export const SYNC_PAGES: readonly SyncPage[] = [
   { path: 'quan-tri/ky-ghi-nhan', label: 'Kỳ ghi nhận chuyến tàu', navLabel: 'Kỳ ghi nhận' },
 ];
 
+/** Màn "Kế hoạch và định mức" (contract v1.19 mục 20.5): trong nhóm Dữ liệu, sau "Đồng bộ". */
+export const TARGETS_PAGE: SyncPage = { path: 'quan-tri/ke-hoach', label: 'Kế hoạch và định mức', navLabel: 'Kế hoạch, định mức' };
+
 /** Phần đường dẫn, bỏ query và fragment. */
 export function pathOf(url: string): string {
   return url.split(/[?#]/, 1)[0] || '/';
@@ -120,7 +134,7 @@ export function homePath(me: Me | null): string {
   if (!me) return LOGIN_PATH;
   const tab = visibleTabs(me)[0];
   if (tab) return '/' + TABS.find(t => t.id === tab)!.path;
-  const admin = visibleAdminPages(me)[0] ?? visibleSyncPages(me)[0];
+  const admin = visibleAdminPages(me)[0] ?? visibleSyncPages(me)[0] ?? (canEditTargets(me) ? TARGETS_PAGE : undefined);
   return admin ? '/' + admin.path : FORBIDDEN_PATH;
 }
 
@@ -128,6 +142,8 @@ export type Requirement =
   | { kind: 'tab'; tab: TabId }
   | { kind: 'admin'; area: AdminArea; label: string }
   | { kind: 'sync'; label: string }
+  /** Kế hoạch và định mức (v1.19): cần `data.targets`. */
+  | { kind: 'targets'; label: string }
   /** Màn Yêu thích (v1.15): cần ít nhất 1 tab số liệu. */
   | { kind: 'favorites' };
 
@@ -140,13 +156,14 @@ export function requirementOf(url: string): Requirement | null {
   const admin = ADMIN_PAGES.find(p => p.path === path);
   if (admin) return { kind: 'admin', area: admin.area, label: admin.label };
   const sync = SYNC_PAGES.find(p => p.path === path);
-  return sync ? { kind: 'sync', label: sync.label } : null;
+  if (sync) return { kind: 'sync', label: sync.label };
+  return path === TARGETS_PAGE.path ? { kind: 'targets', label: TARGETS_PAGE.label } : null;
 }
 
 export function requirementLabel(req: Requirement | null): string | null {
   if (!req) return null;
   if (req.kind === 'tab') return TABS.find(t => t.id === req.tab)?.label ?? null;
-  if (req.kind === 'sync') return req.label;
+  if (req.kind === 'sync' || req.kind === 'targets') return req.label;
   if (req.kind === 'favorites') return 'Yêu thích';
   return req.label;
 }
@@ -156,7 +173,8 @@ export function canOpen(me: Me | null, url: string): boolean {
   const req = requirementOf(url);
   if (!req) return true;
   if (req.kind === 'sync') return canSync(me);
-  if (req.kind === 'favorites') return me.tabs.some(t => LIVE_TABS.includes(t));
+  if (req.kind === 'targets') return canEditTargets(me);
+  if (req.kind === 'favorites') return me.tabs.some(t => FAVORITE_TABS.includes(t));
   return req.kind === 'tab' ? me.tabs.includes(req.tab) : me.admin.includes(req.area);
 }
 
@@ -174,6 +192,7 @@ export function openableScreens(me: Me | null): NavEntry[] {
     }),
     ...visibleAdminPages(me).map(p => ({ label: p.label, path: '/' + p.path })),
     ...visibleSyncPages(me).map(p => ({ label: p.label, path: '/' + p.path })),
+    ...(canEditTargets(me) ? [{ label: TARGETS_PAGE.label, path: '/' + TARGETS_PAGE.path }] : []),
   ];
 }
 

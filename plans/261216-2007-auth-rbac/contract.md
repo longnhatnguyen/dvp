@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.18)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.19)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.19 (21/12/2026, plan `plans/261221-1500-dhkt-dieu-hanh`): 2 module Điều hành Container (`opc`) và Điều hành Ô tô (`opr`) theo bố cục Trung tâm ĐHKT, chế độ Hiện tại và Định kỳ; kế hoạch và định mức nhập tay; chép thô thêm cột và bảng `BLOCK` (mục 20).** Chỉ thêm: module, màn, mã quyền, endpoint cũ không đổi.
 
 **v1.18 (21/12/2026, plan `plans/261221-1000-api-key-khan-cap`): gọi API bằng khoá bí mật `X-Api-Key`, không cần đăng nhập (mục 19).** Chỉ thêm: request không có header này chạy y như cũ. Thêm mã lỗi 401 `api_key_invalid`.
 
@@ -1208,3 +1210,151 @@ Cấu hình sai (thiếu trường, hash không đúng 64 hex, trùng `Name` ho�
 
 **Triển khai sau reverse proxy:** chưa bật ForwardedHeaders thì IP thấy được là IP của proxy: `AllowedIps` mất tác dụng và dò khoá dồn chung hạn mức đăng nhập của mọi người. Khi bật phải khai `KnownProxies`/`KnownNetworks`, không để trống (nếu không, `X-Forwarded-For` giả lách được `AllowedIps`).
 
+## 20. Điều hành Container và Điều hành Ô tô (v1.19)
+
+Bố cục theo trang mẫu Trung tâm ĐHKT (4 ảnh user gửi 21/12/2026), phong cách giao diện của dashboard này. Module Container và RoRo cũ giữ nguyên. Hàng bách hoá (hàng rời) không làm. Khảo sát dữ liệu: `plans/261221-1500-dhkt-dieu-hanh/khao-sat-du-lieu.md`.
+
+**Nguyên tắc số liệu (user chốt 21/12/2026):** tính từ bản chép thô ở DB local, không đọc TOS. Không thêm luật làm sạch: tàu "đang ở cầu" = có `BerthDate`, chưa có `ATD`; xe "trong cảng" = có `TimeIn`, chưa có `TimeOut`; cont/xe "trong bãi" = có `DateIn`, chưa có `DateOut`. DB test có hồ sơ chưa đóng nên số có thể vô lý; chấp nhận. Kế hoạch, định mức, sức chứa bãi ô tô: nhập tay (20.5); chưa nhập thì số liên quan là null, FE ghi "Chưa nhập kế hoạch" / "Chưa nhập định mức".
+
+### 20.1 Chép thô thêm (migration Port, idempotent)
+| Bảng `tos.*` | Thêm cột (nullable, kiểu như TOS) |
+|---|---|
+| `QUAYJOB` | `DMethod_CD`, `StartDate` |
+| `GATE_MONITOR` | `TruckNo`, `CntrNo`, `CJMode_CD`, `cBlock`, `cBay`, `cRow`, `cTier`, `EQU_NO` |
+| `CNTR_DETAILS` | `CntrNo`, `ISO_SZTP`, `CARGO_TYPE`, `OprID`, `Status`, `cBlock` |
+| `RORO_CARGO_DETAILS` | `Manufacturer`, `DateIn`, `DateOut` |
+| `VESSEL_SCHEDULE` (chốt 21/12, bổ sung) | `DIS_QTY`, `LOAD_QTY`, `ETC` — TOS test trống ở mọi chuyến; làm sẵn để prod có số thì hiện. Bảng danh mục nên tự chép lại khi cột khác |
+| `BLOCK` (bảng mới, chép cả bảng như danh mục, khoá `rowguid`) | `rowguid`, `BLOCK`, `CAPACITY`, `RFPLUG_NO`, `IS_VIRTUAL`, `update_time` |
+
+Sau migration, lần đồng bộ kế tiếp phải chép lại đủ lịch sử 4 bảng có cột mới (dòng cũ đang trống cột mới): đặt lại mốc `copiedThrough` của các bảng đó, đọc theo trang 5.000 dòng như 12.1 (v1.17). `VESSEL_SCHEDULE`, `RORO_QUAYJOB` không chép lại. **Dòng đang mở của `CNTR_DETAILS` (chốt 21/12 sau khi MODRIC phát hiện):** bảng này chép theo `DateOut` nên cont chưa ra bãi (`DateOut IS NULL`, TOS test 24.409 dòng) không bao giờ về local. Mỗi lần đồng bộ thành công chép thêm **toàn bộ** dòng `DateOut IS NULL` như ảnh chụp (đọc theo trang 5.000 dòng): trong cùng transaction, xoá các dòng local có `DateOut IS NULL` rồi ghi ảnh chụp mới; dòng đã có `DateOut` vẫn theo luật cũ. Cont đã ra bãi sau đó được chép lại theo `DateOut` như thường.
+Biển số (`TruckNo`) là dữ liệu cá nhân: chỉ ra khỏi API với quyền `opc.scope.plate`.
+
+### 20.2 Mã quyền (thêm vào 4.1)
+| Module | Màn (tab) | Mã gốc | Tên hiển thị | V | X |
+|---|---|---|---|---|---|
+| `opc` Điều hành Container | Hiện tại (`opc_now`) | `opc.now_summary` | Chỉ tiêu hiện tại | ✓ | |
+| | | `opc.now_vessels` | Tàu đang khai thác tại cầu | ✓ | ✓ |
+| | | `opc.now_compare` | So sánh hiện tại và bình quân | ✓ | ✓ |
+| | | `opc.now_trucks` | Xe trong cảng quá chuẩn | ✓ | ✓ |
+| | | `opc.now_occupancy` | Tỷ lệ lấp đầy bãi | ✓ | ✓ |
+| | | `opc.now_stock_type` | Tồn bãi theo loại hàng | ✓ | ✓ |
+| | | `opc.now_stock_line` | Tồn bãi theo hãng tàu | ✓ | ✓ |
+| | Định kỳ (`opc_period`) | `opc.pd_summary` | Chỉ tiêu kỳ | ✓ | |
+| | | `opc.pd_plan` | Sản lượng thực tế và kế hoạch | ✓ | ✓ |
+| | | `opc.pd_lines` | Tỷ lệ sản lượng theo hãng | ✓ | ✓ |
+| | | `opc.pd_productivity` | Năng suất nhập, xuất, bình quân | ✓ | ✓ |
+| | | `opc.pd_cy` | Tỷ lệ CY / Shipside | ✓ | ✓ |
+| `opr` Điều hành Ô tô | Hiện tại (`opr_now`) | `opr.now_summary` | Chỉ tiêu hiện tại | ✓ | |
+| | | `opr.now_vessels` | Tàu đang làm hàng | ✓ | ✓ |
+| | | `opr.now_occupancy` | Tỷ lệ lấp đầy bãi ô tô | ✓ | ✓ |
+| | | `opr.now_stock_maker` | Tồn bãi theo hãng xe | ✓ | ✓ |
+| | | `opr.now_compare` | Năng suất hiện tại và bình quân | ✓ | ✓ |
+| | Định kỳ (`opr_period`) | `opr.pd_summary` | Chỉ tiêu kỳ | ✓ | |
+| | | `opr.pd_plan` | Sản lượng thực tế và kế hoạch | ✓ | ✓ |
+| | | `opr.pd_makers` | Sản lượng và tỷ trọng theo hãng xe | ✓ | ✓ |
+
+Mã ngoài cây: `opc.scope.plate` "Xem biển số xe" (nhóm Điều hành Container); `data.targets` "Kế hoạch và định mức" (nhóm Dữ liệu). Không mã mới nào bắt đầu bằng `admin:`. Danh mục: 52 + 38 = **90 mã**.
+
+- Màn, module, `tabs`, `modules` theo luật 4.2. Thứ tự `tabs`: `overview, throughput, roro, operations, opc_now, opc_period, opr_now, opr_period, workforce, finance`; `modules`: `container, roro, opc, opr, finance, hr`.
+- **Migration Auth:** vai trò đang có `container.tp_summary.view` được thêm mọi mã `opc.*` (view, export) và `opc.scope.plate`; vai trò có `roro.rr_summary.view` được thêm mọi mã `opr.*`; vai trò hệ thống được thêm `data.targets`. `INSERT … WHERE NOT EXISTS`, đặt `ConcurrencyStamp` mới. Vai trò mẫu (4.5) theo đúng luật này. Down xoá các mã mới.
+
+### 20.3 Chế độ Định kỳ: `GET /api/dashboard/opc_period`, `/api/dashboard/opr_period`
+Như mục 8 và 15 (kỳ, so sánh, độ phủ, lọc theo quyền, `actions`, In/PDF, Yêu thích, Bộ lọc). FE chỉ đưa 4 nút Tuần, Tháng, Quý, Năm; server nhận mọi kiểu kỳ ở 15.1.
+
+**Kế hoạch của một khoảng** = tổng kế hoạch tháng (20.5), tháng chỉ phủ một phần thì lấy kế hoạch tháng × số ngày phủ ÷ số ngày của tháng (**phân bổ đều theo ngày**, ghi ở `formula`/`note`). Thiếu kế hoạch của bất kỳ tháng nào chạm khoảng → null.
+
+**Năng suất theo tác nghiệp** (dùng ở `pd_productivity`, `opr` và chế độ Hiện tại): với mỗi chuyến, số lần tác nghiệp ÷ số giờ từ lần đầu tới lần cuối của chính các tác nghiệp đó; gộp nhiều chuyến = Σ lần ÷ Σ giờ. Chuyến có < 2 lần hoặc 0 giờ không tính. Nhập = `DS`, Xuất = `LD`, Bình quân = mọi tác nghiệp tính sản lượng. Lấy tác nghiệp có ngày trong khoảng (`basis = workDate` cho số này, bất kể kiểu kỳ).
+
+| Tab | KPI (`*.pd_summary`) | Báo cáo |
+|---|---|---|
+| `opc_period` | `teu` (như 12.2), `teu_plan` (kế hoạch TEU), `teu_plan_pct` (% hoàn thành = `teu` ÷ kế hoạch × 100), `bph` (như 12.2), `truck_turnaround` (như 12.2) | `pd_plan`: kind `plan-vs-actual`, ô theo 15.4; series `actual` (TEU), `plan` (kế hoạch, role `plan`), `ratio` (% hoàn thành, role `ratio`, unit %); null khi thiếu. `pd_lines`: kind `donut`, sản lượng TEU theo `OprID`, đủ mọi hãng giảm dần (FE gộp Top 5 + "Khác"). `pd_productivity`: kind `bar`, `categories = ["Nhập","Xuất","Bình quân"]`, moves/h, `thresholds = [{label:"Định mức", value}]` khi có định mức `container_bph`. `pd_cy`: kind `donut`, lần tác nghiệp dỡ/xếp theo `DMethod_CD`: "Qua bãi (CY)" = `TAU-BAI`, "Giao thẳng (Shipside)" = `TAU-XE`, "Khác" = còn lại; series `table` liệt kê từng mã gốc |
+| `opr_period` | `roro_units` (như 12.2), `roro_plan`, `roro_plan_pct`, `roro_uph` (năng suất xe/h theo tác nghiệp), `roro_yard_avg` (tồn bãi bình quân: trung bình theo ngày của số xe trong bãi lúc 23:59) | `pd_plan`: như `opc`, đơn vị xe. `pd_makers`: kind `donut`, số xe đã làm (`RORO_QUAYJOB` nối `RORO_CARGO_DETAILS.Manufacturer`), đủ mọi hãng giảm dần; hãng trống → "Chưa rõ" |
+
+### 20.4 Chế độ Hiện tại: `GET /api/live/{tab}`, `tab` = `opc_now` | `opr_now`
+Kiểm như mục 8 (401, 403 `must_change_password`, 404 tab lạ, 403 `forbidden_tab`). Không có tham số kỳ. **`asOf`** = giờ của lần đồng bộ thành công gần nhất (giờ Việt Nam); chưa đồng bộ → mọi số null, mảng rỗng. Thời gian "đã ở" tính tới `asOf`. FE ghi "Số liệu lúc HH:mm dd/MM" và tự tải lại mỗi 5 phút.
+
+```json
+// LiveDto
+{ "tab": "opc_now", "asOf": "2026-12-21T09:00:00+07:00", "lastSyncAt": "…",
+  "kpis": [KpiValueDto],            // *.now_summary; previous = null; target = định mức (targetLabel "Định mức") hoặc null
+  "vessels": [LiveVesselDto] | null, // *.now_vessels
+  "trucks": LiveTrucksDto | null,    // opc.now_trucks
+  "reports": [ReportDto] }           // các thẻ còn lại, có actions như mục 8
+// LiveVesselDto
+{ "shipKey", "shipId", "voyage", "operator", "berth", "berthDate", "lastMove",
+  "discharged", "loaded", "total": null | n, "remaining": null | n,
+  "dischargePlan": null | n, "loadPlan": null | n, "etc": null | "…",  // (bổ sung 21/12) container: DIS_QTY, LOAD_QTY (>0, không thì null), ETC; RoRo: số dòng chi tiết theo chiều (CargoClass 1 = nhập, 3 = xuất) hoặc null
+  "productivity": null | n, "norm": null | n, "status": "ok" | "slow" | "none" }
+// LiveTrucksDto
+{ "thresholdMinutes": null | n, "total": n, "showPlate": bool,
+  "rows": [{ "truckNo": null | "15C-…", "operation", "cntrNo", "location", "equipment", "timeIn", "minutes" }] }
+```
+
+| Tab | Khối | Định nghĩa |
+|---|---|---|
+| `opc_now` | KPI | `now_disch_bph`, `now_load_bph`, `now_bph`: năng suất theo tác nghiệp (20.3) của các tàu đang ở cầu, nhập/xuất/bình quân, moves/h, `target` = định mức `container_bph`. `now_truck_minutes`: thời gian xe qua cổng bình quân (phút) của lượt có `TimeOut` trong ngày (giờ VN) của `asOf`, cùng luật loại như `truck_turnaround`; `target` = `gate_minutes` |
+| | `vessels` | Tàu đang ở cầu có ≥ 1 tác nghiệp container; `discharged`/`loaded` = số `DS`/`LD` đã làm; `total`, `remaining` = null (TOS không có số kế hoạch tàu); `productivity` = năng suất theo tác nghiệp của tàu; `status` = `ok` nếu ≥ định mức, `slow` nếu thấp hơn, `none` khi thiếu định mức hoặc năng suất. Sắp `berthDate` giảm dần |
+| | `trucks` | Xe trong cảng ở `asOf` có số phút ≥ `gate_minutes`; thiếu định mức thì mọi xe trong cảng và `thresholdMinutes = null`. Sắp số phút giảm dần, tối đa 200 dòng, `total` = tổng số. `truckNo` chỉ có khi có `opc.scope.plate` (`showPlate`), không thì null. `location` = `cBlock`-`cBay`-`cRow`-`cTier` (bỏ phần trống), `operation` = `CJMode_CD` |
+| | `now_compare` | 2 báo cáo kind `bar` cùng mã quyền `opc.now_compare`: `now_compare_bph` (moves/h) và `now_compare_gate` (phút). `categories = ["Hiện tại","BQ tuần","BQ tháng","BQ quý","BQ năm"]`: hiện tại = KPI ở trên; BQ = cùng công thức trên tuần/tháng/quý/năm chứa ngày `asOf` (tới `asOf`). `thresholds` = định mức |
+| | `now_occupancy` | kind `gauge`: series `actual` 1 giá trị = TEU trong bãi ÷ Σ `CAPACITY` (block `IS_VIRTUAL = 0`) × 100. TEU theo ký tự đầu `ISO_SZTP` như 12.2. Series `table`: TEU trong bãi, sức chứa (ô 20'), số cont, số cont quá 90 ngày |
+| | `now_stock_type` | kind `stacked-bar` theo nhóm `CARGO_TYPE`: "Hàng thường" (mã khác các nhóm sau), "Lạnh" (`RF`), "Rỗng" (`MT`), "Nguy hiểm, quá khổ" (`DG`, `OH`, `OT`, `OW`); 2 series `part`: số cont, TEU |
+| | `now_stock_line` | kind `hbar`, số cont trong bãi theo `OprID`, đủ mọi hãng giảm dần |
+| `opr_now` | KPI | `now_uph`: năng suất xe/h theo tác nghiệp của tàu RoRo đang ở cầu, `target` = `roro_uph`. `now_yard_units`: số xe trong bãi |
+| | `vessels` | Tàu đang ở cầu có ≥ 1 dòng `RORO_CARGO_DETAILS`; `total` = số dòng chi tiết của chuyến; `discharged`/`loaded` = số xe đã làm (`RORO_QUAYJOB` `DS`/`LD` nối chi tiết); `remaining` = `total` − đã làm (≥ 0) |
+| | `now_occupancy` | kind `gauge`: số xe trong bãi ÷ `roro_yard_capacity` × 100; thiếu sức chứa → null, series `table` vẫn có số xe |
+| | `now_stock_maker` | kind `hbar`, số xe trong bãi theo `Manufacturer` ("Chưa rõ" khi trống) |
+| | `now_compare` | kind `bar` như `opc` (xe/h), `thresholds` = `roro_uph` |
+
+**Id báo cáo và KPI (chốt sau FE, 21/12):** id báo cáo = mã gốc 20.2 thay `.` bằng `_`, có tiền tố module để không trùng giữa 2 module (Yêu thích lưu theo id): `opc_now_vessels`, `opc_now_trucks`, `opc_now_occupancy`, `opc_now_stock_type`, `opc_now_stock_line`, `opc_now_compare_bph`, `opc_now_compare_gate`, `opc_pd_plan`, `opc_pd_lines`, `opc_pd_productivity`, `opc_pd_cy`, `opr_now_vessels`, `opr_now_occupancy`, `opr_now_stock_maker`, `opr_now_compare`, `opr_pd_plan`, `opr_pd_makers`. Mã KPI giữ như bảng trên (`teu_plan`, `now_bph`, …, không trùng giữa 2 module).
+- `opc_now_stock_type`: kind `bar` (không phải `stacked-bar`), series `actual` = số cont theo nhóm; TEU là series `table` (chỉ ở bảng) — không cộng cont với TEU.
+- `plan-vs-actual`: % hoàn thành không vẽ trục phải (một trục giá trị); có ở tooltip, bảng, ô KPI.
+- Tự tải lại 5 phút ở chế độ Hiện tại và Chế độ TV là ngoại lệ có chủ đích của luật "không tự làm mới" trong báo cáo UX mục 4.
+
+**Chi tiết tính (chốt theo code, 21/12):** container chỉ dùng tác nghiệp `DS`/`LD` đã xong (`Job_Status = C`), tàu ở cầu cần ≥ 1 tác nghiệp như vậy; RoRo tính mọi tác nghiệp đã xong, `remaining` = `total` − DS − LD (≥ 0); `opr_pd_makers` theo kỳ ghi nhận, `opc_pd_cy` theo ngày tác nghiệp; kế hoạch không phụ thuộc độ phủ đồng bộ; xe trong cảng thêm `TimeIn ≤ asOf`; BQ tuần/tháng/quý/năm của năng suất tính tới hết ngày `asOf`, của thời gian xe tới giờ `asOf`; `/api/live` dùng chung hạn mức với `/api/dashboard`; KPI có định mức đã nhập: `targetSource = "manual"`, chưa nhập: null; PUT targets không đổi ô nào vẫn ghi 1 dòng nhật ký "Năm N: Không đổi".
+
+**Bộ nhớ tạm (chốt 21/12):** số của `/api/live/*` chỉ đổi khi có lần đồng bộ thành công mới hoặc khi lưu kế hoạch/định mức (20.5). Server tính một lần rồi giữ trong bộ nhớ theo khoá (`lastSyncAt`, phiên bản kế hoạch/định mức); khối nào trả cho ai vẫn lọc theo quyền của từng người như trước (bộ nhớ giữ số đã tính, không giữ response đã lọc). Đổi mốc đồng bộ hoặc lưu kế hoạch → tính lại. Chỉ đúng khi chạy 1 instance (như `AccountLocks`).
+
+Nhật ký: không ghi lần xem (không có số lương, tài chính). Kind mới cho FE: `plan-vs-actual`, `donut`, `bar`, `gauge`. Excel/PDF của thẻ như 17.4; danh sách xe xuất theo đúng cột người xem thấy (không có biển số nếu thiếu `opc.scope.plate`).
+
+### 20.5 Kế hoạch và định mức (nhập tay)
+Bảng `port.OpsTargets` (`Key`, `Year`, `Month`, `Value`, `UpdatedBy`, `UpdatedAt`; duy nhất theo `Key, Year, Month`).
+
+| `Key` | Loại | Đơn vị | Theo |
+|---|---|---|---|
+| `container_teu_plan` | Kế hoạch | TEU | tháng (`Year`, `Month` 1–12) |
+| `roro_units_plan` | Kế hoạch | xe | tháng |
+| `container_bph` | Định mức năng suất container | moves/h | chung (`Year = 0`, `Month = 0`) |
+| `gate_minutes` | Chuẩn thời gian xe qua cảng | phút | chung |
+| `roro_uph` | Định mức năng suất ô tô | xe/h | chung |
+| `roro_yard_capacity` | Sức chứa bãi ô tô | xe | chung |
+
+| Method, path | Quyền | Request | Response |
+|---|---|---|---|
+| `GET /api/targets?year=2026` | `data.targets` | | `{ "year", "plans": { "container_teu_plan": [12 số hoặc null], "roro_units_plan": [...] }, "norms": { "container_bph": n|null, … }, "updatedAt", "updatedBy" }` |
+| `PUT /api/targets` | `data.targets`, XSRF | cùng dạng (một năm) | 200 như GET |
+
+- Validate: số ≥ 0, ≤ 10.000.000, tối đa 2 chữ số thập phân; null = xoá. Sai → 400 `errors.<key>`. Năm 2020–2100.
+- Nhật ký `targets.update` (nhãn "Sửa kế hoạch và định mức"), `detail` ghi các ô đổi (cũ → mới).
+- Số ở màn Điều hành đổi ngay sau khi lưu (không cần đồng bộ).
+- Route FE `/quan-tri/ke-hoach` "Kế hoạch và định mức", cần `data.targets`; trong menu quản trị sau "Đồng bộ".
+
+### 20.6 Route frontend
+| Đường dẫn | Màn | Điều kiện |
+|---|---|---|
+| `/dieu-hanh/container` | Chuyển sang `/dieu-hanh/container/hien-tai` hoặc `/dinh-ky` (màn đầu tiên xem được) | `opc_now` hoặc `opc_period` |
+| `/dieu-hanh/container/hien-tai`, `/dieu-hanh/container/dinh-ky` | Điều hành Container | tab `opc_now`, `opc_period` |
+| `/dieu-hanh/o-to`, `/dieu-hanh/o-to/hien-tai`, `/dieu-hanh/o-to/dinh-ky` | Điều hành Ô tô | tương tự với `opr_*` |
+
+- Thanh trên màn: 2 tab module (Container, Ô tô) chỉ hiện module xem được; công tắc "Hiện tại (Điều hành ngày)" / "Định kỳ" (chỉ hiện chế độ xem được); ở Định kỳ có nút Tuần, Tháng, Quý, Năm; nút **Chế độ TV**: ẩn menu và khung, toàn màn hình, chữ lớn hơn, tự tải lại mỗi 5 phút, `Esc` để thoát.
+- Menu: 2 mục "Điều hành Container", "Điều hành Ô tô" sau "RoRo".
+
+### 20.7 Test bắt buộc (v1.19)
+| # | Test |
+|---|---|
+| 1 | Migration Auth: vai trò có `container.tp_summary.view` nhận đủ `opc.*` và `opc.scope.plate`; `roro.rr_summary.view` nhận `opr.*`; vai trò hệ thống nhận `data.targets`; chạy lại không trùng |
+| 2 | Lọc theo quyền: thiếu mã nào thì khối đó không có trong response (`/api/live/*`, `/api/dashboard/op*_period`); thiếu màn → 403 `forbidden_tab` |
+| 3 | Biển số: không có `opc.scope.plate` → mọi `truckNo` null, `showPlate = false` (kể cả trong Excel) |
+| 4 | Số Hiện tại trên dữ liệu giả: tàu ở cầu, năng suất theo tác nghiệp, xe quá chuẩn, lấp đầy bãi, tồn theo loại/hãng, tàu RoRo `total`/`remaining` đúng như tính tay |
+| 5 | Kế hoạch: phân bổ theo ngày cho tuần cắt ngang 2 tháng; thiếu một tháng → null; % hoàn thành |
+| 6 | `PUT /api/targets`: thiếu quyền 403, thiếu XSRF 400, giá trị sai 400, ghi nhật ký, số ở màn Điều hành đổi ngay |
+| 7 | Chép thô: cột mới có giá trị sau đồng bộ; mốc của 4 bảng được đặt lại để chép lại lịch sử một lần; bảng `BLOCK` chép đủ |

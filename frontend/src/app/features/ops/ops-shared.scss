@@ -1,0 +1,11 @@
+// Phần dùng chung của các khối màn Điều hành (danh sách tàu, xe quá chuẩn): cùng luật với thẻ báo cáo (report-card.scss).
+.card__actions { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
+@media (pointer: coarse) { .card__actions .icon-btn { width: 44px; height: 44px; } }
+.card__foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+.link-btn {
+  min-height: 32px; padding: 0 6px; border: 0; border-radius: 6px; background: none;
+  color: var(--brand-accent); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  &:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+.card.is-target { box-shadow: 0 0 0 2px var(--brand-accent); }
+.table-wrap { overflow-x: auto; }

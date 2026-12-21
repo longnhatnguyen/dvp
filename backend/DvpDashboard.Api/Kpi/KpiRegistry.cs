@@ -79,6 +79,33 @@ public static class KpiRegistry
             "Tổng tiền trước VAT của hoá đơn VAT trong kỳ, bỏ hoá đơn huỷ, ngoại tệ quy đổi theo tỷ giá trên hoá đơn. Chưa đối chiếu kế toán."),
         new("revenue_per_teu", "Doanh thu/TEU", "VND/TEU", Currency, 0, Direction.HigherBetter,
             "Doanh thu ÷ sản lượng TEU."),
+
+        // Điều hành Container, Điều hành Ô tô (contract v1.19 mục 20). Kế hoạch, định mức nhập tay (mục 20.5); chưa nhập thì số là null.
+        new("teu_plan", "Kế hoạch sản lượng", "TEU", Number, 0, Direction.Neutral,
+            "Tổng kế hoạch TEU các tháng của kỳ; tháng chỉ phủ một phần thì phân bổ đều theo ngày. Thiếu kế hoạch của một tháng thì để trống."),
+        new("teu_plan_pct", "Hoàn thành kế hoạch", "%", Percent, 1, Direction.HigherBetter,
+            "Sản lượng TEU ÷ kế hoạch TEU của kỳ × 100."),
+        new("roro_plan", "Kế hoạch số xe", "xe", Number, 0, Direction.Neutral,
+            "Tổng kế hoạch số xe các tháng của kỳ; tháng chỉ phủ một phần thì phân bổ đều theo ngày. Thiếu kế hoạch của một tháng thì để trống."),
+        new("roro_plan_pct", "Hoàn thành kế hoạch", "%", Percent, 1, Direction.HigherBetter,
+            "Số xe RoRo ÷ kế hoạch số xe của kỳ × 100."),
+        new("roro_uph", "Năng suất xe/giờ", "xe/giờ", Number, 1, Direction.HigherBetter,
+            "Mỗi chuyến: số xe đã làm ÷ số giờ từ xe đầu tới xe cuối trong kỳ; gộp các chuyến = tổng xe ÷ tổng giờ. Theo ngày tác nghiệp. "
+            + "Bỏ chuyến dưới 2 xe."),
+        new("roro_yard_avg", "Tồn bãi ô tô bình quân", "xe", Number, 0, Direction.Neutral,
+            "Bình quân theo ngày của số xe trong bãi lúc 23:59 (đã vào bãi, chưa ra)."),
+        new("now_disch_bph", "Năng suất nhập", "moves/giờ", Number, 1, Direction.HigherBetter,
+            "Tàu đang ở cầu: mỗi chuyến, số cont đã dỡ ÷ số giờ từ cont dỡ đầu tới cont dỡ cuối; gộp = tổng cont ÷ tổng giờ."),
+        new("now_load_bph", "Năng suất xuất", "moves/giờ", Number, 1, Direction.HigherBetter,
+            "Tàu đang ở cầu: mỗi chuyến, số cont đã xếp ÷ số giờ từ cont xếp đầu tới cont xếp cuối; gộp = tổng cont ÷ tổng giờ."),
+        new("now_bph", "Năng suất bình quân", "moves/giờ", Number, 1, Direction.HigherBetter,
+            "Tàu đang ở cầu: mỗi chuyến, số cont đã dỡ và xếp ÷ số giờ từ lần đầu tới lần cuối; gộp = tổng cont ÷ tổng giờ."),
+        new("now_truck_minutes", "Thời gian xe qua cảng", "phút", Number, 0, Direction.LowerBetter,
+            "Bình quân từ lúc vào cổng tới lúc ra cổng của các lượt ra cổng trong ngày. Bỏ lượt quá 24 giờ."),
+        new("now_uph", "Năng suất xe/giờ", "xe/giờ", Number, 1, Direction.HigherBetter,
+            "Tàu RoRo đang ở cầu: mỗi chuyến, số xe đã làm ÷ số giờ từ xe đầu tới xe cuối; gộp = tổng xe ÷ tổng giờ."),
+        new("now_yard_units", "Xe trong bãi", "xe", Number, 0, Direction.Neutral,
+            "Số xe đã vào bãi, chưa ra bãi."),
     ];
 
     private static readonly Dictionary<string, KpiDefinition> ByCode = All.ToDictionary(k => k.Code);

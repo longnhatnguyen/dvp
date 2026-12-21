@@ -1,9 +1,12 @@
 import { Routes } from '@angular/router';
-import { adminRoute, anyTabGuard, authGuard, guestGuard, mustChangeGuard, redirectContainer, redirectHome, syncGuard, tabGuard } from './core/auth-guards';
-import { LIVE_TABS } from './core/tabs';
+import {
+  adminRoute, anyTabGuard, authGuard, guestGuard, mustChangeGuard, redirectContainer, redirectHome, redirectOps, syncGuard, tabGuard, targetsGuard,
+} from './core/auth-guards';
+import { FAVORITE_TABS } from './core/tabs';
 import { Shell } from './layout/shell';
 
 const tabPage = () => import('./features/tab-page').then(m => m.TabPage);
+const opsPage = () => import('./features/ops/ops-page').then(m => m.OpsPage);
 const comingSoon = () => import('./features/coming-soon-page').then(m => m.ComingSoonPage);
 
 /** Contract mục 10. */
@@ -36,7 +39,7 @@ export const routes: Routes = [
       {
         path: 'yeu-thich',
         title: 'Yêu thích · Cảng Đình Vũ',
-        canActivate: [anyTabGuard(LIVE_TABS)],
+        canActivate: [anyTabGuard(FAVORITE_TABS)],
         loadComponent: () => import('./features/favorites-page').then(m => m.FavoritesPage),
       },
       // Module Container (Function List): 2 tab con, mỗi tab một endpoint như trước (throughput, operations).
@@ -49,6 +52,13 @@ export const routes: Routes = [
       // Module RoRo (contract v1.7): `GET /api/dashboard/roro`. Route `/roro` (contract ghi `/ro-ro`): giữ `/ro-ro` làm đường dẫn phụ.
       { path: 'roro', title: 'RoRo · Cảng Đình Vũ', data: { tab: 'roro' }, canActivate: [tabGuard('roro')], loadComponent: tabPage },
       { path: 'ro-ro', redirectTo: 'roro' },
+      // Điều hành Container và Điều hành Ô tô (contract v1.19 mục 20.6): Hiện tại (`/api/live`) và Định kỳ (`/api/dashboard`).
+      { path: 'dieu-hanh/container', pathMatch: 'full', redirectTo: redirectOps('opc') },
+      { path: 'dieu-hanh/container/hien-tai', title: 'Hiện tại · Điều hành Container · Cảng Đình Vũ', data: { module: 'opc', mode: 'now' }, canActivate: [tabGuard('opc_now')], loadComponent: opsPage },
+      { path: 'dieu-hanh/container/dinh-ky', title: 'Định kỳ · Điều hành Container · Cảng Đình Vũ', data: { module: 'opc', mode: 'period' }, canActivate: [tabGuard('opc_period')], loadComponent: opsPage },
+      { path: 'dieu-hanh/o-to', pathMatch: 'full', redirectTo: redirectOps('opr') },
+      { path: 'dieu-hanh/o-to/hien-tai', title: 'Hiện tại · Điều hành Ô tô · Cảng Đình Vũ', data: { module: 'opr', mode: 'now' }, canActivate: [tabGuard('opr_now')], loadComponent: opsPage },
+      { path: 'dieu-hanh/o-to/dinh-ky', title: 'Định kỳ · Điều hành Ô tô · Cảng Đình Vũ', data: { module: 'opr', mode: 'period' }, canActivate: [tabGuard('opr_period')], loadComponent: opsPage },
       // Module chưa có dữ liệu: "Đang phát triển".
       // Hàng rời ẩn với mọi người cho tới khi có mã `bulk.*` (contract v1.15 mục 10): link cũ về trang đầu.
       { path: 'hang-roi', redirectTo: '/' },
@@ -69,6 +79,7 @@ export const routes: Routes = [
       { ...adminRoute('audit'), title: 'Nhật ký · Quản trị', loadComponent: () => import('./features/admin/audit-page').then(m => m.AdminAuditPage) },
       { ...adminRoute('settings'), title: 'Cài đặt bảo mật · Quản trị', loadComponent: () => import('./features/admin/settings-page').then(m => m.AdminSettingsPage) },
       { path: 'quan-tri/dong-bo', title: 'Đồng bộ dữ liệu · Quản trị', canActivate: [syncGuard], loadComponent: () => import('./features/sync/sync-runs-page').then(m => m.SyncRunsPage) },
+      { path: 'quan-tri/ke-hoach', title: 'Kế hoạch và định mức · Quản trị', canActivate: [targetsGuard], loadComponent: () => import('./features/ops/targets-page').then(m => m.TargetsPage) },
       { path: 'quan-tri/ky-ghi-nhan', title: 'Kỳ ghi nhận chuyến tàu · Quản trị', canActivate: [syncGuard], loadComponent: () => import('./features/sync/vessels-page').then(m => m.VesselsPage) },
       {
         path: 'khong-co-quyen',

@@ -9,8 +9,15 @@ namespace DvpDashboard.Api.Data.Tos;
 /// <see cref="CoverEnd"/>: <c>to</c> lớn nhất đã đồng bộ thành công, kể cả lần này (≤ <see cref="CopiedThrough"/>); ngày bị dòng sửa muộn
 /// chạm mà sau ngày này thì không tính lại (bản chép của nó chưa đủ, độ phủ cũng chưa tới).
 /// </summary>
+/// <param name="Recopy">(v1.19) Bảng tác nghiệp có dấu chép lại (<see cref="TosRawCopy.RecopyMarkPrefix"/>): bước (a) của bảng đó chép
+/// [<see cref="TosRules.FirstSyncFrom"/>, <see cref="CopiedThrough"/>] thay cho [<see cref="RawFrom"/>, <see cref="RawTo"/>].</param>
 public sealed record StagedCopy(DateOnly From, DateOnly To, DateOnly RawFrom, DateOnly RawTo, DateOnly CopiedThrough, DateOnly CoverEnd,
-    DateTime TosNow);
+    DateTime TosNow, IReadOnlySet<string> Recopy)
+{
+    /// <summary>Khoảng bước (a) của 1 bảng tác nghiệp.</summary>
+    public (DateOnly From, DateOnly To) WindowOf(TosRawTable table) =>
+        Recopy.Contains(table.Name) ? (TosRules.FirstSyncFrom, CopiedThrough) : (RawFrom, RawTo);
+}
 
 /// <summary>
 /// Chép dòng thô TOS về schema <c>tos</c> (contract v1.14 mục 12.1 "Cách chép"). Hai giai đoạn trên cùng 1 kết nối local (bảng tạm sống
@@ -49,6 +56,14 @@ public sealed class TosRawCopy(ITosSource tos)
     /// </summary>
     public const string CopiedThroughMark = "@copiedThrough";
 
+    /// <summary>
+    /// (v1.19 mục 20.1) Dòng <c>tos.SyncWatermark</c> tên <c>@recopy:&lt;bảng&gt;</c>: bảng đó vừa được thêm cột, dòng cũ trong bản chép
+    /// trống cột mới, nên lần đồng bộ thành công kế tiếp chép lại cả lịch sử của bảng (bước a từ FirstSyncFrom tới copiedThrough). Dấu tự
+    /// mất khi lần đó commit (<see cref="ApplyAsync"/> ghi lại cả bảng mốc), lần đồng bộ lỗi thì dấu còn và lần sau làm lại: chép lại đúng
+    /// một lần. Migration <c>OpsDhktV119</c> chép cứng chuỗi này.
+    /// </summary>
+    public const string RecopyMarkPrefix = "@recopy:";
+
     /// <param name="lastTo"><c>to</c> lớn nhất của các lần đồng bộ đã thành công trước lần này; <c>null</c> nếu chưa có.</param>
     public async Task<StagedCopy> StageAsync(SqlConnection local, DateOnly from, DateOnly to, DateOnly? lastTo, CancellationToken ct)
     {
@@ -63,8 +78,11 @@ public sealed class TosRawCopy(ITosSource tos)
             ? (through.AddDays(1) < from ? through.AddDays(1) : from, to)
             : (TosRules.FirstSyncFrom, coverEnd);
         var copiedThrough = copied > rawTo ? copied.Value : rawTo;
+        var recopy = TosRawTables.Dated.Where(t => marks.ContainsKey(RecopyMarkPrefix + t.Name)).Select(t => t.Name)
+            .ToHashSet(StringComparer.Ordinal);
         // Lấy giờ TOS trước khi đọc: dòng sửa trong lúc đang đọc có update_time sau mốc này, lần sau lấy lại.
         var tosNow = await tos.NowAsync(ct);
+        var staged = new StagedCopy(from, to, rawFrom, rawTo, copiedThrough, coverEnd, tosNow, recopy);
 
         await ExecAsync(local, null, $"""
             CREATE TABLE {ContainerDays} (Day date NOT NULL PRIMARY KEY);
@@ -76,7 +94,8 @@ public sealed class TosRawCopy(ITosSource tos)
         {
             await CreateStageAsync(local, table, Window(table), ct);
             await CreateStageAsync(local, table, Changed(table), ct);
-            await CopyAsync(local, TosRawQuery.Window(table, rawFrom, rawTo), Window(table), ct);
+            var (windowFrom, windowTo) = staged.WindowOf(table);
+            await CopyAsync(local, TosRawQuery.Window(table, windowFrom, windowTo), Window(table), ct);
             if (marks.TryGetValue(table.Name, out var mark))
                 await CopyAsync(local, TosRawQuery.Changes(table, mark - Overlap), Changed(table), ct);
             await ExecAsync(local, null, $"""
@@ -84,12 +103,15 @@ public sealed class TosRawCopy(ITosSource tos)
                 CREATE INDEX IX_K ON {Changed(table)} ([{table.Key}]);
                 """, [], ct);
         }
+        // v1.19 mục 20.1: ảnh chụp mọi cont đang ở bãi (DateOut NULL); bộ chép theo DateOut không bao giờ thấy các dòng này.
+        await CreateStageAsync(local, TosRawTables.CntrDetails, OpenStage, ct);
+        await CopyAsync(local, TosRawQuery.OpenRows(TosRawTables.CntrDetails), OpenStage, ct);
         foreach (var table in TosRawTables.Catalogs)
         {
             await CreateStageAsync(local, table, Whole(table), ct);
             await CopyAsync(local, TosRawQuery.Whole(table), Whole(table), ct);
         }
-        return new StagedCopy(from, to, rawFrom, rawTo, copiedThrough, coverEnd, tosNow);
+        return staged;
     }
 
     /// <summary>
@@ -98,19 +120,33 @@ public sealed class TosRawCopy(ITosSource tos)
     /// </summary>
     public static async Task<IReadOnlyList<string>> ApplyAsync(SqlConnection local, SqlTransaction tx, StagedCopy staged, CancellationToken ct)
     {
-        SqlParameter[] Range() =>
-        [
-            DateParameter("@rawFrom", staged.RawFrom.ToDateTime(TimeOnly.MinValue)),
-            DateParameter("@rawToExclusive", staged.RawTo.AddDays(1).ToDateTime(TimeOnly.MinValue)),
-            DateParameter("@from", staged.From.ToDateTime(TimeOnly.MinValue)),
-            DateParameter("@toExclusive", staged.To.AddDays(1).ToDateTime(TimeOnly.MinValue)),
-            DateParameter("@keepFrom", TosRules.FirstSyncFrom.ToDateTime(TimeOnly.MinValue)),
-            DateParameter("@coverEndExclusive", staged.CoverEnd.AddDays(1).ToDateTime(TimeOnly.MinValue)),
-        ];
+        SqlParameter[] Range(TosRawTable? table = null)
+        {
+            var (rawFrom, rawTo) = table is null ? (staged.RawFrom, staged.RawTo) : staged.WindowOf(table);
+            return
+            [
+                DateParameter("@rawFrom", rawFrom.ToDateTime(TimeOnly.MinValue)),
+                DateParameter("@rawToExclusive", rawTo.AddDays(1).ToDateTime(TimeOnly.MinValue)),
+                DateParameter("@from", staged.From.ToDateTime(TimeOnly.MinValue)),
+                DateParameter("@toExclusive", staged.To.AddDays(1).ToDateTime(TimeOnly.MinValue)),
+                DateParameter("@keepFrom", TosRules.FirstSyncFrom.ToDateTime(TimeOnly.MinValue)),
+                DateParameter("@coverEndExclusive", staged.CoverEnd.AddDays(1).ToDateTime(TimeOnly.MinValue)),
+            ];
+        }
 
         // Bảng tác nghiệp trước: ngày tính lại của chi tiết hàng RoRo đổi đọc từ RORO_QUAYJOB đã ghi xong.
         foreach (var table in TosRawTables.Dated)
-            await ExecAsync(local, tx, ApplyDatedSql(table, ExtraDaysOf(table)), Range(), ct);
+            await ExecAsync(local, tx, ApplyDatedSql(table, ExtraDaysOf(table)), Range(table), ct);
+
+        // Ảnh chụp dòng đang mở thay hẳn ảnh cũ. Chạy sau bước theo DateOut: dòng TOS vừa đóng giữa 2 lần đọc đã được ghi theo DateOut thì
+        // bỏ bản mở của nó (NOT EXISTS), để không có 2 dòng cùng khoá.
+        var cntr = TosRawTables.CntrDetails;
+        await ExecAsync(local, tx, $"""
+            DELETE FROM {Raw}.[{cntr.Name}] WHERE [{cntr.BusinessDate}] IS NULL;
+            INSERT INTO {Raw}.[{cntr.Name}] ({cntr.ColumnList})
+            SELECT {cntr.ColumnList} FROM {OpenStage} AS o
+            WHERE NOT EXISTS (SELECT 1 FROM {Raw}.[{cntr.Name}] AS r WHERE r.[{cntr.Key}] = o.[{cntr.Key}]);
+            """, [], ct);
 
         var ships = new List<string>();
         foreach (var table in TosRawTables.Catalogs)
@@ -124,12 +160,15 @@ public sealed class TosRawCopy(ITosSource tos)
                     SELECT b.[{table.Key}] FROM (SELECT {BinColumns(table)} FROM {Raw}.[{table.Name}]
                                                 EXCEPT SELECT {BinColumns(table)} FROM {Whole(table)}) AS b) AS k;
                 """, [], ct);
-            // Chuyến của bản cũ và bản mới của dòng đổi (đọc trước khi thay bản cũ).
-            ships.AddRange(await ReadStringsAsync(local, tx, $"""
-                SELECT t.[ShipKey] FROM {Raw}.[{table.Name}] AS t WHERE {Bin(table.Key, "t")} IN (SELECT kb FROM {diff})
-                UNION
-                SELECT f.[ShipKey] FROM {Whole(table)} AS f WHERE {Bin(table.Key, "f")} IN (SELECT kb FROM {diff});
-                """, ct));
+            // Chuyến của bản cũ và bản mới của dòng đổi (đọc trước khi thay bản cũ). BLOCK (v1.19) không gắn chuyến nào.
+            if (table.Columns.Contains("ShipKey"))
+            {
+                ships.AddRange(await ReadStringsAsync(local, tx, $"""
+                    SELECT t.[ShipKey] FROM {Raw}.[{table.Name}] AS t WHERE {Bin(table.Key, "t")} IN (SELECT kb FROM {diff})
+                    UNION
+                    SELECT f.[ShipKey] FROM {Whole(table)} AS f WHERE {Bin(table.Key, "f")} IN (SELECT kb FROM {diff});
+                    """, ct));
+            }
             if (table == TosRawTables.RoroCargo)
                 await ExecAsync(local, tx, $"""
                     INSERT INTO {RoroDays} (Day)
@@ -209,14 +248,18 @@ public sealed class TosRawCopy(ITosSource tos)
     private static string Whole(TosRawTable t) => $"#F_{t.Name}";
     private static string Diff(TosRawTable t) => $"#D_{t.Name}";
 
+    /// <summary>(v1.19) Bảng tạm ảnh chụp cont đang mở của CNTR_DETAILS.</summary>
+    private const string OpenStage = "#O_CNTR_DETAILS";
+
     /// <summary>
     /// So theo từng byte, không theo collation: cột chuỗi của TOS không phân biệt hoa thường nên so thường bỏ qua dòng chỉ đổi hoa thường
     /// (ví dụ ShipID), và bản chép sẽ giữ cách viết cũ mãi.
     /// </summary>
-    private static string Bin(string column, string? alias = null) =>
-        $"CAST({(alias is null ? "" : alias + ".")}[{column}] AS varbinary(200))";
+    private static string Bin(string column, string? alias = null, int bytes = 200) =>
+        $"CAST({(alias is null ? "" : alias + ".")}[{column}] AS varbinary({bytes}))";
 
-    private static string BinColumns(TosRawTable t) => string.Join(", ", t.Columns.Select(c => $"{Bin(c)} AS [{c}]"));
+    /// <summary>So cả dòng: 8000 byte đủ cho cột chuỗi dài nhất (v1.19 <c>Manufacturer</c> nvarchar(2019)); 200 byte sẽ cắt mất phần sau.</summary>
+    private static string BinColumns(TosRawTable t) => string.Join(", ", t.Columns.Select(c => $"{Bin(c, bytes: 8000)} AS [{c}]"));
 
     private static async Task CreateStageAsync(SqlConnection local, TosRawTable table, string stage, CancellationToken ct) =>
         await ExecAsync(local, null, $"SELECT TOP 0 {table.ColumnList} INTO {stage} FROM {Raw}.[{table.Name}];", [], ct);

@@ -34,7 +34,7 @@ public sealed class SqlTosSource(IConfiguration config) : ITosSource
     public async Task<TosRows> ReadAsync(TosRawQuery query, CancellationToken ct)
     {
         var table = query.Table;
-        if ((query.From is not null || query.ToExclusive is not null) && table.BusinessDate is null)
+        if ((query.From is not null || query.ToExclusive is not null || query.Open) && table.BusinessDate is null)
             throw new InvalidOperationException($"Bảng {table.Name} không có ngày nghiệp vụ.");
         // Tên bảng, tên cột là hằng trong TosRawTables, không lấy từ đầu vào ngoài; giá trị lọc đi qua tham số.
         var where = new List<string>();
@@ -54,6 +54,7 @@ public sealed class SqlTosSource(IConfiguration config) : ITosSource
                 where.Add($"[{table.BusinessDate}] < @toExclusive");
                 command.Parameters.Add(new SqlParameter("@toExclusive", SqlDbType.DateTime) { Value = toExclusive });
             }
+            if (query.Open) where.Add($"[{table.BusinessDate}] IS NULL");
             if (query.ChangedAfter is { } after)
             {
                 where.Add($"[{TosRawTables.UpdateTime}] > @changedAfter");

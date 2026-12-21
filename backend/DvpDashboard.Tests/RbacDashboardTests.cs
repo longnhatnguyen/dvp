@@ -129,11 +129,14 @@ public sealed class RbacDashboardTests(SyncedPortFixture fixture) : IClassFixtur
         await admin.LoginAsync(Demo.Admin, fixture.DemoPassword);
         var tree = await admin.GetObjectAsync("/api/admin/permissions");
         var screens = Json.Objects(tree["modules"]).SelectMany(m => Json.Objects(m["screens"])).ToList();
-        string ReportId(JsonObject node) => ((string)node["code"]!).Split('.')[1];
+        // v1.19: id thẻ của 2 module Điều hành = mã gốc thay "." bằng "_" (opc.pd_plan → opc_pd_plan), module cũ = phần sau module.
+        string ReportId(JsonObject node) => (string)node["code"]! is var code && code.StartsWith("op", StringComparison.Ordinal) && code[3] == '.'
+            ? code.Replace('.', '_') : code.Split('.')[1];
 
         using var bgd = new ApiSession(fixture.Factory);
         await bgd.LoginAsync(Demo.Bgd, fixture.DemoPassword);
-        foreach (var tab in Demo.Tabs)
+        // Màn Hiện tại (live) có khối riêng (vessels, trucks) và thẻ so sánh tách 2 id: kiểm ở OpsLiveTests.
+        foreach (var tab in Demo.DashboardTabs)
         {
             var (dashboard, _) = await DashboardAsync(bgd, tab);
             var expected = tab == "overview"

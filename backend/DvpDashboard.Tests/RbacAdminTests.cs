@@ -22,7 +22,7 @@ public sealed class RbacAdminTests(DvpApiFactory factory, ITestOutputHelper outp
         Assert.Equal(["view", "export", "detail"], Json.Objects(tree["actions"]).Select(a => (string)a["code"]!));
         Assert.Equal("coming_soon", (string?)Json.Objects(tree["actions"]).Single(a => (string?)a["code"] == "detail")["status"]);
         var modules = Json.Objects(tree["modules"]).ToList();
-        Assert.Equal(["container", "roro", "bulk", "finance", "hr"], modules.Select(m => (string)m["code"]!));
+        Assert.Equal(["container", "roro", "opc", "opr", "bulk", "finance", "hr"], modules.Select(m => (string)m["code"]!));
         var bulk = modules.Single(m => (string?)m["code"] == "bulk");
         Assert.Equal("coming_soon", (string?)bulk["status"]);
         Assert.Empty(Json.Objects(bulk["screens"]));
@@ -31,7 +31,7 @@ public sealed class RbacAdminTests(DvpApiFactory factory, ITestOutputHelper outp
 
         var leaves = Leaves(tree).ToList();
         Assert.Equal(Rbac.All, leaves);
-        Assert.Equal(52, leaves.Count);
+        Assert.Equal(90, leaves.Count);
         Assert.DoesNotContain(leaves, c => c.StartsWith("bulk", StringComparison.Ordinal));
         // Bất biến của luật chống leo thang: chỉ 6 mã quản trị (v1.16) bắt đầu bằng "admin:".
         Assert.Equal(Rbac.AdminCodes, leaves.Where(c => c.StartsWith("admin:", StringComparison.Ordinal)));
@@ -140,7 +140,7 @@ public sealed class RbacAdminTests(DvpApiFactory factory, ITestOutputHelper outp
         }
     }
 
-    /// <summary>Test bắt buộc #11: tài khoản có cả 52 mã (v1.16), tổng độ dài header Set-Cookie sau đăng nhập dưới 8 KB.</summary>
+    /// <summary>Test bắt buộc #11: tài khoản có cả 90 mã (v1.19), tổng độ dài header Set-Cookie sau đăng nhập dưới 8 KB.</summary>
     [Fact]
     public async Task Session_cookie_with_every_permission_stays_small()
     {

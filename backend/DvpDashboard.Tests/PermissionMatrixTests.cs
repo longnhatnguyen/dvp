@@ -39,7 +39,7 @@ public sealed class PermissionMatrixTests(DvpApiFactory factory) : IClassFixture
 
         foreach (var tab in Demo.Tabs)
         {
-            using var response = await session.GetAsync($"/api/dashboard/{tab}?{Demo.Nov2026}");
+            using var response = await session.GetAsync(Demo.Url(tab));
             if (expected.Tabs.Contains(tab))
             {
                 await Expect.Status(response, HttpStatusCode.OK);

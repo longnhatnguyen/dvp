@@ -2,8 +2,13 @@
   [attr.aria-labelledby]="report().id + '-title'" [attr.aria-busy]="loading() || null">
   <header class="card__head">
     <div class="card__titles">
-      <h2 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (ranked()) {<span class="card__scope"> (Top 5)</span>}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}</h2>
-      @if (report().subtitle) { <p class="card__subtitle">{{ report().subtitle }}</p> }
+      <h2 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (topN()) {<span class="card__scope"> (Top 5)</span>}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}</h2>
+      @if (meta()) { <p class="card__subtitle">{{ meta() }}</p> }
+      @if (lead(); as l) {
+        @if (!loading()) {
+          <p class="card__lead"><b class="card__lead-value">{{ l.text }}</b>@if (l.delta) {<span class="card__lead-delta" [attr.data-tone]="l.tone">@if (l.tone === 'good') {<span aria-hidden="true">▲ </span>} @else if (l.tone === 'bad') {<span aria-hidden="true">▼ </span>}{{ l.delta }}</span>}</p>
+        }
+      }
     </div>
     <div class="card__actions">
       <ng-content select="[cardTools]" />
@@ -41,7 +46,7 @@
     </div>
   </header>
 
-  @if (report().note; as note) {
+  @if (!isCompare() && report().note; as note) {
     <p class="card__note"><app-icon name="info" [size]="14" />{{ note }}</p>
   }
 
@@ -106,17 +111,22 @@
   @if (view() === 'chart' && report().thresholds?.length && !ranked()) {
     <ul class="thresholds" aria-label="Ngưỡng tham chiếu">
       @for (t of report().thresholds ?? []; track t.label) {
-        <li><span class="thresholds__line" [class]="'thresholds__line thresholds__line--' + t.severity"></span>{{ t.label }}</li>
+        <li><span class="thresholds__line" [class]="'thresholds__line thresholds__line--' + (t.severity ?? 'target')"></span>{{ t.label }}</li>
       }
     </ul>
   }
-  @if (report().kind === 'segments') {
+  @if (report().kind === 'gauge') {
+    <app-report-meter [report]="report()" [missingText]="report().id.startsWith('opr_') ? 'Chưa có tỷ lệ: chưa nhập sức chứa bãi' : 'Chưa có tỷ lệ: chưa có số liệu bãi'" />
+  } @else if (report().kind === 'segments') {
     <app-report-segments [groups]="report().groups ?? []" />
   } @else if (ranked()) {
     <app-report-rank [report]="report()" [all]="big" />
   } @else if (option(); as opt) {
     <div class="chart" [appEchart]="opt" [style.height]="big ? 'min(60vh, 560px)' : chartCss()" role="img"
       [attr.aria-label]="report().title + '. Xem bảng số liệu để đọc số chi tiết.'"></div>
+  }
+  @if (targetGap(); as g) {
+    <p class="card__gap card__gap--target">{{ g }}@if (targetLink() && isCompare()) { · <a [routerLink]="targetLink()">Nhập định mức</a>}</p>
   }
   @if (missing(); as m) {
     <p class="card__gap"><span class="card__gap-swatch" aria-hidden="true"></span>TOS chưa có hoặc chưa đồng bộ đủ {{ axisWord() }} này.</p>

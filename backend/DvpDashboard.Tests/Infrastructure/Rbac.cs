@@ -26,6 +26,27 @@ public static class Rbac
         ("roro.rr_calls", "roro", true),
         ("roro.rr_mix", "roro", true),
         ("roro.rr_operators", "roro", true),
+        // v1.19 mục 20.2.
+        ("opc.now_summary", "opc_now", false),
+        ("opc.now_vessels", "opc_now", true),
+        ("opc.now_compare", "opc_now", true),
+        ("opc.now_trucks", "opc_now", true),
+        ("opc.now_occupancy", "opc_now", true),
+        ("opc.now_stock_type", "opc_now", true),
+        ("opc.now_stock_line", "opc_now", true),
+        ("opc.pd_summary", "opc_period", false),
+        ("opc.pd_plan", "opc_period", true),
+        ("opc.pd_lines", "opc_period", true),
+        ("opc.pd_productivity", "opc_period", true),
+        ("opc.pd_cy", "opc_period", true),
+        ("opr.now_summary", "opr_now", false),
+        ("opr.now_vessels", "opr_now", true),
+        ("opr.now_occupancy", "opr_now", true),
+        ("opr.now_stock_maker", "opr_now", true),
+        ("opr.now_compare", "opr_now", true),
+        ("opr.pd_summary", "opr_period", false),
+        ("opr.pd_plan", "opr_period", true),
+        ("opr.pd_makers", "opr_period", true),
         ("finance.fn_summary", "finance", false),
         ("finance.fn_revenue", "finance", true),
         ("finance.fn_unit", "finance", true),
@@ -37,14 +58,19 @@ public static class Rbac
     public const string ScopeAll = "hr.scope.all";
     public const string ScopeOwn = "hr.scope.own";
     public const string DataSync = "data.sync";
+    /// <summary>(v1.19) Xem biển số xe (nhóm Điều hành Container, sau các nút opc).</summary>
+    public const string OpcScopePlate = "opc.scope.plate";
+    /// <summary>(v1.19) Kế hoạch và định mức (nhóm Dữ liệu, sau data.sync).</summary>
+    public const string DataTargets = "data.targets";
     /// <summary>(v1.16 mục 18.6) 6 mã quản trị, 3 mã cuối mới.</summary>
     public static readonly string[] AdminCodes = ["admin:users", "admin:roles", "admin:audit", "admin:settings", "admin:org", "admin:groups"];
 
-    /// <summary>52 mã theo thứ tự danh mục (contract mục 4.1, 6; v1.16 mục 18.6).</summary>
+    /// <summary>90 mã theo thứ tự danh mục (contract mục 4.1, 6; v1.16 mục 18.6; v1.19 mục 20.2): mã ngoài cây đi sau nút của module/nhóm nó.</summary>
     public static readonly string[] All =
     [
-        .. Reports.SelectMany(Leaves),
-        ScopeAll, ScopeOwn, DataSync, .. AdminCodes,
+        .. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("opc."), OpcScopePlate, .. LeavesOf("opr."),
+        .. LeavesOf("finance."), .. LeavesOf("hr."),
+        ScopeAll, ScopeOwn, DataSync, DataTargets, .. AdminCodes,
     ];
 
     /// <summary>Mọi mã view và export của các nút có mã gốc bắt đầu bằng <paramref name="prefix"/>.</summary>
@@ -62,6 +88,9 @@ public static class Rbac
         "op_productivity", "op_vessel_time", "op_occupancy", "op_dwell", "op_truck",
         "rr_units", "rr_tonnes", "rr_calls", "rr_mix", "rr_operators",
         "fn_revenue", "fn_unit", "wf_productivity", "wf_headcount",
+        "opc_now_vessels", "opc_now_trucks", "opc_now_occupancy", "opc_now_stock_type", "opc_now_stock_line", "opc_now_compare_bph",
+        "opc_now_compare_gate", "opc_pd_plan", "opc_pd_lines", "opc_pd_productivity", "opc_pd_cy",
+        "opr_now_vessels", "opr_now_occupancy", "opr_now_stock_maker", "opr_now_compare", "opr_pd_plan", "opr_pd_makers",
     ];
 
     public static readonly string[] KpiCodes =
@@ -70,6 +99,8 @@ public static class Rbac
         "bph", "port_stay", "berth_occupancy", "dwell_time", "truck_turnaround",
         "roro_units", "roro_tonnes", "roro_calls", "roro_units_per_call",
         "revenue", "revenue_per_teu", "headcount", "teu_per_worker",
+        "teu_plan", "teu_plan_pct", "roro_plan", "roro_plan_pct", "roro_uph", "roro_yard_avg",
+        "now_disch_bph", "now_load_bph", "now_bph", "now_truck_minutes", "now_uph", "now_yard_units",
     ];
 
     /// <summary>Tạo vai trò đúng các quyền đã cho, tạo tài khoản giữ vai trò đó rồi đổi mật khẩu tạm; trả phiên của tài khoản.</summary>

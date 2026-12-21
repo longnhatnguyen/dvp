@@ -93,7 +93,7 @@ public sealed class ApiKeyTests(ApiKeyFactory factory) : IClassFixture<ApiKeyFac
         }
         foreach (var tab in Demo.Tabs)
         {
-            using var dashboard = await client.GetAsync($"/api/dashboard/{tab}?{Demo.Nov2026}");
+            using var dashboard = await client.GetAsync(Demo.Url(tab));
             await Expect.Status(dashboard, HttpStatusCode.OK);
         }
         using (var sync = await client.PostAsJsonAsync("/api/sync/tos", new { from = "2026-11-01", to = "2026-11-30" }))

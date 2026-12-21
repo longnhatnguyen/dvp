@@ -10,6 +10,10 @@ import { Icon } from './icon';
 import { PersonalData } from '../core/personal';
 import { PrintService } from './print';
 import { RANK_NOUN, ReportRank } from './report-rank';
+import { ReportMeter } from './report-meter';
+import { compareLead, isCompareReport } from '../features/ops/ops-rules';
+import { formatValue } from '../core/format';
+import { RouterLink } from '@angular/router';
 import { ReportSegments } from './report-segments';
 import { TOP_N, axisUnit, collapseRanked, isRanked, missingLabel, rankWithOther } from './report-rules';
 import { DEPT_REPORT_ID, TableModel, buildTable, toSheet } from './report-table';
@@ -25,7 +29,7 @@ const INLINE_TABLE_ROWS = 12;
  */
 @Component({
   selector: 'app-report-card',
-  imports: [Echart, Icon, NgTemplateOutlet, ReportRank, ReportSegments],
+  imports: [Echart, Icon, NgTemplateOutlet, ReportMeter, ReportRank, ReportSegments, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './report-card.html',
   styleUrl: './report-card.scss',
@@ -48,6 +52,8 @@ export class ReportCard {
   readonly source = input<string | null>(null);
   /** Nhãn kỳ so sánh của màn (contract v1.7 `compareLabel`), ghi vào file Excel. */
   readonly compareLabel = input<string | null>(null);
+  /** Link tới màn nhập kế hoạch và định mức, kèm dòng "Chưa nhập định mức" (chỉ khi người xem sửa được). */
+  readonly targetLink = input<string | null>(null);
 
   private readonly theme = inject(ThemeService);
   private readonly auth = inject(AuthService);
@@ -83,7 +89,34 @@ export class ReportCard {
   /** Nút tải Excel chỉ hiện khi có quyền xuất (`report.actions` có "export", contract v1.9 mục 8). */
   protected readonly canExport = computed(() => canExport(this.report()));
   protected readonly ranked = computed(() => isRanked(this.report()));
+  /** "(Top 5)" sau tiêu đề chỉ khi thực sự có phần bị gộp vào "Khác". */
+  protected readonly topN = computed(() => this.ranked() && this.report().categories.length > TOP_N + 1);
+  /**
+   * Thiếu số nhập tay (contract v1.19 mục 20.5): biểu đồ kế hoạch mà mọi ô kế hoạch null, hoặc cột so định mức mà
+   * không có đường định mức. Ghi rõ dưới biểu đồ thay cho vẽ 0 giả.
+   */
+  protected readonly targetGap = computed(() => {
+    const r = this.report();
+    if (r.kind === 'plan-vs-actual' && !r.series.some(s => s.role === 'plan' && s.data.some(v => v != null))) return 'Chưa nhập kế hoạch';
+    if (isCompareReport(r.id) && !r.thresholds?.length) return 'Chưa nhập định mức';
+    return null;
+  });
   protected readonly missing = computed(() => missingLabel(this.report()));
+
+  /** Thẻ so sánh hiện tại và bình quân (20.4): dòng chốt số to dưới tiêu đề, phụ đề và ghi chú gộp một dòng. */
+  protected readonly isCompare = computed(() => isCompareReport(this.report().id));
+  protected readonly lead = computed(() => {
+    if (!this.isCompare()) return null;
+    const r = this.report();
+    const l = compareLead(r);
+    return { ...l, text: l.value == null ? 'Chưa có số' : formatValue(l.value, r.format, r.decimals, r.unit) };
+  });
+  protected readonly meta = computed(() => {
+    const r = this.report();
+    if (!this.isCompare()) return r.subtitle;
+    const note = r.note?.replace(/^Bình quân tính /, 'bình quân tính ').replace(/\.$/, '');
+    return [r.unit, note].filter(Boolean).join(' · ');
+  });
   /** "ngày" hoặc "tháng" theo trục của biểu đồ. */
   protected readonly axisWord = computed(() => axisUnit(this.report()));
 

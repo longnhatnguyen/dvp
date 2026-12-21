@@ -51,6 +51,35 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.ToTable("Departments", "port");
                 });
 
+            modelBuilder.Entity("DvpDashboard.Api.Data.OpsTarget", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Key", "Year", "Month");
+
+                    b.ToTable("OpsTargets", "port");
+                });
+
             modelBuilder.Entity("DvpDashboard.Api.Data.Tos.ContainerDaily", b =>
                 {
                     b.Property<long>("Id")
@@ -358,11 +387,63 @@ namespace DvpDashboard.Api.Migrations.Port
                         });
                 });
 
+            modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosBlockRow", b =>
+                {
+                    b.Property<Guid>("RowGuid")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("rowguid");
+
+                    b.Property<string>("Block")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("BLOCK")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<decimal?>("Capacity")
+                        .HasColumnType("numeric(10, 0)")
+                        .HasColumnName("CAPACITY");
+
+                    b.Property<bool>("IsVirtual")
+                        .HasColumnType("bit")
+                        .HasColumnName("IS_VIRTUAL");
+
+                    b.Property<decimal?>("RfPlugNo")
+                        .HasColumnType("numeric(5, 0)")
+                        .HasColumnName("RFPLUG_NO");
+
+                    b.Property<DateTime?>("UpdateTime")
+                        .HasColumnType("datetime")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("RowGuid");
+
+                    b.ToTable("BLOCK", "tos");
+                });
+
             modelBuilder.Entity("DvpDashboard.Api.Data.Tos.TosCntrDetailsRow", b =>
                 {
                     b.Property<decimal>("Id")
                         .HasColumnType("numeric(18, 0)")
                         .HasColumnName("ID");
+
+                    b.Property<string>("CBlock")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("cBlock")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CargoType")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)")
+                        .HasColumnName("CARGO_TYPE")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CntrNo")
+                        .HasMaxLength(15)
+                        .HasColumnType("nvarchar(15)")
+                        .HasColumnName("CntrNo")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<DateTime?>("DateIn")
                         .HasColumnType("datetime")
@@ -371,6 +452,24 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.Property<DateTime?>("DateOut")
                         .HasColumnType("datetime")
                         .HasColumnName("DateOut");
+
+                    b.Property<string>("IsoSztp")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)")
+                        .HasColumnName("ISO_SZTP")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("OprId")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("OprID")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(1)
+                        .HasColumnType("nvarchar(1)")
+                        .HasColumnName("Status")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<DateTime?>("UpdateTime")
                         .HasColumnType("datetime")
@@ -389,6 +488,48 @@ namespace DvpDashboard.Api.Migrations.Port
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("rowguid");
 
+                    b.Property<string>("CBay")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("cBay")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CBlock")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("cBlock")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CRow")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("cRow")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CTier")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)")
+                        .HasColumnName("cTier")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CjModeCd")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)")
+                        .HasColumnName("CJMode_CD")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("CntrNo")
+                        .HasMaxLength(11)
+                        .HasColumnType("nvarchar(11)")
+                        .HasColumnName("CntrNo")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("EquNo")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("EQU_NO")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
                     b.Property<DateTime?>("TimeIn")
                         .HasColumnType("datetime")
                         .HasColumnName("TimeIn");
@@ -397,6 +538,12 @@ namespace DvpDashboard.Api.Migrations.Port
                         .HasColumnType("datetime")
                         .HasColumnName("TimeOut");
 
+                    b.Property<string>("TruckNo")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("TruckNo")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
                     b.Property<DateTime?>("UpdateTime")
                         .HasColumnType("datetime")
                         .HasColumnName("update_time");
@@ -404,6 +551,8 @@ namespace DvpDashboard.Api.Migrations.Port
                     b.HasKey("RowGuid");
 
                     b.HasIndex("TimeIn");
+
+                    b.HasIndex("TimeOut");
 
                     b.ToTable("GATE_MONITOR", "tos");
                 });
@@ -419,6 +568,12 @@ namespace DvpDashboard.Api.Migrations.Port
                         .HasMaxLength(1)
                         .HasColumnType("nvarchar(1)")
                         .HasColumnName("CntrClass")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<string>("DMethodCd")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("DMethod_CD")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<DateTime?>("Fdate")
@@ -456,6 +611,10 @@ namespace DvpDashboard.Api.Migrations.Port
                         .HasColumnName("ShipKey")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
+                    b.Property<DateTime?>("StartDate")
+                        .HasColumnType("datetime")
+                        .HasColumnName("StartDate");
+
                     b.Property<string>("Status")
                         .HasMaxLength(1)
                         .HasColumnType("nvarchar(1)")
@@ -470,9 +629,11 @@ namespace DvpDashboard.Api.Migrations.Port
 
                     b.HasIndex("Fdate");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Fdate"), new[] { "ShipKey", "JobTypeRf", "JobStatus", "DMethodCd" });
+
                     b.HasIndex("ShipKey", "Fdate");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ShipKey", "Fdate"), new[] { "JobStatus" });
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ShipKey", "Fdate"), new[] { "JobStatus", "JobTypeRf" });
 
                     b.ToTable("QUAYJOB", "tos");
                 });
@@ -488,6 +649,20 @@ namespace DvpDashboard.Api.Migrations.Port
                         .HasMaxLength(1)
                         .HasColumnType("nvarchar(1)")
                         .HasColumnName("CargoClass")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<DateTime?>("DateIn")
+                        .HasColumnType("datetime")
+                        .HasColumnName("DateIn");
+
+                    b.Property<DateTime?>("DateOut")
+                        .HasColumnType("datetime")
+                        .HasColumnName("DateOut");
+
+                    b.Property<string>("Manufacturer")
+                        .HasMaxLength(2019)
+                        .HasColumnType("nvarchar(2019)")
+                        .HasColumnName("Manufacturer")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
 
                     b.Property<string>("OprId")
@@ -596,6 +771,18 @@ namespace DvpDashboard.Api.Migrations.Port
                         .HasColumnType("nvarchar(10)")
                         .HasColumnName("BERTH_NO")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<decimal?>("DisQty")
+                        .HasColumnType("numeric(10, 0)")
+                        .HasColumnName("DIS_QTY");
+
+                    b.Property<DateTime?>("Etc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("ETC");
+
+                    b.Property<decimal?>("LoadQty")
+                        .HasColumnType("numeric(10, 0)")
+                        .HasColumnName("LOAD_QTY");
 
                     b.Property<string>("OprCd")
                         .HasMaxLength(10)

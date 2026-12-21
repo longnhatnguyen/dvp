@@ -30,36 +30,36 @@ const see = (roleIds: string[], dept: string | null) => computeVisibility(permis
 // Contract mục 9, cột "Thấy" (v1.7: Khai thác có thêm RoRo). Thứ tự màn theo mục 4.2.
 describe('6 tài khoản demo khớp cột "Thấy" của contract mục 9', () => {
   it('admin: chỉ các trang quản trị', () => {
-    deepStrictEqual(see(['qtht'], null), { tabs: [], modules: [], workforceScope: null, admin: ['users', 'roles', 'audit'], needsDepartment: false, sync: true });
+    deepStrictEqual(see(['qtht'], null), { tabs: [], modules: [], workforceScope: null, admin: ['users', 'roles', 'audit'], needsDepartment: false, sync: true, targets: false });
   });
   it('bgd: 5 màn, lương mọi phòng', () => {
     deepStrictEqual(see(['bgd'], null), {
-      tabs: ['overview', 'throughput', 'roro', 'operations', 'workforce', 'finance'], modules: ['container', 'roro', 'finance', 'hr'], workforceScope: 'all', admin: [], needsDepartment: false, sync: false,
+      tabs: ['overview', 'throughput', 'roro', 'operations', 'workforce', 'finance'], modules: ['container', 'roro', 'finance', 'hr'], workforceScope: 'all', admin: [], needsDepartment: false, sync: false, targets: false,
     });
   });
   it('tp.khaithac: overview, throughput, operations, workforce (KTCT)', () => {
     deepStrictEqual(see(['khaithac', 'tdv'], 'KTCT'), {
-      tabs: ['overview', 'throughput', 'roro', 'operations', 'workforce'], modules: ['container', 'roro', 'hr'], workforceScope: 'own', admin: [], needsDepartment: false, sync: false,
+      tabs: ['overview', 'throughput', 'roro', 'operations', 'workforce'], modules: ['container', 'roro', 'hr'], workforceScope: 'own', admin: [], needsDepartment: false, sync: false, targets: false,
     });
   });
   it('tp.kythuat: overview, operations, workforce (KTVT)', () => {
     deepStrictEqual(see(['ktcg', 'tdv'], 'KTVT'), {
-      tabs: ['overview', 'operations', 'workforce'], modules: ['container', 'hr'], workforceScope: 'own', admin: [], needsDepartment: false, sync: false,
+      tabs: ['overview', 'operations', 'workforce'], modules: ['container', 'hr'], workforceScope: 'own', admin: [], needsDepartment: false, sync: false, targets: false,
     });
   });
   it('tp.taichinh: overview, finance, workforce (TCKT)', () => {
     deepStrictEqual(see(['tckt', 'tdv'], 'TCKT'), {
-      tabs: ['overview', 'workforce', 'finance'], modules: ['finance', 'hr'], workforceScope: 'own', admin: [], needsDepartment: false, sync: false,
+      tabs: ['overview', 'workforce', 'finance'], modules: ['finance', 'hr'], workforceScope: 'own', admin: [], needsDepartment: false, sync: false, targets: false,
     });
   });
   it('nhansu: overview, workforce (mọi phòng)', () => {
-    deepStrictEqual(see(['nhansu'], 'HCNS'), { tabs: ['overview', 'workforce'], modules: ['hr'], workforceScope: 'all', admin: [], needsDepartment: false, sync: false });
+    deepStrictEqual(see(['nhansu'], 'HCNS'), { tabs: ['overview', 'workforce'], modules: ['hr'], workforceScope: 'all', admin: [], needsDepartment: false, sync: false, targets: false });
   });
 });
 
 describe('quy tắc biên của contract mục 4', () => {
   it('"chỉ phòng mình" mà chưa có phòng: không thấy Nhân sự, không có Tổng quan, báo cần phòng ban', () => {
-    deepStrictEqual(see(['tdv'], null), { tabs: [], modules: [], workforceScope: null, admin: [], needsDepartment: true, sync: false });
+    deepStrictEqual(see(['tdv'], null), { tabs: [], modules: [], workforceScope: null, admin: [], needsDepartment: true, sync: false, targets: false });
   });
   it('có cả all và own: phạm vi là all, nhưng vẫn cần phòng ban như server validate', () => {
     const v = see(['nhansu', 'tdv'], null);
@@ -69,11 +69,11 @@ describe('quy tắc biên của contract mục 4', () => {
   });
   it('có cả all và own, đã có phòng ban: phạm vi vẫn là all, không báo cần phòng ban', () => {
     deepStrictEqual(see(['nhansu', 'tdv'], 'KTVT'), {
-      tabs: ['overview', 'workforce'], modules: ['hr'], workforceScope: 'all', admin: [], needsDepartment: false, sync: false,
+      tabs: ['overview', 'workforce'], modules: ['hr'], workforceScope: 'all', admin: [], needsDepartment: false, sync: false, targets: false,
     });
   });
   it('không vai trò nào: không thấy gì', () => {
-    deepStrictEqual(see([], 'KTVT'), { tabs: [], modules: [], workforceScope: null, admin: [], needsDepartment: false, sync: false });
+    deepStrictEqual(see([], 'KTVT'), { tabs: [], modules: [], workforceScope: null, admin: [], needsDepartment: false, sync: false, targets: false });
   });
   it('vai trò không tồn tại thì bị bỏ qua', () => {
     deepStrictEqual(see(['khong-co'], null).tabs, []);

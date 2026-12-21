@@ -1,12 +1,13 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject } from '@angular/core';
+import { httpResource } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal } from '@angular/core';
 import { AuthService } from '../core/auth';
 import { errorKind, toProblem, visibleTabs } from '../core/auth-rules';
 import { DashboardState } from '../core/dashboard-state';
-import { exportSourceText, lastSyncText } from '../core/data-source';
-import { Dashboard, Report, TabId } from '../core/models';
+import { exportSourceText, lastSyncText, vnDateTime } from '../core/data-source';
+import { Dashboard, LiveDto, Report, TabId } from '../core/models';
 import { PersonalData } from '../core/personal';
 import { favoriteTabs, pickFavorites } from '../core/personal-rules';
-import { LIVE_TABS, TABS } from '../core/tabs';
+import { FAVORITE_TABS, LIVE_NOW_TABS, TABS } from '../core/tabs';
 import { Icon } from '../shared/icon';
 import { LoadState, PageState } from '../shared/page-state';
 import { ReportCard } from '../shared/report-card';
@@ -87,15 +88,34 @@ export class FavoritesPage {
   private readonly injector = inject(Injector);
 
   /** Tab số liệu được mở. */
-  private readonly allowed = computed(() => visibleTabs(this.auth.me()).filter(t => LIVE_TABS.includes(t)));
+  private readonly allowed = computed(() => visibleTabs(this.auth.me()).filter(t => FAVORITE_TABS.includes(t)));
   /** Tab cần gọi: có báo cáo yêu thích và được mở. */
   private readonly tabs = computed(() => favoriteTabs(this.personal.favoriteIds(), this.allowed()));
 
   /** Mỗi tab số liệu một nguồn; tab không cần thì không gọi API. */
-  private readonly slots = LIVE_TABS.map(tab => ({
+  private readonly slots = FAVORITE_TABS.map(tab => ({
     tab,
-    dash: this.state.dashboard(computed(() => (this.tabs().includes(tab) ? tab : null))),
+    live: LIVE_NOW_TABS.includes(tab),
+    dash: LIVE_NOW_TABS.includes(tab) ? this.liveSlot(tab) : this.state.dashboard(computed(() => (this.tabs().includes(tab) ? tab : null))),
   }));
+
+  /**
+   * Màn Hiện tại (v1.19 mục 20.4): `GET /api/live/{tab}`, không theo kỳ. Đưa về cùng dạng với dashboard để dùng chung
+   * thẻ: không có kỳ, không có so sánh; `dataAsOf` là giờ số liệu. 401/403 thì xoá số như DashboardState.
+   */
+  private liveSlot(tab: TabId) {
+    const res = httpResource<LiveDto>(() => (this.tabs().includes(tab) ? `/api/live/${tab}` : undefined));
+    const data = linkedSignal<{ v: LiveDto | undefined; err: unknown }, Dashboard | undefined>({
+      source: () => ({ v: res.hasValue() ? res.value() : undefined, err: res.error() }),
+      computation: ({ v, err }, prev) => {
+        const kind = err ? errorKind(toProblem(err)) : null;
+        if (kind === 'unauthenticated' || kind === 'forbidden' || kind === 'must_change') return undefined;
+        if (!v) return prev?.value;
+        return { tab, compare: 'yoy', compareLabel: '', dataAsOf: v.asOf ? vnDateTime(v.asOf) : '', simulated: false, kpis: v.kpis, reports: v.reports, alerts: [], lastSyncAt: v.lastSyncAt } as unknown as Dashboard;
+      },
+    });
+    return { resource: { isLoading: res.isLoading, error: res.error, reload: () => res.reload() }, data };
+  }
   private readonly active = computed(() => this.slots.filter(s => this.tabs().includes(s.tab)));
 
   /** Tab lỗi mạng/5xx (không tính 403): thẻ của tab đó tạm ẩn, không hiện số cũ như số kỳ mới. */
@@ -109,7 +129,7 @@ export class FavoritesPage {
   });
 
   /** Số của tab đầu tiên có dữ liệu: nhãn kỳ, so sánh, "Cập nhật lúc" ở đầu màn (cùng kỳ cho mọi tab). */
-  protected readonly first = computed(() => this.active().map(s => s.dash.data()).find(d => !!d) ?? null);
+  protected readonly first = computed(() => this.active().filter(s => !s.live).map(s => s.dash.data()).find(d => !!d) ?? this.active().map(s => s.dash.data()).find(d => !!d) ?? null);
   protected readonly syncLine = computed(() => {
     const d = this.first();
     return d ? lastSyncText(d.lastSyncAt) : null;

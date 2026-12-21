@@ -59,7 +59,7 @@ public sealed record SyncCoverage(IReadOnlyList<DateRange> Runs, DateTime? LastS
 /// Đọc số TOS đã đồng bộ cho dashboard. Singleton, mỗi lần đọc mở 1 context ngắn hạn. Mỗi hàm đọc đúng 1 nhóm số trong 1 cửa sổ ngày,
 /// để màn chỉ nạp nhóm nó cần (<see cref="PortSnapshot"/>).
 /// </summary>
-public sealed class SyncedFactSource(IDbContextFactory<PortDbContext> factory)
+public sealed partial class SyncedFactSource(IDbContextFactory<PortDbContext> factory)
 {
     // DayNumber; -1 = chưa có lần thành công. int để đọc/ghi nguyên tử giữa các request.
     private int _syncedStartDay = -1;

@@ -109,6 +109,8 @@ public abstract record DashboardQuery(PeriodRequest Period, AccessScope Scope) :
         "operations" => new GetOperationsQuery(period, scope),
         "workforce" => new GetWorkforceQuery(period, scope),
         "finance" => new GetFinanceQuery(period, scope),
+        "opc_period" => new Ops.GetOpcPeriodQuery(period, scope),
+        "opr_period" => new Ops.GetOprPeriodQuery(period, scope),
         _ => null,
     };
 }

@@ -18,6 +18,8 @@ public sealed class TosQuayJobRow
     public string? IsoSztp { get; set; }
     public string? JobStatus { get; set; }
     public DateTime? UpdateTime { get; set; }
+    public string? DMethodCd { get; set; }
+    public DateTime? StartDate { get; set; }
 }
 
 public sealed class TosRoroQuayJobRow
@@ -36,6 +38,14 @@ public sealed class TosGateMonitorRow
     public DateTime? TimeIn { get; set; }
     public DateTime? TimeOut { get; set; }
     public DateTime? UpdateTime { get; set; }
+    public string? TruckNo { get; set; }
+    public string? CntrNo { get; set; }
+    public string? CjModeCd { get; set; }
+    public string? CBlock { get; set; }
+    public string? CBay { get; set; }
+    public string? CRow { get; set; }
+    public string? CTier { get; set; }
+    public string? EquNo { get; set; }
 }
 
 public sealed class TosCntrDetailsRow
@@ -44,6 +54,12 @@ public sealed class TosCntrDetailsRow
     public DateTime? DateIn { get; set; }
     public DateTime? DateOut { get; set; }
     public DateTime? UpdateTime { get; set; }
+    public string? CntrNo { get; set; }
+    public string? IsoSztp { get; set; }
+    public string? CargoType { get; set; }
+    public string? OprId { get; set; }
+    public string? Status { get; set; }
+    public string? CBlock { get; set; }
 }
 
 public sealed class TosRoroCargoRow
@@ -53,6 +69,20 @@ public sealed class TosRoroCargoRow
     public string? OprId { get; set; }
     public string CargoClass { get; set; } = "";
     public decimal Weight { get; set; }
+    public DateTime? UpdateTime { get; set; }
+    public string? Manufacturer { get; set; }
+    public DateTime? DateIn { get; set; }
+    public DateTime? DateOut { get; set; }
+}
+
+/// <summary>(v1.19) Khối bãi container. Kiểu cột như TOS (đo INFORMATION_SCHEMA trên RTC_TEST 21/12/2026).</summary>
+public sealed class TosBlockRow
+{
+    public Guid RowGuid { get; set; }
+    public string Block { get; set; } = "";
+    public decimal? Capacity { get; set; }
+    public decimal? RfPlugNo { get; set; }
+    public bool IsVirtual { get; set; }
     public DateTime? UpdateTime { get; set; }
 }
 
@@ -68,6 +98,10 @@ public sealed class TosVesselScheduleRow
     public DateTime? BerthDate { get; set; }
     public DateTime? Atd { get; set; }
     public DateTime? UpdateTime { get; set; }
+    /// <summary>(v1.19) Số cont kế hoạch dỡ, xếp và giờ dự kiến làm xong (TOS test trống mọi chuyến).</summary>
+    public decimal? DisQty { get; set; }
+    public decimal? LoadQty { get; set; }
+    public DateTime? Etc { get; set; }
 }
 
 /// <summary>
@@ -101,9 +135,13 @@ public static class TosRawModel
             Text(e.Property(x => x.IsoSztp), "ISO_SZTP", 4);
             Text(e.Property(x => x.JobStatus), "Job_Status", 1);
             Date(e.Property(x => x.UpdateTime), TosRawTables.UpdateTime);
+            // v1.19: cột mới nullable (dòng chép trước v1.19 trống tới lần chép lại).
+            Text(e.Property(x => x.DMethodCd), "DMethod_CD", 10);
+            Date(e.Property(x => x.StartDate), "StartDate");
             // Khoảng ngày (xoá, tính lại) và tác nghiệp cuối của chuyến (MAX(Fdate) theo ShipKey).
-            e.HasIndex(x => x.Fdate);
-            e.HasIndex(x => new { x.ShipKey, x.Fdate }).IncludeProperties(x => x.JobStatus);
+            // v1.19: kèm cột của câu Điều hành (tác nghiệp theo ngày, tàu ở cầu) để khỏi tra lại bảng từng dòng (đo 21/12: 0,5 s và 0,3 s).
+            e.HasIndex(x => x.Fdate).IncludeProperties(x => new { x.ShipKey, x.JobTypeRf, x.JobStatus, x.DMethodCd });
+            e.HasIndex(x => new { x.ShipKey, x.Fdate }).IncludeProperties(x => new { x.JobStatus, x.JobTypeRf });
         });
         b.Entity<TosRoroQuayJobRow>(e =>
         {
@@ -125,7 +163,18 @@ public static class TosRawModel
             Date(e.Property(x => x.TimeIn), "TimeIn");
             Date(e.Property(x => x.TimeOut), "TimeOut");
             Date(e.Property(x => x.UpdateTime), TosRawTables.UpdateTime);
+            // v1.19. CntrNo NOT NULL ở TOS nhưng nullable ở bản chép: dòng chép trước v1.19 chưa có.
+            Text(e.Property(x => x.TruckNo), "TruckNo", 20);
+            Text(e.Property(x => x.CntrNo), "CntrNo", 11);
+            Text(e.Property(x => x.CjModeCd), "CJMode_CD", 4);
+            Text(e.Property(x => x.CBlock), "cBlock", 3);
+            Text(e.Property(x => x.CBay), "cBay", 3);
+            Text(e.Property(x => x.CRow), "cRow", 3);
+            Text(e.Property(x => x.CTier), "cTier", 3);
+            Text(e.Property(x => x.EquNo), "EQU_NO", 10);
             e.HasIndex(x => x.TimeIn);
+            // Xe trong cảng (chế độ Hiện tại) và thời gian qua cổng theo ngày ra.
+            e.HasIndex(x => x.TimeOut);
         });
         b.Entity<TosCntrDetailsRow>(e =>
         {
@@ -135,6 +184,12 @@ public static class TosRawModel
             Date(e.Property(x => x.DateIn), "DateIn");
             Date(e.Property(x => x.DateOut), "DateOut");
             Date(e.Property(x => x.UpdateTime), TosRawTables.UpdateTime);
+            Text(e.Property(x => x.CntrNo), "CntrNo", 15);
+            Text(e.Property(x => x.IsoSztp), "ISO_SZTP", 4);
+            Text(e.Property(x => x.CargoType), "CARGO_TYPE", 2);
+            Text(e.Property(x => x.OprId), "OprID", 20);
+            Text(e.Property(x => x.Status), "Status", 1);
+            Text(e.Property(x => x.CBlock), "cBlock", 3);
             e.HasIndex(x => x.DateOut);
         });
         b.Entity<TosRoroCargoRow>(e =>
@@ -147,7 +202,21 @@ public static class TosRawModel
             Text(e.Property(x => x.CargoClass), "CargoClass", 1);
             e.Property(x => x.Weight).HasColumnName("Weight").HasPrecision(18, 8);
             Date(e.Property(x => x.UpdateTime), TosRawTables.UpdateTime);
+            Text(e.Property(x => x.Manufacturer), "Manufacturer", 2019);
+            Date(e.Property(x => x.DateIn), "DateIn");
+            Date(e.Property(x => x.DateOut), "DateOut");
             e.HasIndex(x => x.ShipKey);
+        });
+        b.Entity<TosBlockRow>(e =>
+        {
+            Table(e, TosRawTables.Block);
+            e.HasKey(x => x.RowGuid);
+            e.Property(x => x.RowGuid).HasColumnName("rowguid").ValueGeneratedNever();
+            Text(e.Property(x => x.Block), "BLOCK", 3);
+            e.Property(x => x.Capacity).HasColumnName("CAPACITY").HasColumnType("numeric(10, 0)");
+            e.Property(x => x.RfPlugNo).HasColumnName("RFPLUG_NO").HasColumnType("numeric(5, 0)");
+            e.Property(x => x.IsVirtual).HasColumnName("IS_VIRTUAL");
+            Date(e.Property(x => x.UpdateTime), TosRawTables.UpdateTime);
         });
         b.Entity<TosVesselScheduleRow>(e =>
         {
@@ -164,6 +233,9 @@ public static class TosRawModel
             Date(e.Property(x => x.BerthDate), "BerthDate");
             Date(e.Property(x => x.Atd), "ATD");
             Date(e.Property(x => x.UpdateTime), TosRawTables.UpdateTime);
+            e.Property(x => x.DisQty).HasColumnName("DIS_QTY").HasColumnType("numeric(10, 0)");
+            e.Property(x => x.LoadQty).HasColumnName("LOAD_QTY").HasColumnType("numeric(10, 0)");
+            Date(e.Property(x => x.Etc), "ETC");
         });
         b.Entity<TosSyncWatermark>(e =>
         {

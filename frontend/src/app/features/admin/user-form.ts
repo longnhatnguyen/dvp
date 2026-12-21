@@ -14,6 +14,8 @@ const ADMIN_LABEL: Record<AdminPage, string> = {
 };
 /** Trang của quyền `data.sync` (contract v1.9), cùng tên với menu. */
 const SYNC_LABELS = ['Đồng bộ dữ liệu', 'Kỳ ghi nhận chuyến tàu'];
+/** Contract v1.19 mục 20.5: quyền `data.targets`. */
+const TARGETS_LABEL = 'Kế hoạch và định mức';
 
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 
@@ -137,7 +139,7 @@ export class UserForm {
   });
   protected readonly preview = computed(() => {
     const v = this.visibility();
-    return { tabs: this.tabLabels(v, this.departmentCode()), admin: [...v.admin.map(a => ADMIN_LABEL[a]), ...(v.sync ? SYNC_LABELS : [])] };
+    return { tabs: this.tabLabels(v, this.departmentCode()), admin: [...v.admin.map(a => ADMIN_LABEL[a]), ...(v.sync ? SYNC_LABELS : []), ...(v.targets ? [TARGETS_LABEL] : [])] };
   });
   protected readonly change = computed(() => {
     const before = this.savedVisibility();
@@ -146,6 +148,7 @@ export class UserForm {
       ...this.tabLabels(v, dept),
       ...v.admin.map(a => `Quản trị ${ADMIN_LABEL[a].toLowerCase()}`),
       ...(v.sync ? SYNC_LABELS : []),
+      ...(v.targets ? [TARGETS_LABEL] : []),
     ];
     const d = diffLabels(flat(before, this.user()?.department?.code ?? null), flat(this.visibility(), this.departmentCode()));
     const parts = [];

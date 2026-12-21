@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth';
-import { FAVORITES_PATH, canOpen, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
+import { FAVORITES_PATH, TARGETS_PAGE, canEditTargets, canOpen, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
 import { LIVE_TABS, ModuleInfo, NAV_ACTIVE, TABS, visibleModules } from '../core/tabs';
 import { Icon, IconName } from '../shared/icon';
 import { SyncButton } from '../features/sync/sync-button';
@@ -15,8 +15,8 @@ import { MenuLink, ShellMenu } from './shell-menu';
 export const ADMIN_ICONS: Record<string, IconName> = {
   users: 'user', groups: 'users', roles: 'shield', org: 'building', 'login-history': 'logIn', audit: 'history', settings: 'gear',
 };
-/** Theo thứ tự SYNC_PAGES: Đồng bộ, Kỳ ghi nhận. */
-const SYNC_ICONS: IconName[] = ['refresh', 'anchor'];
+/** Theo đường dẫn của SYNC_PAGES và TARGETS_PAGE. */
+const DATA_ICONS: Record<string, IconName> = { 'quan-tri/dong-bo': 'refresh', 'quan-tri/ky-ghi-nhan': 'anchor', [TARGETS_PAGE.path]: 'gauge' };
 
 /** Khung sau đăng nhập: điều hướng theo quyền, thanh trên cùng, menu người dùng. Route cha của mọi màn trong app. */
 @Component({
@@ -41,10 +41,16 @@ export class Shell {
 
   /** Menu theo module của Function List, chỉ có mục được phép (không có mục xám, báo cáo UX mục 4). */
   protected readonly modules = computed<ModuleInfo[]>(() => visibleModules(visibleTabs(this.auth.me()), this.auth.me()?.modules));
-  /** Nhóm "Dữ liệu": đồng bộ TOS và kỳ ghi nhận, theo `data.sync` (contract v1.9). */
-  protected readonly dataPages = computed<MenuLink[]>(() =>
-    visibleSyncPages(this.auth.me()).map((p, i) => ({ key: p.path, path: p.path, navLabel: p.navLabel, icon: SYNC_ICONS[i] })),
-  );
+  /**
+   * Nhóm "Dữ liệu": đồng bộ TOS và kỳ ghi nhận theo `data.sync` (contract v1.9); "Kế hoạch và định mức" theo
+   * `data.targets`, ngay sau "Đồng bộ" (v1.19 mục 20.5).
+   */
+  protected readonly dataPages = computed<MenuLink[]>(() => {
+    const me = this.auth.me();
+    const pages = [...visibleSyncPages(me)];
+    if (canEditTargets(me)) pages.splice(Math.min(1, pages.length), 0, TARGETS_PAGE);
+    return pages.map(p => ({ key: p.path, path: p.path, navLabel: p.navLabel, icon: DATA_ICONS[p.path] ?? 'refresh' }));
+  });
   /** Nhóm "Quản trị": các trang theo `me.admin`, thứ tự contract v1.16 mục 18.6. */
   protected readonly adminPages = computed<MenuLink[]>(() =>
     visibleAdminPages(this.auth.me()).map(p => ({ key: p.key, path: p.path, navLabel: p.navLabel, icon: ADMIN_ICONS[p.key] ?? 'shield' })),

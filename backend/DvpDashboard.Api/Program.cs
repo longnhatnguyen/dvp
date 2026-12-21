@@ -4,6 +4,7 @@ using DvpDashboard.Api.Contracts;
 using DvpDashboard.Api.Data;
 using DvpDashboard.Api.Data.Tos;
 using DvpDashboard.Api.Features.Me;
+using DvpDashboard.Api.Features.Ops;
 using DvpDashboard.Api.Features.Sync;
 using DvpDashboard.Api.Features;
 using Mediator;
@@ -15,6 +16,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPortDatabase();
 // PortMetrics không là singleton: mỗi request tạo 1 bản trên số liệu đã nạp theo kỳ và quyền của người xem (DashboardService).
 builder.Services.AddSingleton<DashboardService>();
+builder.Services.AddSingleton<LiveService>();
 // Đồng bộ TOS: nguồn đọc TOS chỉ đọc (test thay bằng bản giả) và bộ đồng bộ. Nguồn đọc số đã đồng bộ đăng ký trong AddPortDatabase.
 builder.Services.AddSingleton<ITosSource, SqlTosSource>();
 builder.Services.AddSingleton<TosRawCopy>();
@@ -111,6 +113,19 @@ api.MapGet("/dashboard/{tab}", async (string tab, string? periodType, string? ye
     }
     return Results.Ok(dashboard);
 }).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
+
+// Điều hành, chế độ Hiện tại (contract v1.19 mục 20.4): kiểm như /dashboard, không có tham số kỳ, không ghi nhật ký lần xem.
+api.MapGet("/live/{tab}", async (string tab, HttpContext http, LiveService live) =>
+{
+    var scope = AccessScope.From(http.User);
+    if (!LiveService.Tabs.Contains(tab))
+        return ApiProblem.NotFound($"Không có màn '{tab}'.");
+    if (!scope.CanView(tab))
+        return ApiProblem.Of(StatusCodes.Status403Forbidden, "forbidden_tab", "Bạn không có quyền xem màn này.");
+    return Results.Ok(await live.BuildAsync(tab, scope, http.RequestAborted));
+}).RequireRateLimiting(AuthSetup.ApiRateLimitPolicy);
+// Kế hoạch và định mức nhập tay (contract v1.19 mục 20.5), cần data.targets.
+api.MapTargetsEndpoints();
 
 // Tạo/nâng cấp DB số liệu cảng, seed danh mục phòng ban, nạp khoảng ngày đã đồng bộ TOS (giới hạn kỳ báo cáo, contract v1.6 mục 8).
 await PortDatabase.InitializeAsync(app.Services);

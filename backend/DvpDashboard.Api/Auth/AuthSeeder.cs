@@ -25,10 +25,14 @@ public static class AuthSeeder
     private static readonly SampleRole[] SampleRoles =
     [
         new(SystemRoleName, "Quản lý tài khoản, vai trò, xem nhật ký, đồng bộ TOS. Không xem số liệu.",
-            [AdminUsers, AdminRoles, AdminAudit, AdminSettings, AdminOrg, AdminGroups, DataSync], IsSystem: true),
+            [AdminUsers, AdminRoles, AdminAudit, AdminSettings, AdminOrg, AdminGroups, DataSync, DataTargets], IsSystem: true),
+        // v1.19 mục 20.2: vai trò có container.tp_summary.view thêm mọi mã opc.* và opc.scope.plate; có roro.rr_summary.view thêm mọi
+        // mã opr.*, đúng như migration OpsPermissionsV119 làm với DB đã có.
         new("Ban Giám đốc", "Xem mọi màn số liệu, lương của mọi phòng.",
-            [.. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("finance."), .. LeavesOf("hr.wf_"), HrScopeAll]),
-        new("Khai thác", "Sản lượng và hiệu suất khai thác.", [.. LeavesOf("container."), .. LeavesOf("roro.")]),
+            [.. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("opc."), OpcScopePlate, .. LeavesOf("opr."), .. LeavesOf("finance."),
+                .. LeavesOf("hr.wf_"), HrScopeAll]),
+        new("Khai thác", "Sản lượng và hiệu suất khai thác.",
+            [.. LeavesOf("container."), .. LeavesOf("roro."), .. LeavesOf("opc."), OpcScopePlate, .. LeavesOf("opr.")]),
         new("Kỹ thuật – Cơ giới", "Hiệu suất khai thác.", [.. LeavesOf("container.op_")]),
         new("Tài chính – Kế toán", "Màn Tài chính.", [.. LeavesOf("finance.")]),
         new("Nhân sự", "Nhân sự & Lương của mọi phòng.", [.. LeavesOf("hr.wf_"), HrScopeAll]),

@@ -20,14 +20,23 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
         ["operations"] = ["bph", "port_stay", "berth_occupancy", "dwell_time", "truck_turnaround"],
         ["workforce"] = ["headcount", "teu_per_worker"],
         ["finance"] = ["revenue", "revenue_per_teu"],
+        // v1.19 mục 20.3: chế độ Định kỳ của 2 module Điều hành (SelfContainedTabs).
+        ["opc_period"] = ["teu", "teu_plan", "teu_plan_pct", "bph", "truck_turnaround"],
+        ["opr_period"] = ["roro_units", "roro_plan", "roro_plan_pct", "roro_uph", "roro_yard_avg"],
     };
+
+    /// <summary>
+    /// (v1.19) Màn có nút "Chỉ tiêu" riêng cho mọi KPI của nó (<c>opc.pd_summary</c>, <c>opr.pd_summary</c>), kể cả KPI trùng mã với màn cũ
+    /// (<c>teu</c>, <c>bph</c>…): KPI ở đây hiện theo nút summary của chính màn, ô KPI trỏ về chính màn. Không phải "màn gốc" của KPI nào.
+    /// </summary>
+    private static readonly HashSet<string> SelfContainedTabs = ["opc_period", "opr_period"];
 
     /// <summary>
     /// Tab chi tiết chứa KPI — dùng làm đích khi bấm vào ô KPI/cảnh báo ở Tổng quan, và là "màn gốc" mà nút "Chỉ tiêu và cảnh báo"
     /// (<c>*_summary</c>) quyết định ai được thấy KPI đó (contract v1.9 mục 8).
     /// </summary>
     private static readonly Dictionary<string, string> HomeTab = Tabs
-        .Where(t => t.Key != "overview")
+        .Where(t => t.Key != "overview" && !SelfContainedTabs.Contains(t.Key))
         .SelectMany(t => t.Value.Select(k => (k, t.Key)))
         .GroupBy(x => x.k)
         .ToDictionary(g => g.Key, g => g.First().Key);
@@ -149,7 +158,9 @@ public sealed class DashboardService(SyncedFactSource facts, DepartmentCatalog d
         var snapshot = await PortSnapshot.LoadAsync(facts, window, DataStart, ReportingEnd, needs, scope, ct);
         var metrics = new PortMetrics(snapshot, scope);
         var ctx = new ReportContext(metrics, period, comparison, axis, scope);
-        var kpis = Tabs[tab].Where(c => IsKpiVisible(c, scope)).Select(c => Kpi(metrics, c, period, comparison)).ToList();
+        var kpis = SelfContainedTabs.Contains(tab)
+            ? scope.CanViewSummary(tab) ? Tabs[tab].Select(c => Kpi(metrics, c, period, comparison) with { Tab = tab }).ToList() : []
+            : Tabs[tab].Where(c => IsKpiVisible(c, scope)).Select(c => Kpi(metrics, c, period, comparison)).ToList();
         // Lọc trên id trước khi dựng: báo cáo ngoài quyền không được tính, không có trong response (contract v1.9 mục 8).
         var built = reports(ctx)
             .Where(spec => scope.CanViewReport(spec.Id))

@@ -30,11 +30,11 @@ export interface LoadState {
     <div class="page-head">
       <h1>{{ title() }}</h1>
       @if (hasData() && periodLabel()) { <span class="page-head__period">{{ periodLabel() }}</span> }
-      @if (refreshing()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>Đang tải số liệu {{ pendingLabel() }}…</span> }
+      @if (refreshing()) { <span class="page-head__busy" role="status"><span class="spinner" aria-hidden="true"></span>{{ busyLabel() ?? 'Đang tải số liệu ' + pendingLabel() }}…</span> }
       @if (meta(); as m) {
         <span class="page-head__meta">
           @if (syncLine(); as s) { <span>{{ s }}</span> }
-          <span>Số liệu đến {{ asOf(m.dataEnd) }}</span>
+          @if (showDataEnd()) { <span>Số liệu đến {{ asOf(m.dataEnd) }}</span> }
         </span>
       }
       <p class="print-only print-line">
@@ -110,6 +110,10 @@ export class PageState {
   readonly periodLabel = input<string | null>(null);
   /** "Cập nhật lúc …" hoặc "Chưa đồng bộ": chỉ màn đọc số TOS (Tổng quan, Sản lượng) truyền vào. */
   readonly syncLine = input<string | null>(null);
+  /** Câu thay cho "Đang tải số liệu <kỳ>" khi màn không theo kỳ (Điều hành, Hiện tại: "Đang cập nhật số liệu"). */
+  readonly busyLabel = input<string | null>(null);
+  /** Dòng "Số liệu đến <ngày>": tắt ở chế độ Hiện tại (đã có "Số liệu lúc HH:mm dd/MM"). */
+  readonly showDataEnd = input(true);
   /** Nhãn so sánh của response (`compareLabel`), ghi trên đầu trang in. */
   readonly compareLabel = input<string | null>(null);
 
