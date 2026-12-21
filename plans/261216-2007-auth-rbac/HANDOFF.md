@@ -54,3 +54,27 @@ S=<thư mục tạm>; for f in $(find src -name "*.spec.ts"); do npx esbuild $f 
 - **Số liệu:** test với FakeTos không bắt được lỗi dữ liệu thật; luôn đối chiếu từng màn với TOS thật.
 - **Frontend:** checkbox tri-state: binding không đổi thì DOM giữ `checked` do trình duyệt đặt, phải đặt lại và chạy thật. App zoneless: `afterNextRender` trong effect có thể không chạy.
 - **API test:** JSON escape tiếng Việt thành `\uXXXX`, giải mã trước khi kiểm chuỗi. Không dùng OutputCache (lộ response giữa user).
+
+## 6. Khoá API khẩn cấp (v1.18, contract mục 19)
+Gửi header `X-Api-Key: <khoá>` là gọi được mọi `/api/*` với toàn quyền, không cần đăng nhập. Cấu hình chỉ giữ SHA-256 của khoá. Sinh khoá (PowerShell 5.1 hoặc 7; khoá ghi ra file, không in ra màn hình; giữ file ở nơi an toàn, ngoài repo):
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$key = [Convert]::ToBase64String($bytes)
+Set-Content -Path "$HOME\dvp-api-key-khan-cap.txt" -Value $key -NoNewline -Encoding ascii
+$hash = -join ([System.Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($key)) | ForEach-Object { $_.ToString('x2') })
+$p = 'backend/DvpDashboard.Api'   # chạy từ gốc repo
+dotnet user-secrets set "ApiKeys:0:Name" "khan-cap" --project $p
+dotnet user-secrets set "ApiKeys:0:KeyHash" $hash --project $p
+dotnet user-secrets set "ApiKeys:0:UserName" "admin" --project $p
+# tuỳ chọn: dotnet user-secrets set "ApiKeys:0:ExpiresAt" "2027-03-31" --project $p
+# tuỳ chọn: dotnet user-secrets set "ApiKeys:0:AllowedIps:0" "10.0.0.5" --project $p
+Remove-Variable key, hash, bytes
+```
+- Production: biến môi trường `ApiKeys__0__Name`, `ApiKeys__0__KeyHash`, `ApiKeys__0__UserName`. Cấu hình sai (thiếu trường, hash không đủ 64 hex, trùng Name/KeyHash) thì API không khởi động.
+- Gọi thử (khoá đi qua file header, không nằm trên dòng lệnh của tiến trình): `"X-Api-Key: $(Get-Content $HOME\dvp-api-key-khan-cap.txt)" | Set-Content $HOME\dvp-h.txt -Encoding ascii; curl.exe -H "@$HOME\dvp-h.txt" http://localhost:5051/api/auth/me; Remove-Item $HOME\dvp-h.txt`.
+- `UserName` nên là tài khoản giữ vai trò hệ thống (như `admin`): luật chống leo thang đọc vai trò thật trong DB, gắn tài khoản thường thì thao tác quản trị vẫn 403. Khoá không dùng cho login/logout/đổi mật khẩu (403).
+- Triển khai sau reverse proxy: chưa bật ForwardedHeaders thì `AllowedIps` thấy IP của proxy (mất tác dụng) và dò khoá dồn chung hạn mức đăng nhập của cả site. Khi bật, khai `KnownProxies`/`KnownNetworks`, không xoá trống (nếu không `X-Forwarded-For` giả lách được `AllowedIps`).
+- Tắt khoá ngay: khoá tài khoản `UserName` trong màn Quản trị, hoặc xoá phần tử cấu hình rồi khởi động lại. Mọi lần dùng ghi `auth.apikey`, khoá sai ghi `auth.apikey.failed`.
+- Lưu ý: test chạy ở môi trường Development nên cũng nạp User Secrets này. Phần tử `ApiKeys` sai làm hỏng mọi test; `AllowedIps`/`ExpiresAt` ở chỉ số 0–5 bị trộn vào khoá test (test chỉ ghi đè Name/KeyHash/UserName) và làm `ApiKeyTests` lệch.

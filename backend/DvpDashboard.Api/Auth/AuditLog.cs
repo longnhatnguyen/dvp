@@ -22,14 +22,27 @@ public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time, IHt
     private readonly ConcurrentDictionary<string, DateTimeOffset> _lastViews = new(StringComparer.Ordinal);
 
     public Task WriteAsync(HttpContext http, string action, string? userName, string detail) =>
-        WriteCoreAsync(http.Connection.RemoteIpAddress?.ToString(), UserAgentOf(http), action, userName, detail);
+        WriteCoreAsync(http.Connection.RemoteIpAddress?.ToString(), UserAgentOf(http), action, userName, WithApiKey(http, action, detail));
 
     /// <summary>
     /// Cho handler không cầm HttpContext: IP lấy sẵn ở endpoint (<see cref="Admin.AdminActor"/>). User-Agent lấy từ request đang chạy
     /// (handler chạy trong request đó); không có request thì null.
     /// </summary>
-    public Task WriteAsync(string? ip, string action, string? userName, string detail) =>
-        WriteCoreAsync(ip, httpContext.HttpContext is { } http ? UserAgentOf(http) : null, action, userName, detail);
+    public Task WriteAsync(string? ip, string action, string? userName, string detail) => httpContext.HttpContext is { } http
+        ? WriteCoreAsync(ip, UserAgentOf(http), action, userName, WithApiKey(http, action, detail))
+        : WriteCoreAsync(ip, null, action, userName, detail);
+
+    /// <summary>
+    /// Thao tác làm bằng khoá API (contract v1.18 mục 19): ghi như thao tác của tài khoản <c>UserName</c>, thêm <c>apiKey: &lt;Name&gt;</c>
+    /// vào cuối chi tiết (cắt phần đầu nếu dài, để tên khoá luôn còn). Dòng <c>auth.apikey*</c> đã tự nêu tên khoá.
+    /// </summary>
+    private static string WithApiKey(HttpContext http, string action, string detail)
+    {
+        if (ApiKeyAuthentication.KeyName(http.User) is not { } keyName || action.StartsWith("auth.apikey", StringComparison.Ordinal))
+            return detail;
+        var suffix = Clean($" [apiKey: {keyName}]", DetailMaxLength);
+        return Clean(detail, DetailMaxLength - suffix.Length) + suffix;
+    }
 
     /// <summary>User-Agent đã bỏ ký tự điều khiển, cắt <see cref="UserAgentMaxLength"/>; trống thì null.</summary>
     public static string? UserAgentOf(HttpContext http) =>
@@ -62,7 +75,8 @@ public sealed class AuditLog(IServiceScopeFactory scopes, TimeProvider time, IHt
     {
         var now = time.GetUtcNow();
         // Cùng người nhưng từ máy khác là một dấu vết khác, phải có dòng riêng.
-        var key = $"{userName}\n{action}\n{detail}\n{http.Connection.RemoteIpAddress}";
+        // Xem bằng khoá API là dấu vết khác với xem bằng cookie của cùng tài khoản (contract mục 19).
+        var key = $"{userName}\n{action}\n{detail}\n{http.Connection.RemoteIpAddress}\n{ApiKeyAuthentication.KeyName(http.User)}";
         if (_lastViews.TryGetValue(key, out var last) && now - last < ViewDedupWindow) return;
         await WriteAsync(http, action, userName, detail);
         // Chỉ đánh dấu sau khi ghi thành công: ghi lỗi thì lần xem sau vẫn được ghi.

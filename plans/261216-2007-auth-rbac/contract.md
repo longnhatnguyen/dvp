@@ -1,6 +1,8 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.17)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.18)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.18 (21/12/2026, plan `plans/261221-1000-api-key-khan-cap`): gọi API bằng khoá bí mật `X-Api-Key`, không cần đăng nhập (mục 19).** Chỉ thêm: request không có header này chạy y như cũ. Thêm mã lỗi 401 `api_key_invalid`.
 
 **v1.17 (21/12/2026): đọc TOS theo trang 5.000 dòng (mục 12.1 "Cách chép").** Không đổi endpoint, DTO, quyền hay số trên màn. Mỗi lần đọc một bảng TOS tách thành nhiều câu, mỗi câu tối đa 5.000 dòng theo thứ tự khoá, nghỉ ngắn giữa 2 trang. Ghi vào bản chép vẫn trong 1 transaction như cũ.
 
@@ -138,6 +140,7 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 | 401 | `invalid_credentials` | Sai tên đăng nhập hoặc mật khẩu |
 | 401 | `locked_out` | Đang bị khoá tạm vì nhập sai nhiều lần. Có `retryAfterSeconds`. |
 | 401 | `disabled` | Tài khoản bị khoá. Ở login chỉ báo khi mật khẩu đúng. Phiên đang mở của tài khoản bị khoá cũng nhận mã này ở mọi API. |
+| 401 | `api_key_invalid` | (v1.18) Có header `X-Api-Key` nhưng khoá sai, hết hạn, gọi từ IP không cho phép, hoặc tài khoản gắn với khoá không còn / bị khoá (mục 19) |
 | 403 | `must_change_password` | Phải đổi mật khẩu trước |
 | 403 | `forbidden` | Thiếu quyền quản trị |
 | 403 | `forbidden_tab` | Không có quyền xem màn này |
@@ -1156,3 +1159,52 @@ Thứ tự trang quản trị trong menu và cho "trang đầu" (mục 10): tài
 | 5 | Nhóm, quyền hiệu lực: vào nhóm có vai trò Khai thác → sau làm mới claims (test 0 giây) xem được `throughput`; bỏ khỏi nhóm / xoá nhóm / gỡ vai trò khỏi nhóm → mất quyền; xoá vai trò đang gắn nhóm → 409 `role_in_use`; tài khoản ở 20 nhóm: cookie < 8 KB |
 | 6 | Quyền mới: thiếu `admin:org` / `admin:groups` / `admin:settings` → 403 ở endpoint ghi; vai trò hệ thống có đủ 3 mã sau migration; bất biến "6 mã `admin:`" |
 | 7 | FE spec: đổi User-Agent thành chữ; thứ tự trang quản trị đầu; form tài khoản chỉ liệt kê phòng/chức vụ đang dùng (và giữ giá trị hiện tại) |
+
+## 19. Gọi API bằng khoá bí mật (v1.18)
+
+Dùng khi cần gọi API mà không đăng nhập (sự cố đăng nhập, script, máy gọi máy). Quyết định của chủ hệ thống: khoá **toàn quyền**.
+
+**Cách gọi.** Gửi header `X-Api-Key: <khoá>` ở mọi request `/api/*`. Không cần cookie, không cần `X-XSRF-TOKEN`.
+- Có header `X-Api-Key` thì **chỉ** xác thực bằng khoá: cookie đi kèm (nếu có) bị bỏ qua. Header rỗng hoặc chỉ có khoảng trắng tính là khoá sai.
+- Không có header thì mọi thứ y như trước v1.18 (cookie, XSRF, `must_change_password`).
+
+**Cấu hình** (User Secrets hoặc biến môi trường, không bao giờ trong repo). Mảng `ApiKeys`, mỗi phần tử:
+
+| Trường | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `Name` | có | Tên khoá, duy nhất (không phân biệt hoa thường), ghi vào nhật ký |
+| `KeyHash` | có | SHA-256 của khoá (chuỗi UTF-8), 64 ký tự hex. Không lưu khoá gốc |
+| `UserName` | có | Tài khoản làm danh tính của khoá: tên trong nhật ký, chủ của bộ lọc và yêu thích (`/api/me/*`) |
+| `AllowedIps` | không | Danh sách IP được dùng khoá. Trống hoặc thiếu = mọi IP |
+| `ExpiresAt` | không | Ngày hết hạn (`yyyy-MM-dd`, hết hạn từ 00:00 giờ Việt Nam ngày đó) |
+
+Cấu hình sai (thiếu trường, hash không đúng 64 hex, trùng `Name` hoặc trùng `KeyHash`) thì máy chủ không khởi động, báo rõ phần tử lỗi, không in hash. `ApiKeys` trống hoặc thiếu: mọi request có `X-Api-Key` nhận 401 `api_key_invalid`.
+
+**Quyền của khoá: toàn quyền.** Request dùng khoá đúng có **mọi mã quyền** trong danh mục (mục 4.1, gồm 6 mã `admin:`, `data.sync`, `hr.scope.all`, mọi mã báo cáo), gọi được mọi endpoint kể cả ghi và `/api/admin/*`. Định danh (`NameIdentifier`, `Name`, phòng ban) lấy từ tài khoản `UserName`; quyền không lấy từ vai trò của tài khoản đó. `must_change_password` của tài khoản không áp cho khoá.
+- Các luật chống leo thang (mục 6, 18.5: vai trò hệ thống, `self_action`, `last_admin`) đọc vai trò **thật** của tài khoản trong DB, không đọc quyền của khoá. Muốn khoá làm được mọi thao tác quản trị thì `UserName` nên là tài khoản giữ vai trò hệ thống; gắn tài khoản thường thì các thao tác đó vẫn 403.
+- **Không dùng được cho phiên đăng nhập:** `POST /api/auth/login`, `/api/auth/logout`, `/api/auth/change-password` gọi bằng khoá đúng → 403 `forbidden` (không đăng nhập, không đổi security stamp, không đá phiên web của tài khoản `UserName`).
+
+**Từ chối (401 `api_key_invalid`, cùng một câu, không nói lý do):** khoá không khớp hash nào; khoá hết hạn; IP không trong `AllowedIps`; tài khoản `UserName` không tồn tại hoặc bị khoá (khoá tài khoản là cách tắt khoá ngay). So hash bằng phép so thời gian hằng.
+
+**Chống dò khoá.** Request có `X-Api-Key` sai tính vào hạn mức đăng nhập theo IP (cùng giới hạn với `POST /api/auth/login`); vượt hạn mức → 429 `rate_limited`. Request có khoá đúng dùng hạn mức API theo tài khoản như người đăng nhập.
+
+**Nhật ký** (mục 7):
+- `auth.apikey.failed`: mỗi lần khoá bị từ chối, kèm IP, path, lý do (chỉ trong nhật ký, không trả cho người gọi). Không ghi khoá hay hash.
+- `auth.apikey`: lần đầu mỗi khoá được dùng **từ mỗi IP** trong mỗi 10 phút (theo `AuditLog.ViewDedupWindow`), kèm tên khoá, IP.
+- Nhật ký xem số liệu (`view.workforce`, `view.finance`) chống lặp riêng cho khoá: lần xem bằng khoá luôn có dòng riêng, không gộp với lần xem bằng cookie của cùng tài khoản. Thao tác ghi (POST/PUT/DELETE) bằng khoá ghi nhật ký như thao tác của tài khoản `UserName`, `actor` = `UserName`, thêm `apiKey: <Name>` vào chi tiết.
+
+**Test bắt buộc (v1.18):**
+
+| # | Test |
+|---|---|
+| 1 | Khoá đúng: GET số liệu mọi màn, `GET /api/auth/me` trả đủ quyền, POST đồng bộ và POST quản trị chạy không cần XSRF |
+| 2 | Khoá sai / rỗng / hết hạn / sai IP / tài khoản bị khoá / tài khoản không tồn tại → 401 `api_key_invalid`; có dòng `auth.apikey.failed` |
+| 3 | Có `X-Api-Key` sai kèm cookie hợp lệ → vẫn 401 (không rơi về cookie) |
+| 4 | Không có header: cookie, XSRF (POST thiếu token → 400), `must_change_password` y như cũ |
+| 5 | Dò khoá: vượt hạn mức đăng nhập theo IP → 429 |
+| 6 | Cấu hình sai → khởi động lỗi; `ApiKeys` trống → 401 |
+| 7 | `/api/me/filters` bằng khoá lưu dưới tài khoản `UserName`; nhật ký ghi `actor` = `UserName` kèm tên khoá |
+| 8 | Khoá đúng gọi login / logout / change-password → 403, phiên web của tài khoản vẫn dùng được; xem Nhân sự bằng cookie rồi bằng khoá (cùng IP) → 2 dòng `view.workforce` |
+
+**Triển khai sau reverse proxy:** chưa bật ForwardedHeaders thì IP thấy được là IP của proxy: `AllowedIps` mất tác dụng và dò khoá dồn chung hạn mức đăng nhập của mọi người. Khi bật phải khai `KnownProxies`/`KnownNetworks`, không để trống (nếu không, `X-Forwarded-For` giả lách được `AllowedIps`).
+

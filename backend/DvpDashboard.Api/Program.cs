@@ -62,6 +62,8 @@ app.Use((context, next) =>
 // Xác thực trước giới hạn tần suất: hạn mức dashboard tính theo người dùng nên cần http.User.
 app.UseAuthentication();
 app.UseRateLimiter();
+// Khoá API sai: nhật ký + 401 api_key_invalid ở mọi endpoint (contract v1.18 mục 19). Sau rate limiter để dò khoá nhận 429 trước.
+app.UseMiddleware<ApiKeyGateMiddleware>();
 // Kiểm phiên với DB: tài khoản bị khoá hoặc đã đăng xuất mất phiên ngay ở request kế tiếp.
 app.UseMiddleware<SessionGuardMiddleware>();
 app.UseAuthorization();

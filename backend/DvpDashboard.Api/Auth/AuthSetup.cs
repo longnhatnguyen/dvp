@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -202,7 +203,18 @@ public static class AuthSetup
             .AddPasswordValidator<PasswordPolicyValidator>();
 
         services.AddScoped<ISecurityStampValidator, AppSecurityStampValidator>();
-        services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        // Contract v1.18 mục 19: có header X-Api-Key thì chỉ xác thực bằng khoá (cookie đi kèm bị bỏ qua); không có thì cookie như cũ.
+        services.AddAuthentication(ApiKeyAuthentication.SelectorScheme)
+            .AddPolicyScheme(ApiKeyAuthentication.SelectorScheme, null, o => o.ForwardDefaultSelector = http =>
+                http.Request.Headers.ContainsKey(ApiKeyAuthentication.Header) ? ApiKeyAuthentication.Scheme : IdentityConstants.ApplicationScheme)
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthentication.Scheme, null)
+            .AddIdentityCookies();
+        // Cấu hình khoá sai thì không khởi động (contract mục 19). Đọc từ IConfiguration lúc tạo service để cấu hình ghi đè (test) có hiệu lực.
+        services.AddOptions<ApiKeyOptions>()
+            .Configure<IConfiguration>((o, c) => o.Keys = c.GetSection(ApiKeyOptions.Section).Get<List<ApiKeyEntry>>() ?? [])
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<ApiKeyOptions>, ApiKeyOptionsValidator>();
+        services.AddSingleton<ApiKeyStore>();
         services.ConfigureApplicationCookie(o =>
         {
             o.Cookie.Name = "dvp.auth";
@@ -284,6 +296,16 @@ public static class AuthSetup
                     ? "user:" + userId
                     : "ip:" + ClientKey(http.Connection.RemoteIpAddress),
                 _ => PerMinute(config.GetValue("RateLimit:ApiPerMinute", 300))));
+            // Chống dò khoá API (contract v1.18 mục 19): request có X-Api-Key bị từ chối dùng chung hạn mức với đăng nhập theo IP.
+            // Hạn mức theo tên chính sách không dùng chung bộ đếm với limiter khác, nên bộ đếm chung đặt ở đây: đếm cả lần gọi login
+            // lẫn khoá sai. Login vẫn qua chính sách "login" như cũ (cùng giới hạn, nên đếm thêm ở đây không làm khác hành vi khi
+            // chỉ có đăng nhập). Request khác không bị giới hạn ở đây.
+            o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                ApiKeyAuthentication.IsRejected(http)
+                || http.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == LoginRateLimitPolicy
+                    ? RateLimitPartition.GetFixedWindowLimiter("login:" + ClientKey(http.Connection.RemoteIpAddress),
+                        _ => PerMinute(config.GetValue("RateLimit:LoginPerMinute", 10)))
+                    : RateLimitPartition.GetNoLimiter(""));
         });
 
         // Mọi endpoint cần đăng nhập, trừ endpoint đánh dấu AllowAnonymous (chỉ có login).

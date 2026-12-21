@@ -44,6 +44,9 @@ public class DvpApiFactory : WebApplicationFactory<Program>
     /// <summary>Hạn mức gọi dashboard và meta theo người dùng (contract mục 1). Nâng cao, trừ test 429 theo người dùng.</summary>
     public int ApiPerMinute { get; init; } = 10_000;
 
+    /// <summary>Cấu hình thêm (vd mảng <c>ApiKeys</c>, contract v1.18 mục 19), đặt sau các cấu hình mặc định ở trên.</summary>
+    public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // UseSetting đi vào host qua tham số dòng lệnh, nên Program.cs đọc được ngay từ lúc tạo builder.
@@ -63,6 +66,7 @@ public class DvpApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimit:LoginPerMinute", LoginPerMinute.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("RateLimit:ApiPerMinute", ApiPerMinute.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        foreach (var (key, value) in Settings) builder.UseSetting(key, value);
         builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, ClientIpStartupFilter>());
     }
 
