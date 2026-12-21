@@ -51,7 +51,7 @@ const MAX_DAYS = 366;
       } @else {
         @if (res.error()) { <p class="alert" role="alert"><app-icon name="critical" [size]="16" />Không tải được trang này. Đang hiện kết quả trước đó.</p> }
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table history">
             <thead><tr><th scope="col">Giờ</th><th scope="col">Hướng</th><th scope="col">Họ tên</th><th scope="col">Số CCCD</th><th scope="col">Ghi chú</th><th scope="col">Người ghi</th></tr></thead>
             <tbody>
               @for (r of result()!.items; track r.id) {
