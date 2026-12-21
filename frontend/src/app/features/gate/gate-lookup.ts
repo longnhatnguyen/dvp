@@ -19,8 +19,7 @@ const MAX_DAYS = 366;
   selector: 'app-gate-lookup',
   imports: [Icon, DateInput, Pager, GateEdit, GateEdits],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrls: ['../admin/admin-shared.scss', './gate.scss'],
-  styles: '.link-btn { all: unset; cursor: pointer; text-decoration: underline dotted; } .link-btn:hover { color: var(--accent); } .link-btn:focus-visible { outline: 2px solid var(--accent); }',
+  styleUrls: ['../admin/admin-shared.scss', './gate.scss', './gate-lookup.scss'],
   template: `
     <section class="card" aria-labelledby="gl-title" [attr.aria-busy]="res.isLoading()">
       <h2 id="gl-title" class="card-title">Tra cứu lịch sử</h2>
@@ -76,16 +75,16 @@ const MAX_DAYS = 366;
             <tbody>
               @for (r of result()!.items; track r.id) {
                 <tr>
-                  <td class="nowrap">{{ formatAt(r.at) }}</td>
-                  <td><span class="dir" [class.dir--out]="r.direction === 'out'">{{ r.direction === 'in' ? 'Vào' : 'Ra' }}</span></td>
-                  <td>{{ r.fullName }}</td>
-                  <td class="mono">{{ r.idNumber }}</td>
-                  <td class="nowrap">{{ r.dateOfBirth ? displayDay(r.dateOfBirth) : '—' }}</td>
-                  <td>@if (r.gender) { <span class="dir" [class.dir--out]="r.gender === 'Nữ'">{{ r.gender }}</span> } @else { — }</td>
-                  <td class="note">{{ r.note || '—' }}</td>
-                  <td class="note">@if (r.editReason) { <button type="button" class="link-btn" (click)="history.set(r)" title="Xem các lần sửa">{{ r.editReason }}</button><small class="edited">{{ r.editedBy }} · {{ r.editedAt ? formatAt(r.editedAt) : '' }}</small> } @else { — }</td>
-                  <td translate="no">{{ r.recordedBy }}</td>
-                  @if (canEdit()) { <td><button type="button" class="icon-btn" (click)="editing.set(r)" [attr.aria-label]="'Sửa lượt của ' + r.fullName"><app-icon name="adminPencil" [size]="16" /></button></td> }
+                  <td class="nowrap" data-label="Giờ">{{ formatAt(r.at) }}</td>
+                  <td data-label="Hướng"><span class="dir" [class.dir--out]="r.direction === 'out'">{{ r.direction === 'in' ? 'Vào' : 'Ra' }}</span></td>
+                  <td class="name" data-label="Họ tên">{{ r.fullName }}</td>
+                  <td class="mono" data-label="Số CCCD">{{ r.idNumber }}</td>
+                  <td class="nowrap" data-label="Ngày sinh">{{ r.dateOfBirth ? displayDay(r.dateOfBirth) : '—' }}</td>
+                  <td data-label="Giới tính">@if (r.gender) { <span class="dir" [class.dir--out]="r.gender === 'Nữ'">{{ r.gender }}</span> } @else { — }</td>
+                  <td class="note" data-label="Ghi chú">{{ r.note || '—' }}</td>
+                  <td class="note" data-label="Lý do sửa">@if (r.editReason) { <button type="button" class="link-btn" (click)="history.set(r)" title="Xem các lần sửa">{{ r.editReason }}</button><small class="edited">{{ r.editedBy }} · {{ r.editedAt ? formatAt(r.editedAt) : '' }}</small> } @else { — }</td>
+                  <td translate="no" data-label="Người ghi">{{ r.recordedBy }}</td>
+                  @if (canEdit()) { <td class="act"><button type="button" class="icon-btn" (click)="editing.set(r)" [attr.aria-label]="'Sửa lượt của ' + r.fullName"><app-icon name="adminPencil" [size]="16" /></button></td> }
                 </tr>
               }
             </tbody>

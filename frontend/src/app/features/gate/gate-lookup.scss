@@ -1,0 +1,27 @@
+// Riêng bảng tra cứu: nút lý do sửa, và màn hẹp (điện thoại) đổi bảng thành thẻ từng lượt.
+.link-btn { all: unset; cursor: pointer; text-decoration: underline dotted; }
+.link-btn:hover { color: var(--accent); }
+.link-btn:focus-visible { outline: 2px solid var(--accent); }
+
+@media (max-width: 640px) {
+  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .filters > .field:first-child, .filters > .btn, .filters__err { grid-column: 1 / -1; }
+  #gl-id, .filters app-date-input { width: 100%; }
+  .checks__row { flex-wrap: wrap; }
+  .filters > .btn { justify-content: center; min-height: 44px; }
+
+  .table-wrap { overflow: visible; border: 0; }
+  .history, .history tbody { display: block; }
+  .history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .history tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px;
+    margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .history td { display: block; width: auto !important; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .history td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--text-3); }
+  // Dòng đầu thẻ: giờ + hướng; họ tên to, ghi chú và lý do sửa chiếm cả dòng.
+  .history td.name { grid-column: 1 / -1; font-weight: 600; font-size: 15px; }
+  .history td.name::before, .history td[data-label="Giờ"]::before, .history td[data-label="Hướng"]::before { display: none; }
+  .history td.note { grid-column: 1 / -1; }
+  .history td.act { position: absolute; top: 6px; right: 6px; }
+  .history td[data-label="Hướng"] { padding-right: 40px; justify-self: end; }
+  .history td.act .icon-btn { min-width: 44px; min-height: 44px; }
+}
