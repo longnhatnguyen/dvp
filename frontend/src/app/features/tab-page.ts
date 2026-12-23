@@ -18,7 +18,7 @@ import { ReportCard } from '../shared/report-card';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (subTabs().length > 1) {
-      <nav class="subnav" aria-label="Module Container">
+      <nav class="subnav" aria-label="Trang chi tiết">
         @for (t of subTabs(); track t.id) {
           <a class="subnav__item" [routerLink]="'/' + t.path" routerLinkActive="active" [routerLinkActiveOptions]="activeOpts" ariaCurrentWhenActive="page" queryParamsHandling="preserve">{{ t.label }}</a>
         }
@@ -61,6 +61,7 @@ import { ReportCard } from '../shared/report-card';
       &.active { color: var(--text-1); font-weight: 600; border-bottom-color: var(--brand-accent); }
     }
     @media (pointer: coarse) { .subnav__item { min-height: 44px; } }
+    @media (min-width: 901px) { .subnav { display: none; } }
   `,
 })
 export class TabPage {
@@ -71,7 +72,7 @@ export class TabPage {
   protected readonly dash = this.state.dashboard(this.tab);
   protected readonly title = computed(() => TABS.find(t => t.id === this.tab())?.label ?? '');
   private readonly auth = inject(AuthService);
-  /** Tab con của module Container mà người xem được phép. */
+  /** Sản lượng, Hiệu suất khai thác mà người xem được phép; chỉ hiện dạng tab trên điện thoại. */
   protected readonly subTabs = computed(() =>
     CONTAINER_TABS.includes(this.tab()) ? TABS.filter(t => CONTAINER_TABS.includes(t.id) && this.auth.canView(t.id)) : [],
   );

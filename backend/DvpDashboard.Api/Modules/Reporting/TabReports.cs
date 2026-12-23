@@ -63,8 +63,7 @@ public static class TabReports
             id, "Sản lượng theo ngày", $"{ctx.Period.Label} · TEU/ngày", "calendar", "TEU", KpiRegistry.Number, 0, [], [],
             Calendar: metrics.ContainersByWorkDate(ctx.Period.Range).GroupBy(c => c.WorkDate).OrderBy(g => g.Key)
                 .Select(g => new CalendarPointDto(g.Key.ToString("yyyy-MM-dd"), g.Sum(c => c.Teu))).ToList(),
-            Note: uncovered.Value ?? "Theo ngày tác nghiệp ở cầu tàu. Số theo tháng ở các thẻ khác gom theo kỳ ghi nhận của chuyến, "
-                + "nên chuyến giáp tháng có thể làm tổng lịch lệch tổng tháng.");
+            Note: uncovered.Value);
 
         return
         [
@@ -79,7 +78,7 @@ public static class TabReports
     /// <summary>Cỡ container luôn có trên báo cáo cơ cấu, kể cả khi bằng 0.</summary>
     private static readonly string[] ContainerSizes = ["2", "4", "L"];
 
-    private const string NotSyncedNote = "Chưa đồng bộ số TOS cho kỳ này.";
+    private const string NotSyncedNote = "Chưa lấy được số liệu của kỳ này.";
 
     /// <summary>
     /// Module RoRo (contract v1.7 mục 8). Chiều Nhập/Xuất theo tác nghiệp (DS/LD): trên dữ liệu thật trùng hẳn với CargoClass 1/3, nên

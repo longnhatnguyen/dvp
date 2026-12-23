@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { AuthService } from '../../core/auth';
 import { formatNumber } from '../../core/format';
-import { LiveVessel } from '../../core/models';
+import { REPORT_HELP } from '../../core/report-help';
 import { Icon } from '../../shared/icon';
+import { LiveVessel } from '../../core/models';
+import { MenuItem, RowMenu } from '../admin/row-menu';
 import { PrintService } from '../../shared/print';
 import { TvMode } from '../../core/tv-mode';
 import { downloadOpsTable } from './ops-export';
-import { clockText, dischargeShare, legProgress, vesselBadge, vesselProgress, vesselsTable } from './ops-rules';
+import { clockText, dischargeShare, legProgress, vesselProgress, vesselsTable } from './ops-rules';
 
 /**
  * Tàu đang ở cầu (contract v1.19 mục 20.4, `LiveVesselDto`): mỗi tàu một thẻ gồm tiến độ Nhập/Xuất, năng suất so với
@@ -15,24 +17,21 @@ import { clockText, dischargeShare, legProgress, vesselBadge, vesselProgress, ve
  */
 @Component({
   selector: 'app-vessel-list',
-  imports: [Icon],
+  imports: [Icon, RowMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './ops-shared.scss',
-  host: { '[class.print-target]': 'printing()' },
+  host: { '[class.print-target]': 'printing()', '[class.vl-compact]': 'compact()' },
   template: `
     <section class="card vl" [id]="'card-' + blockId()" tabindex="-1" [attr.aria-labelledby]="blockId() + '-title'" [attr.aria-busy]="loading() || null">
       <header class="vl__head">
-        <h2 class="vl__title" [id]="blockId() + '-title'"><span class="vl__dot" aria-hidden="true"></span>{{ title() }}@if (!loading()) {<span class="vl__count"> ({{ vessels().length }} tàu)</span>}</h2>
-        @if (canExport()) {
-          <div class="card__actions">
-            <button type="button" class="icon-btn" (click)="download()" [disabled]="loading() || !vessels().length" aria-label="Tải file Excel" title="Tải file Excel">
-              <app-icon name="download" />
-            </button>
-            <button type="button" class="icon-btn" (click)="print.printCard(blockId())" [disabled]="loading() || !vessels().length"
-              [attr.aria-label]="'In / PDF: ' + title()" title="In / PDF khối này"><app-icon name="printer" /></button>
-          </div>
+        <h2 class="vl__title" [id]="blockId() + '-title'"><app-icon class="card__icon" name="ship" [size]="16" />{{ title() }}@if (!loading()) {<span class="vl__count"> ({{ vessels().length }} tàu)</span>}</h2>
+        <button type="button" class="card__tip no-print" style="margin-right: auto" [attr.aria-expanded]="info()" [attr.aria-label]="'Cách tính: ' + title()"
+          title="Cách tính" (click)="info.set(!info())"><app-icon name="info" [size]="15" /></button>
+        @if (canExport() && !loading() && vessels().length) {
+          <div class="card__actions"><app-row-menu [label]="'Thao tác: ' + title()" [items]="menu" (select)="onMenu($event)" /></div>
         }
       </header>
+      @if (info()) { <p class="card__help no-print">{{ help[blockId()] }}</p> }
 
       @if (loading()) {
         <div class="vl__grid" aria-hidden="true">
@@ -44,11 +43,11 @@ import { clockText, dischargeShare, legProgress, vesselBadge, vesselProgress, ve
       } @else {
         <ul class="vl__grid">
           @for (v of shown(); track v.shipKey) {
-            <li class="vs" [class.vs--slow]="v.status === 'slow'">
+            <li class="vs">
               <div class="vs__top">
                 <div class="vs__id">
                   <p class="vs__name"><b translate="no">{{ v.shipId }}</b>@if (v.voyage) {<span class="vs__voy"> · {{ v.voyage }}</span>}
-                    @if (v.berth) { <span class="vs__berth">Cầu {{ v.berth }}</span> }</p>
+                    @if (v.berth) { <span class="vs__berth">{{ berthName(v.berth) }}</span> }</p>
                   <p class="vs__meta">@if (v.operator) {Hãng: <b translate="no">{{ v.operator }}</b> • }Cập: <b>{{ clock(v.berthDate) }}</b></p>
                 </div>
                 @if (v.etc) {
@@ -101,18 +100,13 @@ import { clockText, dischargeShare, legProgress, vesselBadge, vesselProgress, ve
 
               <div class="vs__foot">
                 <div class="vs__rate">
-                  <span class="vs__rate-label">Năng suất vs Định mức</span>
+                  <span class="vs__rate-label">Năng suất</span>
                   <p><b class="vs__rate-value" [attr.data-status]="v.status">{{ v.productivity == null ? '—' : rate(v.productivity) }}</b>
                     <span class="vs__norm">/ {{ v.norm == null ? 'chưa nhập' : rate1(v.norm) }} {{ rateUnit() }}</span></p>
                   @if (gap(v.productivity, v.norm); as g) {
                     <span class="vs__gap" [attr.data-status]="v.status">{{ g }}</span>
                   }
                 </div>
-                @if (v.badge.tone !== 'none') {
-                  <span class="badge" [class]="'badge badge--' + v.badge.tone">
-                    <app-icon [name]="v.badge.tone === 'good' ? 'check' : 'warning'" [size]="13" />{{ v.badge.label }}
-                  </span>
-                }
               </div>
             </li>
           }
@@ -124,10 +118,6 @@ import { clockText, dischargeShare, legProgress, vesselBadge, vesselProgress, ve
             <button type="button" class="link-btn" (click)="all.set(true)">Xem tất cả {{ vessels().length }} tàu<span aria-hidden="true"> →</span></button>
           </div>
         }
-        @if (noTotal() && !tv()) {
-          <p class="vl__note">TOS chưa có số kế hoạch của một số tàu: chiều thiếu kế hoạch chỉ ghi số đã làm;
-            tàu thiếu cả hai chiều có thanh mảnh là tỷ trọng Nhập/Xuất trong số đã làm, không phải tiến độ.</p>
-        }
       }
     </section>
   `,
@@ -136,18 +126,19 @@ import { clockText, dischargeShare, legProgress, vesselBadge, vesselProgress, ve
     :host-context([data-theme='dark']) { --c-ld: #9b85f0; }
     .vl__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
     .vl__title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-1); }
-    .vl__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-ds); flex: none; }
     .vl__count { font-weight: 600; color: var(--text-2); }
     .vl__more { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
     :host-context(html.tv) .vl__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .vl__empty { margin: 4px 0; font-size: 14px; color: var(--text-2); }
-    .vl__note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin: 10px 0 0; font-size: 12px; color: var(--text-3); }
     .vl__grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
     @media (max-width: 1100px) { .vl__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 700px) { .vl__grid { grid-template-columns: minmax(0, 1fr); } }
     .vl__skel { height: 200px; }
+    @media screen and (min-width: 1101px) {
+      :host(.vl-compact) { width: calc((100% - var(--gap)) / 2); }
+      :host(.vl-compact) .vl__grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    }
     .vs { display: grid; gap: 10px; align-content: start; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-    .vs--slow { border-color: color-mix(in srgb, var(--critical-text) 50%, var(--border)); background: color-mix(in srgb, var(--critical-soft) 45%, var(--surface)); }
     .vs__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
     .vs__id { min-width: 0; display: grid; gap: 4px; }
     .vs__name { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; margin: 0;
@@ -209,7 +200,7 @@ export class VesselList {
       const ds = legProgress(v.discharged, v.dischargePlan);
       const ld = legProgress(v.loaded, v.loadPlan);
       return {
-        ...v, badge: vesselBadge(v), progress: vesselProgress(v), share: dischargeShare(v), ds, ld,
+        ...v, progress: vesselProgress(v), share: dischargeShare(v), ds, ld,
         legs: [
           { key: 'ds', label: 'Nhập', verb: 'nhập', done: v.discharged, plan: v.dischargePlan ?? null, p: ds },
           { key: 'ld', label: 'Xuất', verb: 'xuất', done: v.loaded, plan: v.loadPlan ?? null, p: ld },
@@ -219,14 +210,22 @@ export class VesselList {
   );
   /** Thẻ gọn 6 tàu (thứ tự server); in hoặc bấm "Xem tất cả" thì hiện đủ. */
   protected readonly all = signal(false);
+  protected readonly info = signal(false);
+  protected readonly help = REPORT_HELP;
   /** Chế độ TV: 3 tàu đầu (thứ tự server) kèm "+N tàu", để cả màn vừa một khung hình. */
   protected readonly tv = inject(TvMode).on;
   protected readonly shown = computed(() =>
     this.tv() ? this.view().slice(0, 3) : this.all() || this.printing() ? this.view() : this.view().slice(0, 6));
   protected readonly hidden = computed(() => this.view().length - this.shown().length);
-  protected readonly noTotal = computed(() => this.view().some(v => (!v.ds || !v.ld) && v.progress.pct == null));
+  /** Một, hai tàu: khung chỉ rộng nửa hàng, không kéo hết bề ngang. TV giữ lưới riêng. */
+  protected readonly compact = computed(() => !this.loading() && !this.tv() && this.vessels().length <= 2);
   /** "Cont" / "Xe" sau số Nhập, Xuất. */
   protected readonly unitWord = computed(() => this.unit().charAt(0).toUpperCase() + this.unit().slice(1));
+
+  /** "BERTH1" của TOS đọc là "Cầu 1"; mã khác giữ nguyên. */
+  protected berthName(code: string): string {
+    return `Cầu ${code.replace(/^BERTH(?=\d)/i, '')}`;
+  }
 
   protected clock(iso: string | null, today = ''): string {
     return clockText(iso, this.asOf(), today);
@@ -253,6 +252,13 @@ export class VesselList {
   }
   protected pct(v: number | null): string {
     return v == null ? '—' : `${formatNumber(v, 1)}%`;
+  }
+
+  protected readonly menu: MenuItem[] = [{ id: 'download', label: 'Tải file Excel', icon: 'download' }, { id: 'print', label: 'In / PDF', icon: 'printer' }];
+
+  protected onMenu(id: string): void {
+    if (id === 'download') this.download();
+    else if (this.canExport()) this.print.printCard(this.blockId());
   }
 
   protected download(): void {

@@ -131,20 +131,34 @@ export function truckLevel(minutes: number, threshold: number | null): TruckLeve
   return 'ok';
 }
 
-/** Bộ lọc nhanh của bảng xe: mỗi mốc gồm cả các mức nặng hơn ("Quá 2 giờ" có cả xe quá 24 giờ). */
-export type TruckFilter = 'all' | 'over' | 'long' | 'day';
+/** Lọc bảng xe theo thời gian trong cảng, các mức không chồng nhau: đến 2 giờ, trên 2 giờ, từ 1 ngày. */
+export type TruckFilter = 'all' | 'short' | 'long' | 'day';
 
-export function truckMatches(minutes: number, threshold: number | null, f: TruckFilter): boolean {
+export function truckMatches(minutes: number, f: TruckFilter): boolean {
+  if (f === 'all') return true;
   if (f === 'day') return minutes >= DAY_MINUTES;
-  if (f === 'long') return minutes > LONG_MINUTES;
-  if (f === 'over') return threshold != null && minutes > threshold;
-  return true;
+  if (f === 'long') return minutes > LONG_MINUTES && minutes < DAY_MINUTES;
+  return minutes <= LONG_MINUTES;
 }
 
-export function truckCounts(t: LiveTrucks): Record<TruckFilter, number> {
-  const c = { all: t.rows.length, over: 0, long: 0, day: 0 };
-  for (const r of t.rows) for (const f of ['over', 'long', 'day'] as const) if (truckMatches(r.minutes, t.thresholdMinutes, f)) c[f]++;
-  return c;
+const OPERATION_NAMES: Record<string, string> = {
+  HBAI: 'Hạ bãi', CAPR: 'Cấp rỗng', TRAR: 'Trả rỗng', LAYN: 'Lấy nguyên', NGTH: 'Nhập giao thẳng', XGTH: 'Xuất giao thẳng',
+};
+
+/** Tên mã tác nghiệp TOS (bảng DELIVERY_MODE); mã chưa có tên thì trả chính mã. */
+export function operationName(code: string | null | undefined): string {
+  return code ? (OPERATION_NAMES[code] ?? code) : '—';
+}
+
+/** "34H03310" → "34H-033.10", "34H0331" → "34H-0331"; dạng khác giữ nguyên. */
+export function plateText(v: string | null | undefined): string {
+  if (!v) return '—';
+  return v.replace(/^(\d{2}[A-Z]{1,2})-?(\d{3})\.?(\d{2})$/, '$1-$2.$3').replace(/^(\d{2}[A-Z]{1,2})(\d{4})$/, '$1-$2');
+}
+
+/** Số container ISO 6346: "MSKU4570270" → "MSKU 457027-0"; dạng khác giữ nguyên. */
+export function containerText(v: string | null | undefined): string {
+  return v ? v.replace(/^([A-Z]{4})(\d{6})(\d)$/, '$1 $2-$3') : '—';
 }
 
 const VN_YEAR = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric' });
@@ -205,7 +219,6 @@ export const NORM_KEYS: readonly { key: NormKey; label: string; unit: string; hi
   { key: 'container_bph', label: 'Định mức năng suất container', unit: 'moves/h', hint: 'Dùng cho năng suất tàu và đường định mức ở màn Điều hành Container.' },
   { key: 'gate_minutes', label: 'Chuẩn thời gian xe qua cảng', unit: 'phút', hint: 'Xe ở trong cảng từ mốc này trở lên vào danh sách "quá chuẩn".' },
   { key: 'roro_uph', label: 'Định mức năng suất ô tô', unit: 'xe/h', hint: 'Dùng cho năng suất tàu RoRo ở màn Điều hành Ô tô.' },
-  { key: 'roro_yard_capacity', label: 'Sức chứa bãi ô tô', unit: 'xe', hint: 'Mẫu số của tỷ lệ lấp đầy bãi ô tô.' },
 ];
 
 export const TARGET_MAX = 10_000_000;
@@ -260,11 +273,11 @@ export function emptyTargets(year: number): OpsTargets {
   return {
     year,
     plans: { container_teu_plan: Array(12).fill(null), roro_units_plan: Array(12).fill(null) },
-    norms: { container_bph: null, gate_minutes: null, roro_uph: null, roro_yard_capacity: null },
+    norms: { container_bph: null, gate_minutes: null, roro_uph: null },
   };
 }
 
-/** Response có thể thiếu khoá hoặc thiếu tháng: chuẩn hoá về đủ 12 ô và đủ 4 định mức. */
+/** Response có thể thiếu khoá hoặc thiếu tháng: chuẩn hoá về đủ 12 ô và đủ định mức. */
 export function normalizeTargets(t: Partial<OpsTargets> & { year: number }): OpsTargets {
   const base = emptyTargets(t.year);
   for (const p of PLAN_KEYS) {

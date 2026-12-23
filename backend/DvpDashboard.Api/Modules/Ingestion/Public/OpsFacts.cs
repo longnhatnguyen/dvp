@@ -23,7 +23,7 @@ public sealed record ShipWork(string ShipKey, int Moves, DateTime First, DateTim
 
 /// <summary>
 /// Luật số liệu của 2 module Điều hành (contract v1.19 mục 20). Chỉ theo contract: không thêm luật làm sạch (user chốt 21/12/2026: DB test
-/// là số rác, chỉ cần đủ trường). Tàu "đang ở cầu" = có BerthDate, chưa có ATD; xe/cont "trong bãi, trong cảng" = có giờ vào, chưa có giờ ra.
+/// là số rác, chỉ cần đủ trường). Tàu "đang ở cầu" = có BerthDate, chưa có ATD; xe "trong cảng" = có giờ vào, chưa có giờ ra; cont/xe "trong bãi": thêm CMStatus S hoặc Z (v1.29).
 /// </summary>
 public static class OpsRules
 {
@@ -43,17 +43,11 @@ public static class OpsRules
         : string.Equals(method.Trim(), Shipside, StringComparison.OrdinalIgnoreCase) ? ShipsideLabel
         : OtherLabel;
 
-    /// <summary>Nhóm loại hàng của tồn bãi (mục 20.4 <c>now_stock_type</c>), thứ tự hiển thị.</summary>
-    public static readonly IReadOnlyList<string> StockTypeGroups = ["Hàng thường", "Lạnh", "Rỗng", "Nguy hiểm, quá khổ"];
-
-    /// <summary>RF = Lạnh; MT = Rỗng; DG, OH, OT, OW = Nguy hiểm, quá khổ; mã khác (cả trống) = Hàng thường.</summary>
-    public static string StockTypeGroup(string? cargoType) => (cargoType ?? "").Trim().ToUpperInvariant() switch
-    {
-        "RF" => StockTypeGroups[1],
-        "MT" => StockTypeGroups[2],
-        "DG" or "OH" or "OT" or "OW" => StockTypeGroups[3],
-        _ => StockTypeGroups[0],
-    };
+    /// <summary>Nhãn loại hàng (mục 20.4 <c>now_stock_type</c>): <c>mã · diễn giải</c> theo danh mục CARGO_TYPE; thiếu diễn giải thì chỉ mã; trống = "Chưa rõ".</summary>
+    public static string CargoTypeLabel(string code, IReadOnlyDictionary<string, string> names) =>
+        code.Length == 0 ? UnknownMaker
+        : names.TryGetValue(code, out var name) && name.Length > 0 && !name.Equals(code, StringComparison.OrdinalIgnoreCase) ? $"{code} · {name}"
+        : code;
 
     /// <summary>TEU theo ký tự đầu <c>ISO_SZTP</c> như mục 12.2.</summary>
     public static int Teu(string? isoSztp) => TosRules.TeuPerBox(string.IsNullOrEmpty(isoSztp) ? "" : isoSztp[..1]);
@@ -102,7 +96,7 @@ public sealed class OpsTargetValues(IReadOnlyList<OpsTarget> rows)
 
     public static readonly OpsTargetValues Empty = new([]);
 
-    /// <summary>Định mức, chuẩn, sức chứa (Year = Month = 0); null khi chưa nhập.</summary>
+    /// <summary>Định mức, chuẩn (Year = Month = 0); null khi chưa nhập.</summary>
     public double? Norm(string key) => _values.TryGetValue((key, 0, 0), out var v) ? (double)v : null;
 
     public double? Plan(string key, int year, int month) => _values.TryGetValue((key, year, month), out var v) ? (double)v : null;

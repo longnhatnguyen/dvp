@@ -6,7 +6,7 @@ import { meterView } from './report-rules';
 /**
  * Thẻ `gauge` (contract v1.19 mục 20.4, tỷ lệ lấp đầy bãi) vẽ bằng thanh lấp đầy ngang 0–100% kèm số lớn, không vẽ
  * đồng hồ (báo cáo UX mục 4). Không tô màu theo mức vì chưa có ngưỡng được duyệt. Bên dưới là các số đi kèm
- * (series `table`). Tỷ lệ null (vd chưa nhập sức chứa bãi ô tô) ghi rõ lý do, không vẽ thanh 0%.
+ * (series `table`). Tỷ lệ null (vd chưa có sức chứa bãi) ghi rõ lý do, không vẽ thanh 0%.
  */
 @Component({
   selector: 'app-report-meter',
@@ -50,7 +50,7 @@ import { meterView } from './report-rules';
 })
 export class ReportMeter {
   readonly report = input.required<Report>();
-  /** Câu thay cho thanh khi tỷ lệ null (vd "Chưa nhập sức chứa bãi"). */
+  /** Câu thay cho thanh khi tỷ lệ null (vd "Chưa có sức chứa bãi"). */
   readonly missingText = input('Chưa đủ số để tính tỷ lệ');
 
   protected readonly view = computed(() => meterView(this.report()));

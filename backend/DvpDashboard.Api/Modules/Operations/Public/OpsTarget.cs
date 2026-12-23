@@ -3,7 +3,7 @@ namespace DvpDashboard.Api.Modules.Operations.Public;
 
 /// <summary>
 /// Kế hoạch và định mức nhập tay (contract v1.19 mục 20.5): 1 dòng = 1 ô. Kế hoạch theo tháng (<see cref="Year"/>, <see cref="Month"/> 1–12);
-/// định mức và sức chứa dùng chung mọi kỳ (<see cref="Year"/> = <see cref="Month"/> = 0). Ô trống (null trên API) là không có dòng.
+/// định mức dùng chung mọi kỳ (<see cref="Year"/> = <see cref="Month"/> = 0). Ô trống (null trên API) là không có dòng.
 /// </summary>
 public sealed class OpsTarget
 {
@@ -24,13 +24,12 @@ public static class OpsTargetKeys
     public const string ContainerBph = "container_bph";
     public const string GateMinutes = "gate_minutes";
     public const string RoroUph = "roro_uph";
-    public const string RoroYardCapacity = "roro_yard_capacity";
 
     /// <summary>Kế hoạch theo tháng, thứ tự hiển thị.</summary>
     public static readonly IReadOnlyList<string> Plans = [ContainerTeuPlan, RoroUnitsPlan];
 
-    /// <summary>Định mức, chuẩn, sức chứa: một số chung (Year = Month = 0), thứ tự hiển thị.</summary>
-    public static readonly IReadOnlyList<string> Norms = [ContainerBph, GateMinutes, RoroUph, RoroYardCapacity];
+    /// <summary>Định mức, chuẩn: một số chung (Year = Month = 0), thứ tự hiển thị.</summary>
+    public static readonly IReadOnlyList<string> Norms = [ContainerBph, GateMinutes, RoroUph];
 
     /// <summary>Nhãn tiếng Việt cho nhật ký <c>targets.update</c>.</summary>
     public static string Label(string key) => key switch
@@ -40,7 +39,6 @@ public static class OpsTargetKeys
         ContainerBph => "Định mức năng suất container (moves/h)",
         GateMinutes => "Chuẩn thời gian xe qua cảng (phút)",
         RoroUph => "Định mức năng suất ô tô (xe/h)",
-        RoroYardCapacity => "Sức chứa bãi ô tô (xe)",
         _ => key,
     };
 }

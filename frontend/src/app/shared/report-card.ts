@@ -13,9 +13,11 @@ import { RANK_NOUN, ReportRank } from './report-rank';
 import { ReportMeter } from './report-meter';
 import { compareLead, isCompareReport } from '../features/ops/ops-rules';
 import { formatValue } from '../core/format';
+import { REPORT_HELP } from '../core/report-help';
 import { RouterLink } from '@angular/router';
+import { MenuItem, RowMenu } from '../features/admin/row-menu';
 import { ReportSegments } from './report-segments';
-import { TOP_N, axisUnit, collapseRanked, isRanked, missingLabel, rankWithOther } from './report-rules';
+import { axisUnit, collapseRanked, isRanked, missingLabel, rankWithOther, topNOf } from './report-rules';
 import { DEPT_REPORT_ID, TableModel, buildTable, toSheet } from './report-table';
 import { toXlsx, xlsxFileName } from './xlsx';
 
@@ -23,13 +25,13 @@ import { toXlsx, xlsxFileName } from './xlsx';
 const INLINE_TABLE_ROWS = 12;
 
 /**
- * Thẻ báo cáo. Nút ⤢ mở bản phóng to gần toàn màn (điện thoại: toàn màn): biểu đồ lớn, nhãn đủ
+ * Thẻ báo cáo. Thao tác nằm trong menu "⋯" (contract v1.30). "Phóng to" mở bản phóng to gần toàn màn (điện thoại: toàn màn): biểu đồ lớn, nhãn đủ
  * (vd đủ 14 hãng thay cho Top 5 + "Khác") và bảng số bên dưới. Dùng `<dialog>.showModal()`: trình duyệt lo bẫy focus,
  * Esc, và trả focus về phần tử đã mở khi đóng.
  */
 @Component({
   selector: 'app-report-card',
-  imports: [Echart, Icon, NgTemplateOutlet, ReportMeter, ReportRank, ReportSegments, RouterLink],
+  imports: [Echart, Icon, NgTemplateOutlet, ReportMeter, ReportRank, ReportSegments, RouterLink, RowMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './report-card.html',
   styleUrl: './report-card.scss',
@@ -67,6 +69,7 @@ export class ReportCard {
   });
   protected readonly sort = signal<{ col: number; dir: 'asc' | 'desc' } | null>(null);
   protected readonly showInfo = signal(false);
+  protected readonly help = computed(() => REPORT_HELP[this.report().id] ?? null);
   protected readonly zoomed = signal(false);
   /** Mở bản phóng to từ nút "Bảng": cuộn tới phần bảng số liệu. */
   private readonly zoomToTable = signal(false);
@@ -90,7 +93,7 @@ export class ReportCard {
   protected readonly canExport = computed(() => canExport(this.report()));
   protected readonly ranked = computed(() => isRanked(this.report()));
   /** "(Top 5)" sau tiêu đề chỉ khi thực sự có phần bị gộp vào "Khác". */
-  protected readonly topN = computed(() => this.ranked() && this.report().categories.length > TOP_N + 1);
+  protected readonly topN = computed(() => this.ranked() && this.report().categories.length > topNOf(this.report()) + 1);
   /**
    * Thiếu số nhập tay (contract v1.19 mục 20.5): biểu đồ kế hoạch mà mọi ô kế hoạch null, hoặc cột so định mức mà
    * không có đường định mức. Ghi rõ dưới biểu đồ thay cho vẽ 0 giả.
@@ -103,7 +106,7 @@ export class ReportCard {
   });
   protected readonly missing = computed(() => missingLabel(this.report()));
 
-  /** Thẻ so sánh hiện tại và bình quân (20.4): dòng chốt số to dưới tiêu đề, phụ đề và ghi chú gộp một dòng. */
+  /** Thẻ so sánh hiện tại và bình quân (20.4): dòng chốt số to dưới tiêu đề, phụ đề là đơn vị. */
   protected readonly isCompare = computed(() => isCompareReport(this.report().id));
   protected readonly lead = computed(() => {
     if (!this.isCompare()) return null;
@@ -113,9 +116,7 @@ export class ReportCard {
   });
   protected readonly meta = computed(() => {
     const r = this.report();
-    if (!this.isCompare()) return r.subtitle;
-    const note = r.note?.replace(/^Bình quân tính /, 'bình quân tính ').replace(/\.$/, '');
-    return [r.unit, note].filter(Boolean).join(' · ');
+    return this.isCompare() ? r.unit : r.subtitle;
   });
   /** "ngày" hoặc "tháng" theo trục của biểu đồ. */
   protected readonly axisWord = computed(() => axisUnit(this.report()));
@@ -128,7 +129,7 @@ export class ReportCard {
   /** Bảng trong thẻ xếp hạng: Top N + "Khác (N)" như biểu đồ; dòng Khác luôn đứng cuối. Bản phóng to dùng `rows`. */
   protected readonly cardRows = computed(() => {
     if (!this.ranked()) return this.rows();
-    const all = buildTable(collapseRanked(this.report(), TOP_N)).rows;
+    const all = buildTable(collapseRanked(this.report(), topNOf(this.report()))).rows;
     if (all.length === this.table().rows.length) return this.rows();
     return [...this.sorted(all.slice(0, -1)), all[all.length - 1]];
   });
@@ -140,6 +141,32 @@ export class ReportCard {
   protected readonly longTable = computed(() => this.cardRows().length > INLINE_TABLE_ROWS);
   /** Kiểu đang hiện trong thẻ: bảng dài luôn hiện biểu đồ. */
   protected readonly shown = computed<'chart' | 'table'>(() => (this.view() === 'table' && !this.longTable() ? 'table' : 'chart'));
+
+  /** Mục của menu "⋯". Phóng to, Excel, In cần có số; Excel và In cần thêm quyền xuất. */
+  protected readonly menu = computed<MenuItem[]>(() => {
+    const ready = !this.isEmpty() && !this.loading();
+    const items: MenuItem[] = [this.shown() === 'table'
+      ? { id: 'chart', label: 'Xem biểu đồ', icon: 'chart' }
+      : { id: 'table', label: 'Xem bảng số liệu', icon: 'table' }];
+    if (ready) items.push({ id: 'zoom', label: 'Phóng to', icon: 'expand' });
+    // Đang tải danh sách thì chưa ghi được: ẩn mục, không để bấm mà không có gì xảy ra.
+    if (this.favStatus() !== 'loading') items.push({ id: 'favorite', label: this.starTitle(), icon: 'star' });
+    if (ready && this.canExport()) {
+      items.push({ id: 'download', label: 'Tải file Excel', icon: 'download' }, { id: 'print', label: 'In / PDF', icon: 'printer' });
+    }
+    return items;
+  });
+
+  protected onMenu(id: string): void {
+    switch (id) {
+      case 'chart': this.view.set('chart'); break;
+      case 'table': this.showTable(); break;
+      case 'zoom': this.openZoom(); break;
+      case 'favorite': this.toggleFavorite(); break;
+      case 'download': this.download(); break;
+      case 'print': this.printCard(); break;
+    }
+  }
 
   protected showTable(): void {
     if (!this.longTable()) return this.view.set('table');
@@ -186,7 +213,7 @@ export class ReportCard {
   /** Thẻ xếp hạng: số mục và có phần bị gộp vào "Khác" không (để hiện "Xem tất cả N hãng"). */
   protected readonly rankInfo = computed(() => {
     const r = this.report();
-    const ranked = rankWithOther(r.categories, r.series.find(s => s.role === 'actual')?.data ?? [], TOP_N);
+    const ranked = rankWithOther(r.categories, r.series.find(s => s.role === 'actual')?.data ?? [], topNOf(r));
     return { count: ranked.count, more: !!ranked.other, noun: RANK_NOUN[r.id] ?? 'mục' };
   });
 

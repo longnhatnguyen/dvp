@@ -566,6 +566,9 @@ select.input {
   padding: 24px 16px;
 }
 .auth-page { position: relative; }
+// Nền cảng mờ ở đáy các trang đăng nhập, đổi mật khẩu, bảo trì (v1.30).
+@media screen { .auth-page { background: url('/nen/cuoi-trang.svg') center bottom / min(1100px, 100%) no-repeat; }
+  .auth-page .auth-card { background-image: url('/nen/ket-luan.svg'); background-repeat: no-repeat; background-position: right 4px top 12px; background-size: 270px auto; } }
 // Nút đổi giao diện định vị tuyệt đối: bỏ thẻ bọc khỏi lưới, nếu không lưới có 2 hàng và thẻ bị đẩy lệch xuống dưới.
 .auth-page > app-theme-toggle { display: contents; }
 .theme-toggle {
@@ -740,6 +743,67 @@ select.input {
   }
 }
 
+// ===== Tổng quan: ô sản lượng lớn, các ô còn lại nhỏ (contract v1.30) =====
+// Đặt ở đây vì phải tác động vào bên trong app-kpi-tile. Dưới 1200px giữ lưới đều.
+@media screen and (min-width: 1200px) {
+  section.kpi-grid.ov-kpis--lead {
+    grid-template-columns: minmax(0, var(--lead-fr)) repeat(var(--lead-units), minmax(0, 1fr));
+  }
+  .ov-kpis--lead app-kpi-tile.lead {
+    grid-row: span 2;
+    .tile { padding: 18px 22px 12px; gap: 8px; }
+    .tile__name { font-size: 15px; }
+    .tile__number { font-size: clamp(36px, 3.3vw, 48px); }
+    .tile__unit { font-size: 16px; }
+    .tile__cmp { font-size: 14px; }
+    .tile__spark { height: 48px; }
+  }
+  .ov-kpis--lead app-kpi-tile.minor {
+    grid-column: span var(--span);
+    .tile { padding: 12px 14px; }
+    .tile__number { font-size: 22px; }
+    .tile__spark-wrap { display: none; }
+  }
+}
+
+// ===== Hình nền cảng: tàu, cẩu, cont (contract v1.30, user chọn 23/12) =====
+// Chỉ trang trí trên màn hình: không in, không đè lên số, ẩn khi màn hẹp hoặc thấp.
+@media screen and (min-width: 901px) and (min-height: 720px) {
+  .sidebar::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0 0;
+    z-index: -1;
+    height: 260px;
+    background: url('/nen/thanh-ben.svg') bottom / 248px no-repeat;
+    opacity: 0.2;
+    pointer-events: none;
+  }
+}
+@media screen {
+  app-overview-page, app-ops-page, app-tab-page {
+    display: block;
+    padding-bottom: 170px;
+    background: url('/nen/cuoi-trang.svg') right bottom / min(900px, 75%) no-repeat;
+  }
+}
+@media screen and (min-width: 1100px) {
+  app-overview-page .card.brief, app-ops-page .card.brief {
+    min-height: 112px;
+    padding-right: 390px;
+    background: var(--surface) url('/nen/ket-luan.svg') right bottom / auto 100% no-repeat;
+  }
+}
+
+// Màn Điều hành (v1.30): chữ "Định mức" và số chênh màu đã đủ nói đạt hay chậm, không lặp huy hiệu trên từng ô.
+app-ops-page .ops-kpis app-kpi-tile .badge { display: none; }
+
+// Bộ chọn màn Điều hành rộng hơn nút tóm tắt kỳ: màn hẹp thì xuống hàng riêng, không ép một hàng (contract v1.30).
+@media (max-width: 1100px) {
+  .shell .topbar:has(.topbar__ops) { flex-wrap: wrap; }
+  .shell .topbar__filters.topbar__ops { order: 3; flex: 1 1 100%; }
+}
+
 // ===== In / PDF (contract v1.15 mục 17.4) =====
 // Dòng chỉ có trên giấy: so sánh, người in, thời điểm in (page-state.ts).
 .print-only { display: none; }
@@ -805,3 +869,39 @@ html.tv {
 .card__lead-delta { font-size: 14px; font-weight: 600; color: var(--text-2); }
 .card__lead-delta[data-tone='good'] { color: var(--good-text); }
 .card__lead-delta[data-tone='bad'] { color: var(--critical-text); }
+
+/* Thẻ số liệu (v1.30): hình cảng in mờ ở góc trên bên phải, đúng nội dung, trên một màn không thẻ nào trùng hình. TV và bản in không có. */
+@media screen {
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card { background: var(--surface) url('/nen/cau-cont.svg') no-repeat right 48px top 8px / 180px 60px; }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-ov_teu'], [id='card-tp_monthly'], [id='card-opc_pd_plan']) { background-image: url('/nen/tau-cont.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-tp_lines'], [id='card-opc_pd_lines'], [id='card-opc_now_stock_line']) { background-image: url('/nen/hai-tau.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-tp_calls'], [id='card-opc_now_vessels'], [id='card-opr_now_vessels']) { background-image: url('/nen/tau-cap-cau.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-op_vessel_time']) { background-image: url('/nen/dong-ho-tau.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-op_occupancy']) { background-image: url('/nen/cau-cang.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-ov_roro_units'], [id='card-rr_calls'], [id='card-opr_pd_plan'], [id='card-opr_now_compare']) { background-image: url('/nen/tau-ro-ro.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-rr_units'], [id='card-opr_pd_makers'], [id='card-opr_now_stock_maker']) { background-image: url('/nen/xe-long.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-rr_tonnes']) { background-image: url('/nen/can-xe.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-rr_mix']) { background-image: url('/nen/len-xuong.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-rr_operators'], [id='card-opr_now_occupancy']) { background-image: url('/nen/bai-o-to.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-tp_calendar'], [id='card-op_dwell'], [id='card-opc_now_occupancy']) { background-image: url('/nen/bai-cont.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-tp_mix'], [id='card-opc_pd_cy'], [id='card-opc_now_stock_type']) { background-image: url('/nen/cont-loai.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-op_truck'], [id='card-opc_now_compare_gate']) { background-image: url('/nen/cong-xe.svg'); }
+  html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card:is([id='card-opc_now_trucks']) { background-image: url('/nen/xe-dau-keo.svg'); }
+}
+@media screen and (max-width: 600px) { html:not(.tv) :is(app-report-card, app-vessel-list, app-trucks-table) .card { background-size: 120px 40px; } }
+
+/* Biểu tượng cạnh tên ô chỉ tiêu và tiêu đề khối tàu, bảng xe (v1.30). */
+.tile__icon, .card__icon { margin-right: 6px; color: var(--text-3); vertical-align: -3px; }
+
+/* Nút ⓘ cạnh tiêu đề thẻ báo cáo: mở ghi chú và cách tính (v1.30). */
+.card__titlerow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card__tip { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: pointer; }
+.card__tip:hover, .card__tip[aria-expanded='true'] { background: var(--surface-2); color: var(--text-1); }
+.card__tip:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+@media (pointer: coarse) { .card__tip { width: 44px; height: 44px; margin: -10px 0; } }
+.card__help { margin: 8px 0 4px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13px; line-height: 1.5; color: var(--text-2); }
+/* Ô chỉ tiêu là liên kết: nút ⓘ đặt đè lên đầu ô, đầu ô chừa sẵn chỗ (nút không được lồng trong <a>). */
+app-kpi-tile { position: relative; }
+app-kpi-tile .tile__tip { position: absolute; top: 8px; right: 36px; }
+app-kpi-tile.lead .tile__tip { top: 16px; }
+app-kpi-tile .tile--link .tile__head { padding-right: 40px; }

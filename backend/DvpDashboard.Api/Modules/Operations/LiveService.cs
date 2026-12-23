@@ -187,17 +187,14 @@ public sealed class LiveService(SyncedFactSource facts)
             }
             if (ctx.Sees("opc_now_stock_type"))
             {
-                var groups = OpsRules.StockTypeGroups;
-                var byGroup = stock.GroupBy(s => OpsRules.StockTypeGroup(s.CargoType)).ToDictionary(g => g.Key, g => g.ToList());
-                double? Of(string g, Func<ContainerStock, double> f) => known ? byGroup.GetValueOrDefault(g)?.Sum(f) ?? 0 : null;
-                // Chốt 21/12: kind bar, cột = số cont; TEU chỉ ở bảng (không cộng cont với TEU).
-                reports.Add(new ReportDto("opc_now_stock_type", "Tồn bãi theo loại hàng", "Hiện tại · cont", "bar", "cont",
-                    KpiRegistry.Number, 0, groups,
-                    [
-                        new SeriesDto("Số cont", "actual", groups.Select(g => Of(g, s => s.Count)).ToList()),
-                        new SeriesDto("TEU", "table", groups.Select(g => Of(g, s => s.Count * OpsRules.Teu(s.Size))).ToList(), "TEU", KpiRegistry.Number, 0),
-                    ],
-                    Note: "Hàng thường = mã khác các nhóm còn lại; Lạnh = RF; Rỗng = MT; Nguy hiểm, quá khổ = DG, OH, OT, OW."));
+                var names = await facts.CargoTypesAsync(ct);
+                var types = stock.GroupBy(s => OpsRules.CargoTypeLabel(s.CargoType.ToUpperInvariant(), names))
+                    .OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+                var teus = types.ToDictionary(g => g.Key, g => (double?)g.Sum(s => s.Count * OpsRules.Teu(s.Size)));
+                // TEU chỉ ở bảng (không cộng cont với TEU).
+                reports.Add(ReportFactory.Ranked("opc_now_stock_type", "Tồn bãi theo loại hàng", "Hiện tại · cont", "cont", KpiRegistry.Number, 0,
+                    types.Select(g => (g.Key, (double)g.Sum(s => s.Count))).ToList(),
+                    tableColumns: [("TEU", "TEU", KpiRegistry.Number, 0, name => teus[name])]));
             }
             if (ctx.Sees("opc_now_stock_line"))
                 reports.Add(ReportFactory.Ranked("opc_now_stock_line", "Tồn bãi theo hãng tàu", "Hiện tại · cont", "cont", KpiRegistry.Number, 0,
@@ -210,7 +207,6 @@ public sealed class LiveService(SyncedFactSource facts)
     private async Task<LiveDto> RoroAsync(LiveContext ctx, CancellationToken ct)
     {
         var uphNorm = ctx.Targets.Norm(OpsTargetKeys.RoroUph);
-        var capacity = ctx.Targets.Norm(OpsTargetKeys.RoroYardCapacity);
         var needBerth = ctx.SeesSummary || ctx.Sees("opr_now_vessels") || ctx.Sees("opr_now_compare");
         var berth = ctx.AsOf is not null && needBerth ? await facts.RoroBerthAsync(ct) : [];
         var nowUph = OpsRules.Productivity(berth.Where(b => b.Moves > 0)
@@ -227,9 +223,12 @@ public sealed class LiveService(SyncedFactSource facts)
 
         var reports = new List<ReportDto>();
         if (ctx.Sees("opr_now_occupancy"))
+        {
+            var capacity = ctx.AsOf is null ? null : await facts.RoroYardCapacityAsync(ct);
             reports.Add(Gauge("opr_now_occupancy", "Tỷ lệ lấp đầy bãi ô tô", "Bãi ô tô",
                 units is { } u && capacity is > 0 ? u / capacity.Value * 100 : null,
                 [Table("Xe trong bãi", "xe", units), Table("Sức chứa", "xe", capacity)]));
+        }
         if (ctx.Sees("opr_now_stock_maker"))
             reports.Add(ReportFactory.Ranked("opr_now_stock_maker", "Tồn bãi theo hãng xe", "Hiện tại · xe", "xe", KpiRegistry.Number, 0,
                 stock.GroupBy(s => s.Maker.Length == 0 ? OpsRules.UnknownMaker : s.Maker, StringComparer.OrdinalIgnoreCase)
@@ -309,8 +308,7 @@ public sealed class LiveService(SyncedFactSource facts)
     private static ReportDto Compare(string id, string title, string unit, int decimals, double?[] values, double? norm, DateTime? asOf) =>
         new(id, title, $"Hiện tại và bình quân · {unit}", "bar", unit, KpiRegistry.Number, decimals, CompareCategories,
             [new SeriesDto("Giá trị", "actual", asOf is null ? Nulls(5) : values.Select(Round).ToList())],
-            Thresholds: norm is { } n ? [new ThresholdDto(NormLabel, n, "target")] : null,
-            Note: "Bình quân tính từ đầu tuần, tháng, quý, năm tới ngày số liệu.");
+            Thresholds: norm is { } n ? [new ThresholdDto(NormLabel, n, "target")] : null);
 
     private static ReportDto Gauge(string id, string title, string category, double? pct, IReadOnlyList<SeriesDto> table) =>
         new(id, title, "Hiện tại · %", "gauge", "%", KpiRegistry.Percent, 1, [category],

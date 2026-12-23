@@ -1,10 +1,13 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
+import { AuthService } from '../core/auth';
+import { toProblem, errorKind } from '../core/auth-rules';
 import { DashboardState } from '../core/dashboard-state';
 import { exportSourceText, lastSyncText, periodIsEmpty } from '../core/data-source';
-import { Report } from '../core/models';
+import { Report, TabId } from '../core/models';
 import { periodSummary } from '../core/period-summary';
 import { rangeLabel } from '../core/period-rules';
 import { tabPath } from '../core/tabs';
+import { leadLayout } from '../core/lead-layout';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
 import { AccessEmpty } from '../shared/access-empty';
@@ -27,12 +30,33 @@ export class OverviewPage {
   protected readonly loading = computed(() => this.dash.resource.isLoading() && !this.dash.resource.error());
   protected readonly tabPath = tabPath;
 
+  /**
+   * Hai biểu đồ lấy từ màn khác (v1.30): lịch nhiệt sản lượng ngày (`tp_calendar`) và phương thức xếp dỡ (`opc_pd_cy`).
+   * Chỉ gọi tab người dùng mở được; server vẫn lọc báo cáo theo quyền, không có quyền thì không có thẻ.
+   */
+  private readonly auth = inject(AuthService);
+  private readonly extraSources = ([['throughput', 'tp_calendar'], ['opc_period', 'opc_pd_cy']] as [TabId, string][])
+    .map(([tab, id]) => ({ id, dash: this.state.dashboard(computed(() => (this.auth.canView(tab) ? tab : null))) }));
+  protected readonly extras = computed(() =>
+    this.extraSources.flatMap(x => {
+      const d = x.dash.data();
+      const report = d?.reports.find(r => r.id === x.id);
+      return d && report ? [{ report, dash: d, loading: x.dash.resource.isLoading() }] : [];
+    }));
+  /** Lỗi tải (không phải thiếu quyền) thì báo một dòng kèm nút thử lại, không im lặng giấu thẻ. */
+  protected readonly extraFailed = computed(() =>
+    this.extraSources.filter(x => { const e = x.dash.resource.error(); return !!e && errorKind(toProblem(e)) !== 'forbidden'; }));
+
   /** Câu kết luận kỳ, đi theo số liệu đang hiện (kể cả kịch bản "So với" của response). */
   protected readonly summary = computed(() => {
     const d = this.dash.data();
-    // Không để số và đơn vị ("1,02 tỷ", "2,3 điểm %") rơi sang hai dòng.
-    return d ? periodSummary(d).replace(/(\d) (tỷ|triệu|đ|điểm)/g, '$1\u00a0$2') : '';
+    return d ? periodSummary(d) : '';
   });
+
+  protected readonly lead = computed(() => leadLayout(this.dash.data()?.kpis.map(k => k.code) ?? []));
+
+  /** Bề rộng cột ô lớn: tính ở đây vì CSS `calc()` không nhân được đơn vị `fr`. */
+  protected readonly leadFr = computed(() => { const l = this.lead(); return l ? `${l.leadFr}fr` : null; });
 
   /** Số cột theo số ô: 8 → 4×2, 6 → 3×2 (màn rộng ≥1500px: 6 một hàng), 5 → 5 (máy tính) hoặc 3+2, 3 → 3, 2 → 2. */
   protected readonly cols = computed(() => {

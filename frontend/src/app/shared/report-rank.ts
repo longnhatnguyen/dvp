@@ -1,13 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { formatNumber, formatValue } from '../core/format';
 import { Report } from '../core/models';
-import { TOP_N, rankWithOther } from './report-rules';
+import { CARGO_TYPE_REPORT_ID, rankWithOther, topNOf } from './report-rules';
 
 /** Danh từ đếm của thẻ xếp hạng, cho "Tổng cộng 14 hãng". */
 export const RANK_NOUN: Record<string, string> = {
   tp_lines: 'hãng', rr_operators: 'hãng',
   // Contract v1.19 (id báo cáo theo mã gốc của mục 20.2).
   opc_pd_lines: 'hãng', opr_pd_makers: 'hãng', opc_now_stock_line: 'hãng', opr_now_stock_maker: 'hãng', opc_pd_cy: 'nhóm',
+  [CARGO_TYPE_REPORT_ID]: 'loại',
 };
 
 /**
@@ -19,7 +20,7 @@ export const RANK_NOUN: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let rk = view();
-    <ol class="rank" [class.rank--big]="all()" [class.rank--wide]="report().kind === 'donut'">
+    <ol class="rank" [class.rank--big]="all()" [class.rank--wide]="wideNames()">
       @for (x of rk.rows; track x.name) {
         <li class="rank__row" [title]="x.name + ': ' + x.valueText + ' (' + x.shareText + ')'">
           <span class="rank__name" translate="no">{{ x.name }}</span>
@@ -61,10 +62,13 @@ export class ReportRank {
   /** true: đủ mọi mục (bản phóng to); false: Top 5 + "Khác". */
   readonly all = input(false);
 
+  /** Tên dài hơn mã hãng tàu: cột tên rộng hơn. */
+  protected readonly wideNames = computed(() => this.report().kind === 'donut' || this.report().id === CARGO_TYPE_REPORT_ID);
+
   protected readonly view = computed(() => {
     const r = this.report();
     const actual = r.series.find(s => s.role === 'actual');
-    const ranked = rankWithOther(r.categories, actual?.data ?? [], this.all() ? Infinity : TOP_N);
+    const ranked = rankWithOther(r.categories, actual?.data ?? [], this.all() ? Infinity : topNOf(r));
     const max = ranked.rows[0]?.value || 1;
     const fmt = (v: number) => formatValue(v, r.format, r.decimals, '');
     const pct = (s: number) => `${formatNumber(s, s > 0 && s < 1 ? 1 : 0)}%`;

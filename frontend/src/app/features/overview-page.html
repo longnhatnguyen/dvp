@@ -14,23 +14,23 @@
     <app-period-empty [periodLabel]="d.period.label" />
     } @else {
     <!-- Thứ tự đọc: kết luận → các ô → biểu đồ. Không còn "Cần chú ý" (contract v1.10: không ngưỡng, không cảnh báo). -->
-    <section class="card brief" aria-labelledby="brief-title">
-      <div class="brief__main">
-        <h2 id="brief-title" class="brief__label">Kết luận · so với {{ compareText() }}</h2>
+    @if (loading() || summary()) {
+      <section class="card brief" aria-labelledby="brief-title">
+        <h2 id="brief-title" class="brief__label">So với {{ compareText() }}</h2>
         @if (loading()) {
           <div class="brief__skel" aria-hidden="true"><span class="skel-line"></span><span class="skel-line skel-line--short"></span></div>
         } @else {
           <p class="brief__text">{{ summary() }}</p>
         }
-      </div>
-
-    </section>
+      </section>
+    }
 
     <!-- Số ô đổi theo quyền (2, 3, 5 hay 8): lưới co theo, không để trống quá một cột. -->
-    <section class="kpi-grid ov-kpis" aria-label="Chỉ số chính"
+    <section class="kpi-grid ov-kpis" aria-label="Chỉ số chính" [class.ov-kpis--lead]="lead()" [style.--lead-units]="lead()?.units" [style.--lead-fr]="leadFr()"
       [style.--cols-xl]="cols().xl" [style.--cols-lg]="cols().lg" [style.--cols-md]="cols().md" [style.--cols-sm]="cols().sm">
       @for (k of d.kpis; track k.code) {
-        <app-kpi-tile [kpi]="k" [link]="tabPath(k.tab)" [compareLabel]="d.compareLabel" [scope]="d.scope?.departmentName ?? null" [loading]="loading()" />
+        <app-kpi-tile [class.lead]="lead() && $first" [class.minor]="lead() && !$first" [style.--span]="lead()?.spans?.[$index - 1]"
+          [kpi]="k" [link]="tabPath(k.tab)" [compareLabel]="d.compareLabel" [scope]="d.scope?.departmentName ?? null" [loading]="loading()" />
       }
     </section>
 
@@ -42,6 +42,18 @@
           <app-report-card [report]="r" [compareLabel]="d.compareLabel" [formula]="formulaOf(r)" [source]="sourceOf(d)" [loading]="loading()" [fitHeight]="true" />
         }
       </section>
+    }
+
+    @if (extras().length) {
+      <section class="ov-extra" aria-label="Sản lượng theo ngày và phương thức xếp dỡ">
+        @for (x of extras(); track x.report.id) {
+          <app-report-card [report]="x.report" [compareLabel]="x.dash.compareLabel" [source]="sourceOf(x.dash)" [loading]="x.loading" />
+        }
+      </section>
+    }
+    @if (extraFailed().length) {
+      <p class="ov-extra__error" role="alert">Không tải được biểu đồ bổ sung.
+        @for (x of extraFailed(); track x.id) { <button type="button" class="btn" (click)="x.dash.resource.reload()">Thử lại</button> }</p>
     }
   }
 </app-page-state>

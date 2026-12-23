@@ -1,6 +1,33 @@
-# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.28)
+# Contract: đăng nhập, phân quyền, dashboard theo quyền (v1.30)
 
 CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contract này. Thấy sai hoặc thiếu thì báo CR7, không tự đổi.
+
+**v1.30 (23/12/2026, user duyệt bản nháp): gọn giao diện, chỉ đổi FE.** Không đổi endpoint, DTO, quyền.
+
+v1.30, câu chữ sau nút ⓘ: viết bằng lời thường (không mã TOS, không ký hiệu công thức), mỗi khối chỉ một đoạn (có lời giải thích thì không hiện thêm `formula`). `ReportDto.note` chỉ còn dùng để báo lý do thiếu số; `formula` của KPI được viết lại, đổi chữ không đổi cách tính.
+
+v1.30, menu: Sản lượng và Hiệu suất khai thác là menu con thụt vào dưới Tổng quan (theo quyền `throughput`, `operations`); đường dẫn giữ nguyên. Trên màn ≤900px không có menu con, dùng dãy tab trong trang như cũ.
+
+v1.30, hình in mờ: mọi thẻ báo cáo có biểu đồ (không chỉ màn Hiện tại) có hình cảng mờ ở góc trên bên phải; hai menu con có icon. Khối tàu và bảng xe cũng có hình mờ và biểu tượng; mỗi ô chỉ tiêu có một biểu tượng riêng; trên một màn không có hai thẻ trùng hình.
+
+v1.30, sau review: ô "Kiểu kỳ" ở Định kỳ hiện đúng kỳ đang xem kể cả khi là Ngày, lũy kế, Tuỳ chọn (mang sang từ màn khác), chọn được về 4 kiểu của màn; `ReportDto.note` (lý do thiếu số) luôn hiện trên thẻ; bảng xe ghi mốc "quá N phút" khi có chuẩn thời gian; câu mở đầu màn Hiện tại nói "tàu làm hàng" vì danh sách chỉ gồm tàu đã có tác nghiệp. Menu tạm ẩn thêm Quản lý vào ra, Tài chính (user chốt 23/12), route vẫn còn.
+- Thẻ báo cáo gom thao tác vào một menu "⋯": Xem bảng số liệu/biểu đồ, Phóng to, Cách tính, Thêm/Bỏ Yêu thích, Tải file Excel, In / PDF. Điều kiện hiện từng mục giữ như cũ (Excel và In/PDF chỉ khi `actions` có `export`). Thẻ đã yêu thích có ngôi sao cạnh tiêu đề. Bản phóng to giữ nút như cũ.
+- Ô KPI bỏ viền màu bên trái và huy hiệu % so cùng kỳ (số chênh đã có ở dòng so sánh). Huy hiệu trạng thái theo ngưỡng/định mức giữ nguyên.
+- Tổng quan, màn từ 1200px, khi ô đầu là `teu` và có từ 3 ô: ô sản lượng cao 2 hàng, các ô còn lại nhỏ (ẩn sparkline).
+- Câu đầu Tổng quan viết thành câu thường: số kỳ này so kỳ so sánh; thêm một câu về thời gian tàu ở cảng hoặc năng suất giải phóng tàu khi xấu đi từ 10%.
+- Màn Điều hành (mục 20): thêm câu tóm tắt đầu màn (Hiện tại: số tàu ở cầu, tàu chậm định mức, mức lấp đầy bãi; Định kỳ: mức hoàn thành kế hoạch, chưa có kế hoạch thì so kỳ). Định kỳ dùng bố cục ô lớn như Tổng quan. Bỏ huy hiệu Đạt/Chậm trên thẻ tàu và ô KPI, bỏ nền đỏ của thẻ tàu chậm: đạt hay chậm đọc ở dòng "Thấp/Cao hơn định mức". Nút Excel, In/PDF của khối tàu và bảng xe gom vào "⋯". Mã cầu `BERTHn` hiện "Cầu n".
+- Nhãn chế độ đổi thành "Hiện tại (Ngày)" (user 23/12).
+- (user 23/12) Mọi khối số liệu có nút ⓘ: ô chỉ tiêu (cả ô liên kết ở Tổng quan), thẻ báo cáo, khối tàu, bảng xe. Lời giải thích của khối ở `frontend/src/app/core/report-help.ts`.
+- (user 23/12) Ghi chú của thẻ báo cáo không hiện sẵn: mở bằng nút ⓘ cạnh tiêu đề, cùng "Cách tính" (bỏ mục này trong menu "⋯"). Thẻ rỗng vẫn hiện ghi chú. Thẻ so sánh: phụ đề chỉ còn đơn vị.
+- (user 23/12) Kind `donut` tối đa 4 phần vẽ vành khuyên (CY/Shipside), nhiều hơn vẫn là thanh xếp hạng. Tổng quan thêm hàng `tp_calendar` (lịch nhiệt) và `opc_pd_cy`, lấy từ `GET /api/dashboard/throughput` và `/opc_period` theo cùng kỳ; chỉ gọi tab mở được, quyền báo cáo do server lọc như cũ.
+- Trang đăng nhập (cùng đổi mật khẩu, bảo trì) có nền cảng mờ ở đáy; hình ở khung tóm tắt cũng làm mờ (user 23/12).
+- Màn Hiện tại: các thẻ so sánh, lấp đầy bãi, tồn bãi có hình minh hoạ mờ theo nội dung ở góc trên bên phải thẻ (`public/nen`, user 23/12); TV và bản in không có.
+- Bảng xe trong cảng (user 23/12): ô lọc "Thời gian" (Tất cả, Đến 2 giờ, 2 – 24 giờ, Từ 1 ngày) cạnh ô "Tác nghiệp" thay hàng nút lọc; bỏ cột STT, chấm màu; mã tác nghiệp kèm tên; biển số, số container có dấu tách (chỉ trên màn, file Excel giữ nguyên).
+- Khối "Các tàu đang khai thác tại cầu" có 1–2 tàu thì khung chỉ rộng nửa hàng (từ 1101px, không áp cho TV); từ 3 tàu giữ cả hàng (user 23/12).
+- Bộ chọn Hiện tại/Định kỳ và kỳ của màn Điều hành nằm trong thanh trên cùng như Tổng quan; bỏ 2 tab module (đã có ở menu trái); tên màn là "Container", "RoRo" như menu. Thay mục 20.6 ở phần thanh điều khiển.
+- Hình nền cảng (tàu, cẩu, cont) tự vẽ ở `public/nen`: đáy thanh bên (mọi màn), bên phải câu đầu Tổng quan, cuối trang Tổng quan, Container và RoRo. Không in; ẩn khi màn hẹp hoặc thấp.
+
+**v1.29 (22/12/2026, user chốt): cont/xe "trong bãi" (tồn bãi hiện tại, mục 20) = `CMStatus` là `S` (Stacking) hoặc `Z` (Remarshalling, đảo chuyển trong bãi) **và** có `DateIn`, chưa có `DateOut`.** Áp cho KPI `now_yard_units`, `now_occupancy`, `now_stock_type`, `now_stock_line`, `now_stock_maker`. `now_stock_type`: mỗi mã `CARGO_TYPE` là 1 loại theo danh mục TOS, bỏ 4 nhóm gộp. Sức chứa bãi ô tô = Σ `RORO_BLOCK.MXBAY × MXROW` (cột `CAPACITY` của TOS đang là 0), bỏ khoá nhập tay `roro_yard_capacity` khỏi 20.5: `GET /api/targets` không còn trả, `PUT` gửi khoá này → 400. Số theo kỳ (`roro_yard_avg`, lưu bãi) không đổi vì `CMStatus` chỉ là trạng thái hiện tại. Không đổi endpoint, quyền.
 
 **v1.28 (21/12/2026, plan `plans/261221-1720-tos-chep-them-v128`): chép thô thêm cột và bảng TOS cho Điều hành Container và Ô tô (mục 20.1b).** Không đổi endpoint, DTO, quyền, số trên màn.
 
@@ -1020,13 +1047,13 @@ Dữ liệu cá nhân của tài khoản đang đăng nhập: chỉ cần đăng
 ### 17.3 Màn Yêu thích `/yeu-thich`
 - Menu: mục "Yêu thích" ngay dưới Tổng quan, hiện khi `me.tabs` có ít nhất 1 tab số liệu.
 - FE gọi `GET /api/dashboard/{tab}` (bộ lọc kỳ hiện tại, như 15) cho **các tab có chứa id yêu thích** (`ov_*` → `overview`; tab khác theo màn gốc trong cây quyền), chỉ tab có trong `me.tabs`; lấy đúng các báo cáo đó theo thứ tự yêu thích. Báo cáo không có trong response (mất quyền, tab 403) thì không hiện, không báo lỗi riêng.
-- Trống: hướng dẫn "Bấm ngôi sao trên thẻ báo cáo để thêm vào đây".
-- Ngôi sao trên mọi thẻ báo cáo (không có trên ô KPI). Đổi thứ tự trên màn Yêu thích bằng nút lên/xuống (bàn phím dùng được).
+- Trống: hướng dẫn "Mở menu ⋯ trên thẻ báo cáo, chọn 'Thêm vào Yêu thích'".
+- Mục Yêu thích trong menu "⋯" của mọi thẻ báo cáo (không có trên ô KPI); thẻ đã yêu thích có ngôi sao cạnh tiêu đề (v1.30). Đổi thứ tự trên màn Yêu thích bằng nút lên/xuống (bàn phím dùng được).
 
 ### 17.4 In / PDF
 - Không có endpoint. FE dùng `window.print()` với CSS `@media print`: khổ A4 ngang; ẩn menu, thanh lọc, nút; đầu trang: tên màn, nhãn kỳ (`period.label`), kiểu so sánh, "Cập nhật lúc" (`meta.lastSyncAt`), tên người in, thời điểm in. Biểu đồ vẽ lại theo khổ in trước khi in (`beforeprint`) và trả lại sau (`afterprint`).
 - (Bỏ 18/12, user: chỉ in từng báo cáo) Không có nút in cả màn. Ctrl+P vẫn in cả màn theo CSS in (không chặn được).
-- "In / PDF" trong thẻ (cạnh nút tải Excel, cả bản phóng to): chỉ in thẻ đó (kèm bảng số), hiện theo `ReportDto.actions` có `"export"` như nút Excel.
+- "In / PDF" trong menu "⋯" của thẻ (cạnh mục tải Excel) và nút ở bản phóng to (v1.30): chỉ in thẻ đó (kèm bảng số), hiện theo `ReportDto.actions` có `"export"` như nút Excel.
 - Chọn "Lưu thành PDF" trong hộp in của trình duyệt là ra PDF; không cài gói.
 
 ### 17.5 Test bắt buộc (v1.15)
@@ -1231,7 +1258,7 @@ Cấu hình sai (thiếu trường, hash không đúng 64 hex, trùng `Name` ho�
 
 Bố cục theo trang mẫu Trung tâm ĐHKT (4 ảnh user gửi 21/12/2026), phong cách giao diện của dashboard này. Module Container và RoRo cũ giữ nguyên. Hàng bách hoá (hàng rời) không làm. Khảo sát dữ liệu: `plans/261221-1500-dhkt-dieu-hanh/khao-sat-du-lieu.md`.
 
-**Nguyên tắc số liệu (user chốt 21/12/2026):** tính từ bản chép thô ở DB local, không đọc TOS. Không thêm luật làm sạch: tàu "đang ở cầu" = có `BerthDate`, chưa có `ATD`; xe "trong cảng" = có `TimeIn`, chưa có `TimeOut`; cont/xe "trong bãi" = có `DateIn`, chưa có `DateOut`. DB test có hồ sơ chưa đóng nên số có thể vô lý; chấp nhận. Kế hoạch, định mức, sức chứa bãi ô tô: nhập tay (20.5); chưa nhập thì số liên quan là null, FE ghi "Chưa nhập kế hoạch" / "Chưa nhập định mức".
+**Nguyên tắc số liệu (user chốt 21/12/2026):** tính từ bản chép thô ở DB local, không đọc TOS. Không thêm luật làm sạch: tàu "đang ở cầu" = có `BerthDate`, chưa có `ATD`; xe "trong cảng" = có `TimeIn`, chưa có `TimeOut`; cont/xe "trong bãi" = `CMStatus` là `S` hoặc `Z`, có `DateIn`, chưa có `DateOut` (v1.29). DB test có hồ sơ chưa đóng nên số có thể vô lý; chấp nhận. Sức chứa bãi ô tô tính từ `RORO_BLOCK` (v1.29). Kế hoạch, định mức: nhập tay (20.5); chưa nhập thì số liên quan là null, FE ghi "Chưa nhập kế hoạch" / "Chưa nhập định mức".
 
 ### 20.1 Chép thô thêm (migration Port, idempotent)
 | Bảng `tos.*` | Thêm cột (nullable, kiểu như TOS) |
@@ -1245,7 +1272,7 @@ Bố cục theo trang mẫu Trung tâm ĐHKT (4 ảnh user gửi 21/12/2026), ph
 
 Sau migration, lần đồng bộ kế tiếp phải chép lại đủ lịch sử 4 bảng có cột mới (dòng cũ đang trống cột mới): đặt lại mốc `copiedThrough` của các bảng đó, đọc theo trang 5.000 dòng như 12.1 (v1.17). `VESSEL_SCHEDULE`, `RORO_QUAYJOB` không chép lại. **Dòng đang mở của `CNTR_DETAILS` (chốt 21/12 sau khi MODRIC phát hiện):** bảng này chép theo `DateOut` nên cont chưa ra bãi (`DateOut IS NULL`, TOS test 24.409 dòng) không bao giờ về local. Mỗi lần đồng bộ thành công chép thêm **toàn bộ** dòng `DateOut IS NULL` như ảnh chụp (đọc theo trang 5.000 dòng): trong cùng transaction, xoá các dòng local có `DateOut IS NULL` rồi ghi ảnh chụp mới; dòng đã có `DateOut` vẫn theo luật cũ. Cont đã ra bãi sau đó được chép lại theo `DateOut` như thường.
 ### 20.1b Chép thô thêm (v1.28, migration Port `TosRawMoreV128`, idempotent)
-Chỉ chép về, chưa dùng trong câu tính số (chờ anh em TOS chốt quy tắc tồn bãi, loại bãi, kế hoạch xuất, Local Size).
+Chỉ chép về, chưa dùng trong câu tính số (riêng `CMStatus`, danh mục `CARGO_TYPE` và `RORO_BLOCK` đã dùng cho tồn bãi từ v1.29; còn chờ anh em TOS chốt loại bãi, kế hoạch xuất, Local Size).
 
 | Bảng `tos.*` | Thêm (nullable, kiểu như TOS) | Cách chép |
 |---|---|---|
@@ -1327,19 +1354,19 @@ Kiểm như mục 8 (401, 403 `must_change_password`, 404 tab lạ, 403 `forbidd
 |---|---|---|
 | `opc_now` | KPI | `now_disch_bph`, `now_load_bph`, `now_bph`: năng suất theo tác nghiệp (20.3) của các tàu đang ở cầu, nhập/xuất/bình quân, moves/h, `target` = định mức `container_bph`. `now_truck_minutes`: thời gian xe qua cổng bình quân (phút) của lượt có `TimeOut` trong ngày (giờ VN) của `asOf`, cùng luật loại như `truck_turnaround`; `target` = `gate_minutes` |
 | | `vessels` | Tàu đang ở cầu có ≥ 1 tác nghiệp container; `discharged`/`loaded` = số `DS`/`LD` đã làm; `total`, `remaining` = null (TOS không có số kế hoạch tàu); `productivity` = năng suất theo tác nghiệp của tàu; `status` = `ok` nếu ≥ định mức, `slow` nếu thấp hơn, `none` khi thiếu định mức hoặc năng suất. Sắp `berthDate` giảm dần |
-| | `trucks` | Xe trong cảng ở `asOf` có số phút ≥ `gate_minutes`; thiếu định mức thì mọi xe trong cảng và `thresholdMinutes = null`. Sắp số phút giảm dần, tối đa 200 dòng, `total` = tổng số. `truckNo` chỉ có khi có `opc.scope.plate` (`showPlate`), không thì null. `location` = `cBlock`-`cBay`-`cRow`-`cTier` (bỏ phần trống), `operation` = `CJMode_CD` |
+| | `trucks` | Xe trong cảng ở `asOf` có số phút ≥ `gate_minutes`; thiếu định mức thì mọi xe trong cảng và `thresholdMinutes = null`. Sắp số phút giảm dần. (v1.30) Tối đa 200 dòng cho nhóm dưới 24 giờ và 200 dòng cho nhóm từ 24 giờ, để xe trong ngày không bị các lượt chưa ghi giờ ra đẩy khỏi danh sách; `total` = tổng số. `truckNo` chỉ có khi có `opc.scope.plate` (`showPlate`), không thì null. `location` = `cBlock`-`cBay`-`cRow`-`cTier` (bỏ phần trống), `operation` = `CJMode_CD` |
 | | `now_compare` | 2 báo cáo kind `bar` cùng mã quyền `opc.now_compare`: `now_compare_bph` (moves/h) và `now_compare_gate` (phút). `categories = ["Hiện tại","BQ tuần","BQ tháng","BQ quý","BQ năm"]`: hiện tại = KPI ở trên; BQ = cùng công thức trên tuần/tháng/quý/năm chứa ngày `asOf` (tới `asOf`). `thresholds` = định mức |
 | | `now_occupancy` | kind `gauge`: series `actual` 1 giá trị = TEU trong bãi ÷ Σ `CAPACITY` (block `IS_VIRTUAL = 0`) × 100. TEU theo ký tự đầu `ISO_SZTP` như 12.2. Series `table`: TEU trong bãi, sức chứa (ô 20'), số cont, số cont quá 90 ngày |
-| | `now_stock_type` | kind `stacked-bar` theo nhóm `CARGO_TYPE`: "Hàng thường" (mã khác các nhóm sau), "Lạnh" (`RF`), "Rỗng" (`MT`), "Nguy hiểm, quá khổ" (`DG`, `OH`, `OT`, `OW`); 2 series `part`: số cont, TEU |
+| | `now_stock_type` | (v1.29) kind `hbar`: mỗi mã `CNTR_DETAILS.CARGO_TYPE` là 1 loại, không gộp nhóm. Nhãn `mã · CARGO_TYPE.Description`; mã không có trong danh mục, hoặc diễn giải trống/trùng mã → chỉ ghi mã; trống → "Chưa rõ". Chỉ loại đang có tồn, giảm dần theo số cont |
 | | `now_stock_line` | kind `hbar`, số cont trong bãi theo `OprID`, đủ mọi hãng giảm dần |
 | `opr_now` | KPI | `now_uph`: năng suất xe/h theo tác nghiệp của tàu RoRo đang ở cầu, `target` = `roro_uph`. `now_yard_units`: số xe trong bãi |
 | | `vessels` | Tàu đang ở cầu có ≥ 1 dòng `RORO_CARGO_DETAILS`; `total` = số dòng chi tiết của chuyến; `discharged`/`loaded` = số xe đã làm (`RORO_QUAYJOB` `DS`/`LD` nối chi tiết); `remaining` = `total` − đã làm (≥ 0) |
-| | `now_occupancy` | kind `gauge`: số xe trong bãi ÷ `roro_yard_capacity` × 100; thiếu sức chứa → null, series `table` vẫn có số xe |
+| | `now_occupancy` | kind `gauge`: số xe trong bãi ÷ Σ (`RORO_BLOCK.MXBAY × MXROW`) × 100 (v1.29); chưa có block hoặc tổng = 0 → null, series `table` vẫn có số xe |
 | | `now_stock_maker` | kind `hbar`, số xe trong bãi theo `Manufacturer` ("Chưa rõ" khi trống) |
 | | `now_compare` | kind `bar` như `opc` (xe/h), `thresholds` = `roro_uph` |
 
 **Id báo cáo và KPI (chốt sau FE, 21/12):** id báo cáo = mã gốc 20.2 thay `.` bằng `_`, có tiền tố module để không trùng giữa 2 module (Yêu thích lưu theo id): `opc_now_vessels`, `opc_now_trucks`, `opc_now_occupancy`, `opc_now_stock_type`, `opc_now_stock_line`, `opc_now_compare_bph`, `opc_now_compare_gate`, `opc_pd_plan`, `opc_pd_lines`, `opc_pd_productivity`, `opc_pd_cy`, `opr_now_vessels`, `opr_now_occupancy`, `opr_now_stock_maker`, `opr_now_compare`, `opr_pd_plan`, `opr_pd_makers`. Mã KPI giữ như bảng trên (`teu_plan`, `now_bph`, …, không trùng giữa 2 module).
-- `opc_now_stock_type`: kind `bar` (không phải `stacked-bar`), series `actual` = số cont theo nhóm; TEU là series `table` (chỉ ở bảng) — không cộng cont với TEU.
+- `opc_now_stock_type`: kind `hbar` (v1.29), series `actual` = số cont theo mã; TEU là series `table` (chỉ ở bảng) — không cộng cont với TEU.
 - `plan-vs-actual`: % hoàn thành không vẽ trục phải (một trục giá trị); có ở tooltip, bảng, ô KPI.
 - Tự tải lại 5 phút ở chế độ Hiện tại và Chế độ TV là ngoại lệ có chủ đích của luật "không tự làm mới" trong báo cáo UX mục 4.
 
@@ -1359,7 +1386,6 @@ Bảng `port.OpsTargets` (`Key`, `Year`, `Month`, `Value`, `UpdatedBy`, `Updated
 | `container_bph` | Định mức năng suất container | moves/h | chung (`Year = 0`, `Month = 0`) |
 | `gate_minutes` | Chuẩn thời gian xe qua cảng | phút | chung |
 | `roro_uph` | Định mức năng suất ô tô | xe/h | chung |
-| `roro_yard_capacity` | Sức chứa bãi ô tô | xe | chung |
 
 | Method, path | Quyền | Request | Response |
 |---|---|---|---|

@@ -44,8 +44,8 @@ export const routes: Routes = [
       },
       // Module Container (Function List): 2 tab con, mỗi tab một endpoint như trước (throughput, operations).
       { path: 'container', pathMatch: 'full', redirectTo: redirectContainer },
-      { path: 'container/san-luong', title: 'Sản lượng · Container · Cảng Đình Vũ', data: { tab: 'throughput' }, canActivate: [tabGuard('throughput')], loadComponent: tabPage },
-      { path: 'container/khai-thac', title: 'Hiệu suất khai thác · Container · Cảng Đình Vũ', data: { tab: 'operations' }, canActivate: [tabGuard('operations')], loadComponent: tabPage },
+      { path: 'container/san-luong', title: 'Sản lượng · Tổng quan · Cảng Đình Vũ', data: { tab: 'throughput' }, canActivate: [tabGuard('throughput')], loadComponent: tabPage },
+      { path: 'container/khai-thac', title: 'Hiệu suất khai thác · Tổng quan · Cảng Đình Vũ', data: { tab: 'operations' }, canActivate: [tabGuard('operations')], loadComponent: tabPage },
       // Đường dẫn cũ: giữ cho link đã chia sẻ.
       { path: 'san-luong', redirectTo: 'container/san-luong' },
       { path: 'khai-thac', redirectTo: 'container/khai-thac' },

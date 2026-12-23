@@ -5,10 +5,11 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth';
 import { FAVORITES_PATH, TARGETS_PAGE, canEditTargets, canOpen, canSync, pathOf, visibleAdminPages, visibleSyncPages, visibleTabs } from '../core/auth-rules';
-import { LIVE_TABS, ModuleInfo, NAV_ACTIVE, TABS, visibleModules } from '../core/tabs';
+import { CONTAINER_TABS, LIVE_TABS, ModuleInfo, NAV_ACTIVE, TABS, visibleModules, OPS_MODULES } from '../core/tabs';
 import { Icon, IconName } from '../shared/icon';
 import { SyncButton } from '../features/sync/sync-button';
 import { FilterBar } from './filter-bar';
+import { OpsBar } from '../features/ops/ops-bar';
 import { MenuLink, ShellMenu } from './shell-menu';
 
 /** Theo `AdminPage.key` (contract v1.16 mục 18.6). */
@@ -21,7 +22,7 @@ const DATA_ICONS: Record<string, IconName> = { 'quan-tri/dong-bo': 'refresh', 'q
 /** Khung sau đăng nhập: điều hướng theo quyền, thanh trên cùng, menu người dùng. Route cha của mọi màn trong app. */
 @Component({
   selector: 'app-shell',
-  imports: [NgTemplateOutlet, RouterOutlet, RouterLink, RouterLinkActive, FilterBar, Icon, ShellMenu, SyncButton],
+  imports: [NgTemplateOutlet, RouterOutlet, RouterLink, RouterLinkActive, FilterBar, OpsBar, Icon, ShellMenu, SyncButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
@@ -41,6 +42,8 @@ export class Shell {
 
   /** Menu theo module của Function List, chỉ có mục được phép (không có mục xám, báo cáo UX mục 4). */
   protected readonly modules = computed<ModuleInfo[]>(() => visibleModules(visibleTabs(this.auth.me()), this.auth.me()?.modules));
+  /** Menu con của Tổng quan (contract v1.30): hai trang chi tiết mà các ô ở Tổng quan dẫn tới, theo quyền xem. */
+  protected readonly overviewPages = computed(() => TABS.filter(t => CONTAINER_TABS.includes(t.id) && this.auth.canView(t.id)));
   /**
    * Nhóm "Dữ liệu": đồng bộ TOS và kỳ ghi nhận theo `data.sync` (contract v1.9); "Kế hoạch và định mức" theo
    * `data.targets`, ngay sau "Đồng bộ" (v1.19 mục 20.5).
@@ -87,6 +90,16 @@ export class Shell {
 
   /** Màn Yêu thích cũng có thanh lọc kỳ (số theo bộ lọc đang chọn, contract 17.3). */
   protected readonly onFavorites = computed(() => pathOf(this.url()) === FAVORITES_PATH);
+
+  /** Màn Điều hành đang mở: bộ chọn của nó nằm trong thanh trên (contract v1.30). */
+  protected readonly opsScreen = computed(() => {
+    const path = pathOf(this.url()).replace(/^\/+/, '');
+    for (const m of OPS_MODULES) {
+      if (path === `${m.path}/hien-tai`) return { module: m.module, mode: 'now' as const };
+      if (path === `${m.path}/dinh-ky`) return { module: m.module, mode: 'period' as const };
+    }
+    return null;
+  });
 
   private readonly topbar = viewChild.required<ElementRef<HTMLElement>>('topbar');
 

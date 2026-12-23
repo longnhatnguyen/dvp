@@ -7,12 +7,13 @@ import { exportSourceText, lastSyncText, periodIsEmpty } from '../../core/data-s
 import { Direction, KpiValue, LiveDto, Report } from '../../core/models';
 import { OpsMode, OpsModule, opsTab } from '../../core/tabs';
 import { TvMode } from '../../core/tv-mode';
+import { leadLayout } from '../../core/lead-layout';
+import { liveSummary, opsPeriodSummary } from '../../core/period-summary';
 import { AccessEmpty } from '../../shared/access-empty';
 import { KpiTile } from '../../shared/kpi-tile';
 import { LoadState, PageState } from '../../shared/page-state';
 import { PeriodEmpty } from '../../shared/period-empty';
 import { ReportCard } from '../../shared/report-card';
-import { OpsBar } from './ops-bar';
 import { AUTO_RELOAD_MS, asOfText, liveIsEmpty } from './ops-rules';
 import { TrucksTable } from './trucks-table';
 import { VesselList } from './vessel-list';
@@ -37,10 +38,9 @@ function dropsData(error: unknown): boolean {
  */
 @Component({
   selector: 'app-ops-page',
-  imports: [AccessEmpty, KpiTile, OpsBar, PageState, PeriodEmpty, ReportCard, TrucksTable, VesselList],
+  imports: [AccessEmpty, KpiTile, PageState, PeriodEmpty, ReportCard, TrucksTable, VesselList],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-ops-bar [module]="module()" [mode]="mode()" />
     <app-page-state [resource]="load" [hasData]="hasData()" [title]="title()" [periodLabel]="periodLabel()" [syncLine]="syncLine()"
       [compareLabel]="dash.data()?.compareLabel ?? null" [busyLabel]="mode() === 'now' ? 'Đang cập nhật số liệu' : null" [showDataEnd]="mode() === 'period'">
       @if (mode() === 'now') {
@@ -53,6 +53,9 @@ function dropsData(error: unknown): boolean {
               <p class="ops-empty__text">{{ d.asOf ? 'Không có tàu ở cầu, xe trong cảng hay hàng trong bãi theo lần đồng bộ gần nhất.' : 'TOS chưa được đồng bộ lần nào. Số liệu hiện ra sau lần đồng bộ đầu tiên.' }}</p>
             </div>
           } @else {
+            @if (nowText(); as text) {
+              <section class="card brief" aria-label="Tóm tắt hiện tại"><p class="brief__label">Hiện tại</p><p class="brief__text">{{ text }}</p></section>
+            }
             <div class="ops-now" [class.ops-now--trucks]="!!d.trucks">
             @if (d.vessels !== null) {
               <app-vessel-list [vessels]="d.vessels" [title]="vesselTitle()" [unit]="unit()" [rateUnit]="rateUnit()" [loading]="loading()"
@@ -94,10 +97,14 @@ function dropsData(error: unknown): boolean {
           } @else if (periodEmpty() && !loading()) {
             <app-period-empty [periodLabel]="d.period.label" [whole]="true" />
           } @else {
+            @if (!loading() && periodText(); as text) {
+              <section class="card brief" aria-label="Tóm tắt kỳ"><p class="brief__label">{{ d.period.label }}</p><p class="brief__text">{{ text }}</p></section>
+            }
             @if (d.kpis.length) {
-              <section class="kpi-grid ops-kpis" aria-label="Chỉ tiêu kỳ">
+              <section class="kpi-grid ops-kpis" aria-label="Chỉ tiêu kỳ" [class.ov-kpis--lead]="lead()" [style.--lead-units]="lead()?.units" [style.--lead-fr]="leadFr()">
                 @for (k of d.kpis; track k.code) {
-                  <app-kpi-tile [kpi]="k" [compareLabel]="d.compareLabel" [loading]="loading()" [emptyText]="emptyText(k)" [hint]="hint(k)" />
+                  <app-kpi-tile [class.lead]="lead() && $first" [class.minor]="lead() && !$first" [style.--span]="lead()?.spans?.[$index - 1]"
+                    [kpi]="k" [compareLabel]="d.compareLabel" [loading]="loading()" [emptyText]="emptyText(k)" [hint]="hint(k)" />
                 }
               </section>
             }
@@ -118,6 +125,10 @@ function dropsData(error: unknown): boolean {
     app-vessel-list + .ops-kpis { margin-top: var(--gap); }
     .ops-kpis:first-child { margin-top: 0; }
     .ops-block { margin-top: var(--gap); }
+    .brief { margin-bottom: var(--gap); padding: 14px 16px; }
+    .brief__label { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--text-3); }
+    .brief__text { margin: 0; font-size: 16px; line-height: 1.55; color: var(--text-1); text-wrap: pretty; }
+    :host-context(html.tv) .brief { display: none; }
     /*
      * Chế độ TV (20.6): một lưới 15 cột cho cả màn Hiện tại. Hàng 1 tàu (10 cột) cạnh bảng xe (5 cột); hàng 2 KPI;
      * hàng 3 các thẻ so sánh và bãi, mỗi thẻ 3 cột (5 thẻ một hàng). Ngoài TV các khối bọc không ảnh hưởng bố cục.
@@ -130,7 +141,7 @@ function dropsData(error: unknown): boolean {
     :host-context(html.tv) .ops-now > app-vessel-list, :host-context(html.tv) .ops-now > .ops-kpis { grid-column: 1 / -1; }
     :host-context(html.tv) .ops-now--trucks > app-vessel-list { grid-column: span 10; }
     :host-context(html.tv) .ops-now .ops-mid > app-trucks-table { grid-column: span 5; grid-row: 1; }
-    .ops-grid-3 { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+    .ops-grid-3 { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
     .ops-empty { display: grid; gap: 4px; }
     .ops-empty__title { margin: 0; font-size: 15px; font-weight: 600; }
     .ops-empty__text { margin: 0; font-size: 14px; color: var(--text-2); }
@@ -145,10 +156,21 @@ export class OpsPage {
   protected readonly tv = inject(TvMode);
 
   protected readonly tab = computed(() => opsTab(this.module(), this.mode()));
-  protected readonly title = computed(() => (this.module() === 'opc' ? 'Điều hành Container' : 'Điều hành Ô tô'));
+  protected readonly title = computed(() => (this.module() === 'opc' ? 'Container' : 'RoRo'));
   protected readonly unit = computed(() => (this.module() === 'opc' ? 'cont' : 'xe'));
   protected readonly rateUnit = computed(() => (this.module() === 'opc' ? 'moves/h' : 'xe/h'));
   protected readonly vesselTitle = computed(() => 'Các tàu đang khai thác tại cầu');
+
+  protected readonly nowText = computed(() => {
+    const d = this.live();
+    return d && !this.loading() ? liveSummary(d) : '';
+  });
+  protected readonly periodText = computed(() => {
+    const d = this.dash.data();
+    return d ? opsPeriodSummary(d) : '';
+  });
+  protected readonly lead = computed(() => leadLayout(this.dash.data()?.kpis.map(k => k.code) ?? []));
+  protected readonly leadFr = computed(() => { const l = this.lead(); return l ? `${l.leadFr}fr` : null; });
 
   // ----- Định kỳ: cùng nguồn và bộ lọc kỳ trên URL như mọi màn (mục 15) -----
   protected readonly dash = this.state.dashboard(computed(() => (this.mode() === 'period' ? this.tab() : null)));

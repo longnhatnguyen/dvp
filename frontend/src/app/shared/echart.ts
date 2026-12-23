@@ -1,7 +1,8 @@
 import { DestroyRef, Directive, ElementRef, afterNextRender, effect, inject, input, untracked } from '@angular/core';
-import { BarChart, HeatmapChart, LineChart } from 'echarts/charts';
+import { BarChart, HeatmapChart, LineChart, PieChart } from 'echarts/charts';
 import {
   CalendarComponent,
+  TitleComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
@@ -15,8 +16,8 @@ import { PRINT_DONE_EVENT, PRINT_MEASURE_CLASS } from './print';
 
 // Chỉ nạp phần ECharts thực sự dùng → bundle nhỏ.
 echarts.use([
-  BarChart, LineChart, HeatmapChart,
-  GridComponent, TooltipComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, CalendarComponent, VisualMapComponent,
+  BarChart, LineChart, HeatmapChart, PieChart,
+  GridComponent, TooltipComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, CalendarComponent, VisualMapComponent, TitleComponent,
   SVGRenderer,
 ]);
 
@@ -81,6 +82,7 @@ export class Echart {
 
   private unfitPrint(): void {
     this.host.nativeElement.querySelector('svg')?.removeAttribute('viewBox');
-    this.chart?.resize();
+    // Phải ghi 'auto': ECharts nhớ cỡ đã đặt khi in, `resize()` trống sẽ giữ nguyên bề rộng khổ giấy.
+    this.chart?.resize({ width: 'auto', height: 'auto' });
   }
 }

@@ -3,6 +3,8 @@
     queryParamsHandling="preserve" [attr.aria-label]="ariaLabel() + '. Xem chi tiết'" [attr.aria-busy]="loading() || null">
     <ng-container *ngTemplateOutlet="body" />
   </a>
+  <button type="button" class="icon-btn icon-btn--sm tile__tip" (click)="toggleFormula($event)" [attr.aria-expanded]="showFormula()"
+    [attr.aria-label]="'Cách tính: ' + kpi().name"><app-icon name="info" [size]="16" /></button>
 } @else {
   <article class="tile" [class]="'tile ' + toneClass()" [attr.aria-label]="ariaLabel()" [attr.aria-busy]="loading() || null">
     <ng-container *ngTemplateOutlet="body" />
@@ -11,13 +13,11 @@
 
 <ng-template #body>
   <header class="tile__head">
-    <span class="tile__name">{{ kpi().name }}@if (scopeName(); as s) {<span class="tile__scope"> · {{ s }}</span>}</span>
+    <span class="tile__name"><app-icon class="tile__icon" [name]="icon()" [size]="15" />{{ kpi().name }}@if (scopeName(); as s) {<span class="tile__scope"> · {{ s }}</span>}</span>
     <span class="tile__aside">
       @if (!loading()) {
         @if (statusView(); as s) {
           <span class="badge" [class]="'badge badge--' + status()"><app-icon [name]="s.icon" [size]="13" />{{ s.label }}</span>
-        } @else if (yoyBadge(); as b) {
-          <span [class]="b.cls" [title]="'So với ' + cmpLower()"><span aria-hidden="true">{{ b.up ? '▲' : '▼' }}</span>{{ b.text }}<span class="sr-only"> so với {{ cmpLower() }}</span></span>
         }
       }
       @if (link()) {

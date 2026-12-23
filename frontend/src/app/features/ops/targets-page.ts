@@ -153,7 +153,7 @@ export class TargetsPage {
   protected readonly year = signal(currentYear());
   protected readonly res = httpResource<OpsTargets>(() => ({ url: '/api/targets', params: { year: this.year() } }));
 
-  /** Bản đã lưu của năm đang xem (đã chuẩn hoá đủ 12 tháng, 4 định mức). */
+  /** Bản đã lưu của năm đang xem (đã chuẩn hoá đủ 12 tháng, đủ định mức). */
   protected readonly saved = signal<OpsTargets | null>(null);
   /** Chuỗi trong từng ô. */
   protected readonly text = signal<Record<string, string>>({});
@@ -210,7 +210,6 @@ export class TargetsPage {
         container_bph: read('container_bph', s.norms.container_bph),
         gate_minutes: read('gate_minutes', s.norms.gate_minutes),
         roro_uph: read('roro_uph', s.norms.roro_uph),
-        roro_yard_capacity: read('roro_yard_capacity', s.norms.roro_yard_capacity),
       },
     };
     return { draft, errors };

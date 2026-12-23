@@ -4,8 +4,9 @@ import { RouterLink } from '@angular/router';
 import { formatParts, formatValue, kpiComparisons } from '../core/format';
 import { KpiValue } from '../core/models';
 import { Icon, IconName } from './icon';
+import { KPI_ICONS } from './kpi-icons';
 import { dotAt, nearestIndex, sparkPath } from './kpi-spark';
-import { TrendTone, trendLevel, trendTone } from './kpi-trend';
+import { TrendTone, trendTone } from './kpi-trend';
 
 type StatusKey = 'good' | 'warning' | 'critical';
 
@@ -38,9 +39,8 @@ interface LineView {
 }
 
 /**
- * Ô KPI theo mẫu `kpi-tiles.png`: viền trái và huy hiệu theo `status` của API, số lớn kèm đơn vị, các dòng so sánh,
- * sparkline có nhãn kỳ đang xem. `status = "none"` (KPI không có ngưỡng) là trung tính: không viền màu, huy hiệu xám
- * ghi % so cùng kỳ, không tô xanh đỏ theo chênh lệch.
+ * Ô KPI: số lớn kèm đơn vị, các dòng so sánh, sparkline có nhãn kỳ đang xem. Contract v1.30: không viền màu, không huy hiệu
+ * % (số chênh đã có ở dòng so sánh, tô theo so cùng kỳ); huy hiệu chỉ còn cho KPI có ngưỡng hoặc định mức (`status`).
  */
 @Component({
   selector: 'app-kpi-tile',
@@ -51,6 +51,7 @@ interface LineView {
 })
 export class KpiTile {
   readonly kpi = input.required<KpiValue>();
+  protected readonly icon = computed<IconName>(() => KPI_ICONS[this.kpi().code] ?? 'chart');
   /** Có link → cả ô là liên kết sang màn chi tiết (Tổng quan). */
   readonly link = input<string | null>(null);
   /** Tên phòng khi số chỉ tính trên một phòng (contract mục 8, `scope`). */
@@ -67,12 +68,6 @@ export class KpiTile {
 
   /** Nhãn dòng so sánh; thiếu thì "Cùng kỳ". */
   protected readonly cmpLabel = computed(() => this.compareLabel() || 'Cùng kỳ');
-  /** Như trên, viết thường chữ đầu để ghép sau "so với". */
-  protected readonly cmpLower = computed(() => {
-    const l = this.cmpLabel();
-    return l.charAt(0).toLowerCase() + l.slice(1);
-  });
-
   protected readonly showFormula = signal(false);
 
   protected readonly parts = computed(() => {
@@ -94,29 +89,21 @@ export class KpiTile {
   });
 
   /**
-   * Đánh giá so cùng kỳ của KPI không có ngưỡng: màu theo `direction` (`trendTone`), độ đậm theo mức chênh (`trendLevel`).
-   * Dùng cho viền trái, huy hiệu và số chênh lệch của dòng "Cùng kỳ" (mẫu kpi-tiles.png). KPI có ngưỡng thì theo `status`.
+   * Đánh giá so cùng kỳ của KPI không có ngưỡng: màu theo `direction` (`trendTone`), cho số chênh và chấm sparkline.
+   * KPI có ngưỡng thì theo `status`.
    */
   protected readonly trend = computed(() => {
     const k = this.kpi();
     if (this.status() || k.value == null) return null;
     const line = kpiComparisons(k).find(l => l.kind === 'yoy');
     if (!line || line.gap.sign === 0) return null;
-    const up = line.gap.sign > 0;
-    const level = k.previous == null ? 1 : trendLevel(k.value, k.previous, k.format === 'percent');
-    return { up, tone: trendTone(k.direction, up), level, pct: k.format === 'percent' ? line.gap.abs : line.gap.pct };
+    return { tone: trendTone(k.direction, line.gap.sign > 0) };
   });
 
   /** Lớp màu của cả ô: theo `status` nếu có ngưỡng, không thì theo so cùng kỳ. */
   protected readonly toneClass = computed(() => {
     const t = this.trend();
     return 'tile--' + (this.status() ?? (t ? 'trend-' + t.tone : 'none'));
-  });
-
-  protected readonly yoyBadge = computed(() => {
-    const t = this.trend();
-    if (!t?.pct) return null;
-    return { up: t.up, text: keepUnit(t.pct), cls: `badge badge--trend badge--l${t.level}` };
   });
 
   protected readonly lines = computed<LineView[]>(() => {

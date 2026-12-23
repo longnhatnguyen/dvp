@@ -37,6 +37,7 @@
   &:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
   &.active { background: rgba(255, 255, 255, 0.14); color: #fff; box-shadow: inset 3px 0 0 var(--brand-accent); }
 }
+.nav__item--child { min-height: 36px; padding-left: 30px; font-size: 13px; }
 .nav__short { display: none; }
 .nav__group { display: grid; gap: 2px; margin-top: 18px; }
 .nav__heading { margin: 0 0 4px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--sidebar-muted); }

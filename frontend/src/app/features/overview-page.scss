@@ -16,6 +16,15 @@
   margin-top: var(--gap);
 }
 
+.ov-extra {
+  display: grid;
+  gap: var(--gap);
+  margin-top: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 1100px) { .ov-extra { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+.ov-extra__error { margin: var(--gap) 0 0; font-size: 13px; color: var(--text-2); }
+
 // Khung xương khi đổi kỳ: câu kết luận giữ chỗ.
 .brief__skel { display: grid; gap: 8px; padding: 4px 0 8px; .skel-line { width: 90%; } .skel-line--short { width: 55%; } }
 

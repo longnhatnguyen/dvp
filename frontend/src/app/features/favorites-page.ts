@@ -46,7 +46,7 @@ function shownError(err: unknown): unknown {
           <app-icon name="star" [size]="22" />
           <div>
             <p class="fav-empty__title">Chưa có báo cáo yêu thích</p>
-            <p class="fav-empty__text">Bấm ngôi sao trên thẻ báo cáo để thêm vào đây.</p>
+            <p class="fav-empty__text">Mở menu ⋯ trên thẻ báo cáo, chọn "Thêm vào Yêu thích".</p>
           </div>
         </div>
       } @else if (items().length) {

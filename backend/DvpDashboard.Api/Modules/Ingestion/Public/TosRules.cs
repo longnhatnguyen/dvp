@@ -129,6 +129,12 @@ public static class TosRules
 
     // ---- Cổng, lưu bãi (contract v1.6 mục 12.2) ----
 
+    /// <summary>
+    /// <c>CMStatus</c> của cont/xe trong bãi, dạng danh sách SQL: S = đang xếp (Stacking), Z = đảo chuyển trong bãi (Remarshalling).
+    /// Tồn bãi hiện tại cần cả trạng thái này lẫn <c>DateIn</c> (v1.29).
+    /// </summary>
+    public const string InYardStatuses = "N'S', N'Z'";
+
     /// <summary>Lượt xe ở trong cảng lâu hơn mức này (TimeOut − TimeIn) là ghi sai giờ ra, bỏ khỏi bình quân.</summary>
     public const int MaxTruckMinutes = 24 * 60;
 

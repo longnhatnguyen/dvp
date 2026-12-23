@@ -4,6 +4,14 @@ import type { Report, Series } from '../core/models';
 /** Số hãng hiện ở thẻ gọn (mẫu mix-and-operators.png); bản phóng to hiện đủ. */
 export const TOP_N = 5;
 
+/** Tồn bãi theo loại hàng: mỗi mã CARGO_TYPE là một loại, thẻ gọn cũng hiện đủ, không gộp "Khác" (contract v1.29). */
+export const CARGO_TYPE_REPORT_ID = 'opc_now_stock_type';
+
+/** Số mục thẻ gọn được hiện trước khi gộp "Khác". */
+export function topNOf(r: Pick<Report, 'id'>): number {
+  return r.id === CARGO_TYPE_REPORT_ID ? Infinity : TOP_N;
+}
+
 export interface RankedRow {
   name: string;
   value: number;
@@ -45,10 +53,12 @@ export function rankWithOther(categories: readonly string[], values: readonly (n
 
 /**
  * Thẻ xếp hạng (hãng khai thác): thanh ngang không có ngưỡng và nhiều hơn TOP_N mục. Thẻ `donut` (v1.19, tỷ trọng
- * theo hãng, CY/Shipside) cũng vẽ bằng thanh xếp hạng kèm tỷ trọng thay cho vòng tròn (báo cáo UX mục 4).
+ * theo hãng) nhiều mục cũng vẽ bằng thanh xếp hạng kèm tỷ trọng; tối đa [DONUT_MAX] mục thì vẽ vành khuyên (v1.30).
  */
+export const DONUT_MAX = 4;
+
 export function isRanked(r: Report): boolean {
-  return r.kind === 'donut' || (r.kind === 'hbar' && !(r.thresholds?.length) && r.categories.length > TOP_N);
+  return (r.kind === 'donut' && r.categories.length > DONUT_MAX) || (r.kind === 'hbar' && !(r.thresholds?.length) && r.categories.length > TOP_N);
 }
 
 /**

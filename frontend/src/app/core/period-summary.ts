@@ -1,19 +1,21 @@
 import { formatShort, formatValue, gap, Gap } from './format';
-import { Alert, Dashboard, KpiValue } from './models';
+import { Alert, Dashboard, KpiValue, LiveDto } from './models';
 
 /**
- * Câu kết luận kỳ ở đầu Tổng quan, sinh bằng mẫu câu (không dùng LLM, không gửi số ra ngoài).
- * Contract v1.7: so theo `compareLabel` (kỳ trước hoặc cùng kỳ). Gồm các vế về sản lượng, lượt tàu, số xe RoRo (vế nào
- * có trong payload mới nói),
- * rồi các mục vượt ngưỡng lấy từ danh sách cảnh báo. Số trong câu lấy từ cùng hàm `gap()` với ô KPI.
+ * Câu mở đầu Tổng quan, sinh bằng mẫu câu (không dùng LLM, không gửi số ra ngoài). Contract v1.30: một câu về chỉ tiêu
+ * chính (số kỳ này so với số kỳ so sánh), thêm một câu khi thời gian tàu ở cảng hoặc năng suất giải phóng tàu xấu đi.
+ * Nêu hai con số thay vì %, nên mốc 0 hay âm vẫn đọc được.
  */
 
-/** Chỉ tiêu được nói trong câu, theo thứ tự này, kèm tên ngắn dùng giữa câu. */
+/** Chỉ tiêu chính của câu đầu: lấy mục đầu tiên có trong payload (theo quyền). */
 const HEADLINE: { code: string; name: string }[] = [
-  { code: 'teu', name: 'sản lượng' },
-  { code: 'vessel_calls', name: 'lượt tàu' },
-  { code: 'roro_units', name: 'số xe RoRo' },
+  { code: 'teu', name: 'Sản lượng' },
+  { code: 'vessel_calls', name: 'Số lượt tàu' },
+  { code: 'roro_units', name: 'Số xe RoRo' },
 ];
+
+/** Xấu đi từ mức này (so tương đối) mới nhắc ở câu thứ hai. */
+const CONCERN = 0.1;
 
 /** Số mục nghiêm trọng được gọi tên; quá số này thì ghi "và N mục khác". */
 const MAX_NAMED = 4;
@@ -24,21 +26,41 @@ function lowerFirst(s: string): string {
   return second && second !== second.toUpperCase() ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 }
 
-/** Độ lớn chênh lệch trong câu: số tiền ghi cả số tuyệt đối lẫn %, số % ghi chênh thẳng, số đếm ghi %. */
-function magnitude(k: KpiValue, g: Gap): string {
-  if (k.format === 'currency') return g.pct ? `${g.abs} (${g.pct})` : g.abs;
-  if (k.format === 'percent') return g.abs;
-  return g.pct ?? g.abs;
+const PERIOD_PHRASE: Record<string, (index: number, year: number) => string> = {
+  week: i => `tuần ${i}`,
+  month: i => `tháng ${i}`,
+  quarter: i => `quý ${i}`,
+  year: (_, y) => `năm ${y}`,
+  mtd: () => 'lũy kế tháng',
+  qtd: () => 'lũy kế quý',
+  ytd: () => 'lũy kế năm',
+};
+
+/** Số kèm đơn vị, không để rơi sang hai dòng. */
+function amount(k: KpiValue, v: number): string {
+  return formatValue(v, k.format, k.decimals, k.unit).replace(/ /g, '\u00a0');
 }
 
-/** Vế so với kỳ so sánh (`ref`: "cùng kỳ", "kỳ trước"). Số hoặc mốc âm thì % không có nghĩa: nói thẳng hai con số. */
-function clause(k: KpiValue, name: string, ref: string): string | null {
-  if (k.value == null || k.previous == null) return null;
-  if (k.value < 0 || k.previous < 0)
-    return `${name} ${formatShort(k.value, k.format, k.decimals)} (${ref} ${formatShort(k.previous, k.format, k.decimals)})`;
-  const g = gap(k.value, k.previous, k.format, k.decimals, k.unit);
-  if (g.met) return `${name} bằng ${ref}`;
-  return `${name} ${g.sign > 0 ? 'tăng' : 'giảm'} ${magnitude(k, g)}`;
+function headline(k: KpiValue, name: string, d: Dashboard): { text: string; worse: boolean; compared: boolean } {
+  const period = PERIOD_PHRASE[d.period.type]?.(d.period.index, d.period.year) ?? 'kỳ này';
+  const ref = d.compare === 'prev' ? 'kỳ trước' : 'cùng kỳ năm trước';
+  const head = `${name} ${period} đạt ${amount(k, k.value!)}`;
+  if (k.previous == null) return { text: `${head}. Chưa có số ${ref} để so sánh.`, worse: false, compared: false };
+  const g = gap(k.value!, k.previous, k.format, k.decimals, k.unit);
+  if (g.met) return { text: `${head}, bằng ${ref}.`, worse: false, compared: true };
+  return { text: `${head}, ${g.sign > 0 ? 'cao' : 'thấp'} hơn ${ref} (${amount(k, k.previous)}).`, worse: g.sign < 0, compared: true };
+}
+
+/** Vế đáng lo: ưu tiên thời gian tàu ở cảng, rồi năng suất giải phóng tàu. */
+function concern(d: Dashboard): string | null {
+  const ref = d.compare === 'prev' ? 'kỳ trước' : 'cùng kỳ';
+  const worsened = (code: string, sign: 1 | -1): KpiValue | undefined => d.kpis.find(k =>
+    k.code === code && k.value != null && k.previous != null && k.previous > 0 && sign * (k.value - k.previous) >= CONCERN * k.previous);
+  const stay = worsened('port_stay', 1);
+  if (stay) return `tàu nằm cảng lâu hơn: trung bình ${amount(stay, stay.value!)}, trong khi ${ref} chỉ ${amount(stay, stay.previous!)}.`;
+  const bph = worsened('bph', -1);
+  if (bph) return `năng suất giải phóng tàu giảm còn ${amount(bph, bph.value!)}, trong khi ${ref} đạt ${amount(bph, bph.previous!)}.`;
+  return null;
 }
 
 function exceptions(d: Dashboard): string {
@@ -57,19 +79,17 @@ function exceptions(d: Dashboard): string {
 }
 
 export function periodSummary(d: Dashboard): string {
-  const ref = d.compare === 'prev' ? 'kỳ trước' : 'cùng kỳ';
-  const clauses = HEADLINE.map(h => {
-    const k = d.kpis.find(x => x.code === h.code);
-    return k ? clause(k, h.name, ref) : null;
-  }).filter((c): c is string => c !== null);
-  const hasHeadlineKpi = HEADLINE.some(h => d.kpis.some(k => k.code === h.code));
-
-  const parts: string[] = [];
-  if (clauses.length) parts.push(`So với ${lowerFirst(d.compareLabel || `Cùng kỳ ${d.period.year - 1}`)}, ${clauses.join(', ')}`);
-  else if (hasHeadlineKpi) parts.push(`Chưa có số liệu ${d.compare === 'prev' ? 'kỳ trước' : 'cùng kỳ năm trước'} để so sánh`);
+  const main = HEADLINE.map(h => ({ h, k: d.kpis.find(x => x.code === h.code && x.value != null) })).find(x => x.k);
+  const first = main ? headline(main.k!, main.h.name, d) : null;
+  const parts: string[] = first ? [first.text] : [];
+  const bad = concern(d);
+  if (bad) {
+    const opening = !first?.compared ? '' : first.worse ? 'Đáng lo hơn là ' : 'Tuy nhiên, ';
+    parts.push(opening ? opening + bad : bad.charAt(0).toUpperCase() + bad.slice(1));
+  }
   const ex = exceptions(d);
-  if (ex) parts.push(ex);
-  return parts.map(p => p + '.').join(' ');
+  if (ex) parts.push(ex + '.');
+  return parts.join(' ');
 }
 
 /**
@@ -88,4 +108,38 @@ export function alertDetail(a: Alert): string {
   }
   const ref = a.referenceKind === 'threshold' ? 'ngưỡng ' : 'so với ';
   return `${formatValue(a.value, a.format, decimals, unit)} · ${ref}${formatShort(a.reference, a.format, decimals)} · ${g.text}`;
+}
+
+/** Câu mở đầu màn Định kỳ: có kế hoạch thì nói mức hoàn thành, chưa nhập thì so kỳ như Tổng quan. */
+export function opsPeriodSummary(d: Dashboard): string {
+  const kpi = (code: string) => d.kpis.find(k => k.code === code && k.value != null);
+  for (const h of HEADLINE) {
+    const k = kpi(h.code);
+    const plan = kpi(`${h.code === 'roro_units' ? 'roro' : h.code}_plan`);
+    const pct = kpi(`${h.code === 'roro_units' ? 'roro' : h.code}_plan_pct`);
+    if (!k || !plan || !pct) continue;
+    const period = PERIOD_PHRASE[d.period.type]?.(d.period.index, d.period.year) ?? 'kỳ này';
+    const head = `${h.name} ${period} đạt ${amount(k, k.value!)}, bằng ${amount(pct, pct.value!)} kế hoạch (${amount(plan, plan.value!)}).`;
+    const bad = concern(d);
+    return bad ? `${head} ${pct.value! < 100 ? 'Đáng lo hơn là' : 'Tuy nhiên,'} ${bad}` : head;
+  }
+  return periodSummary(d);
+}
+
+/** Câu mở đầu màn Hiện tại: tàu ở cầu, tàu chậm định mức, mức lấp đầy bãi. Phần nào không được xem thì không nói. */
+export function liveSummary(d: LiveDto): string {
+  const car = d.tab.startsWith('opr');
+  const parts: string[] = [];
+  if (d.vessels) {
+    const slow = d.vessels.filter(v => v.status === 'slow').length;
+    const rated = slow + d.vessels.filter(v => v.status === 'ok').length;
+    if (!d.vessels.length) parts.push('Chưa có tàu nào đang làm hàng ở cầu.');
+    else {
+      const tail = slow ? `, ${slow} tàu chậm định mức` : rated === d.vessels.length ? ', không tàu nào chậm định mức' : '';
+      parts.push(`Đang có ${d.vessels.length} tàu làm hàng ở cầu${tail}.`);
+    }
+  }
+  const pct = d.reports.find(r => r.id === `${car ? 'opr' : 'opc'}_now_occupancy`)?.series[0]?.data[0];
+  if (pct != null) parts.push(`${car ? 'Bãi ô tô' : 'Bãi'} lấp đầy ${formatValue(pct, 'percent', 1, '%')}.`);
+  return parts.join(' ');
 }

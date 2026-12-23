@@ -23,7 +23,7 @@ public sealed record GateTotal(int Trucks, long Seconds);
 
 /// <summary>
 /// Số "hiện tại" của chế độ Hiện tại (contract v1.19 mục 20.4), đọc bản chép thô. Không thêm luật làm sạch: tàu ở cầu = có BerthDate, chưa
-/// có ATD; xe trong cảng = có TimeIn, chưa có TimeOut; cont/xe trong bãi = có DateIn, chưa có DateOut.
+/// có ATD; xe trong cảng = có TimeIn, chưa có TimeOut; cont/xe trong bãi = CMStatus S hoặc Z, có DateIn, chưa có DateOut (v1.29).
 /// </summary>
 public static class LiveSql
 {
@@ -64,11 +64,17 @@ public static class LiveSql
     /// DATEDIFF_BIG: TimeIn gõ nhầm năm (vd 1900) làm DATEDIFF tràn int.
     /// </summary>
     public static readonly string Trucks = $"""
-        SELECT TOP (@top) g.TruckNo, g.CJMode_CD, g.CntrNo, g.cBlock, g.cBay, g.cRow, g.cTier, g.EQU_NO, g.TimeIn,
-               DATEDIFF_BIG(second, g.TimeIn, @asOf), COUNT(*) OVER ()
-        FROM {Raw}.GATE_MONITOR AS g
-        WHERE g.TimeIn IS NOT NULL AND g.TimeOut IS NULL AND g.TimeIn <= @asOf AND DATEDIFF_BIG(second, g.TimeIn, @asOf) >= @minSeconds
-        ORDER BY g.TimeIn, g.rowguid;
+        SELECT x.TruckNo, x.CJMode_CD, x.CntrNo, x.cBlock, x.cBay, x.cRow, x.cTier, x.EQU_NO, x.TimeIn, x.Seconds, x.Total
+        FROM (
+            SELECT g.TruckNo, g.CJMode_CD, g.CntrNo, g.cBlock, g.cBay, g.cRow, g.cTier, g.EQU_NO, g.TimeIn, g.rowguid, d.Seconds,
+                   COUNT(*) OVER () AS Total,
+                   ROW_NUMBER() OVER (PARTITION BY CASE WHEN d.Seconds >= 86400 THEN 1 ELSE 0 END ORDER BY g.TimeIn, g.rowguid) AS RowNo
+            FROM {Raw}.GATE_MONITOR AS g
+            CROSS APPLY (SELECT DATEDIFF_BIG(second, g.TimeIn, @asOf) AS Seconds) AS d
+            WHERE g.TimeIn IS NOT NULL AND g.TimeOut IS NULL AND g.TimeIn <= @asOf AND d.Seconds >= @minSeconds
+        ) AS x
+        WHERE x.RowNo <= @top
+        ORDER BY x.TimeIn, x.rowguid;
         """;
 
     /// <summary>Lượt ra cổng từ mỗi mốc <c>@s0..@s4</c> tới <c>@asOf</c>: bỏ lượt TimeOut ≤ TimeIn hoặc quá <see cref="TosRules.MaxTruckMinutes"/>.</summary>
@@ -99,17 +105,23 @@ public static class LiveSql
         SELECT LEFT(ISNULL(c.ISO_SZTP, N''), 1), ISNULL(c.CARGO_TYPE, N''), ISNULL(c.OprID, N''), COUNT(*),
                COUNT(CASE WHEN c.DateIn < @longStay THEN 1 END)
         FROM {Raw}.CNTR_DETAILS AS c
-        WHERE c.DateIn IS NOT NULL AND c.DateOut IS NULL
+        WHERE c.CMStatus IN ({TosRules.InYardStatuses}) AND c.DateIn IS NOT NULL AND c.DateOut IS NULL
         GROUP BY LEFT(ISNULL(c.ISO_SZTP, N''), 1), ISNULL(c.CARGO_TYPE, N''), ISNULL(c.OprID, N'');
         """;
+
+    /// <summary>Danh mục loại hàng. Đọc riêng, không JOIN vào tồn bãi: mã trùng trong danh mục sẽ nhân đôi số cont.</summary>
+    public static readonly string CargoTypes = $"SELECT ISNULL(t.Code, N''), ISNULL(t.Description, N'') FROM {Raw}.CARGO_TYPE AS t;";
 
     /// <summary>Sức chứa (ô 20') các khối thật; null khi chưa có khối nào.</summary>
     public static readonly string YardCapacity = $"SELECT SUM(b.CAPACITY) FROM {Raw}.BLOCK AS b WHERE b.IS_VIRTUAL = 0;";
 
+    /// <summary>Sức chứa bãi ô tô (xe) = Σ bay × hàng: <c>RORO_BLOCK.CAPACITY</c> của TOS đang là 0 (v1.29). Null khi chưa có khối nào đủ số.</summary>
+    public static readonly string RoroYardCapacity = $"SELECT SUM(b.MXBAY * b.MXROW) FROM {Raw}.RORO_BLOCK AS b;";
+
     public static readonly string RoroStock = $"""
         SELECT ISNULL(LTRIM(RTRIM(cd.Manufacturer)), N''), COUNT(*)
         FROM {Raw}.RORO_CARGO_DETAILS AS cd
-        WHERE cd.DateIn IS NOT NULL AND cd.DateOut IS NULL
+        WHERE cd.CMStatus IN ({TosRules.InYardStatuses}) AND cd.DateIn IS NOT NULL AND cd.DateOut IS NULL
         GROUP BY ISNULL(LTRIM(RTRIM(cd.Manufacturer)), N'');
         """;
 
@@ -165,8 +177,17 @@ public sealed partial class SyncedFactSource
         LiveAsync(LiveSql.ContainerStock, [OpsSql.Time("@longStay", asOf.AddDays(-OpsRules.LongStayDays))],
             r => new ContainerStock(r.GetString(0).Trim(), r.GetString(1).Trim(), r.GetString(2).Trim(), r.GetInt32(3), r.GetInt32(4)), ct);
 
+    /// <summary>Mã loại hàng → diễn giải của TOS, không phân biệt hoa thường.</summary>
+    public async Task<IReadOnlyDictionary<string, string>> CargoTypesAsync(CancellationToken ct) =>
+        (await LiveAsync(LiveSql.CargoTypes, [], r => (Code: r.GetString(0).Trim(), Name: r.GetString(1).Trim()), ct))
+            .GroupBy(t => t.Code, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase);
+
     public async Task<double?> YardCapacityAsync(CancellationToken ct) =>
         (await LiveAsync(LiveSql.YardCapacity, [], r => r.IsDBNull(0) ? (double?)null : (double)r.GetDecimal(0), ct)).Single();
+
+    public async Task<double?> RoroYardCapacityAsync(CancellationToken ct) =>
+        (await LiveAsync(LiveSql.RoroYardCapacity, [], r => r.IsDBNull(0) ? (double?)null : Convert.ToDouble(r.GetValue(0)), ct)).Single();
 
     public Task<List<(string Maker, int Count)>> RoroStockAsync(CancellationToken ct) =>
         LiveAsync(LiveSql.RoroStock, [], r => (r.GetString(0), r.GetInt32(1)), ct);

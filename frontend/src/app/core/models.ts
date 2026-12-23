@@ -218,7 +218,7 @@ export interface LiveDto {
 // ----- Kế hoạch và định mức (contract v1.19 mục 20.5) -----
 
 export type PlanKey = 'container_teu_plan' | 'roro_units_plan';
-export type NormKey = 'container_bph' | 'gate_minutes' | 'roro_uph' | 'roro_yard_capacity';
+export type NormKey = 'container_bph' | 'gate_minutes' | 'roro_uph';
 
 export interface OpsTargets {
   year: number;

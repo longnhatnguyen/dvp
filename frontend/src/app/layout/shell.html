@@ -29,7 +29,17 @@
           <span class="nav__label">{{ m.label }}</span>
           <span class="nav__short">{{ m.shortLabel }}</span>
         </a>
-        @if (m.key === 'overview' && favorites()) { <ng-container *ngTemplateOutlet="favLink" /> }
+        @if (m.key === 'overview') {
+          <!-- v1.30: Sản lượng, Hiệu suất khai thác là menu con của Tổng quan; điện thoại dùng dãy tab trong trang. -->
+          @for (t of overviewPages(); track t.id) {
+            <a class="nav__item nav__item--child nav__item--more" [routerLink]="'/' + t.path" routerLinkActive="active"
+              [routerLinkActiveOptions]="navActive" ariaCurrentWhenActive="page" queryParamsHandling="preserve">
+              <app-icon [name]="t.icon" [size]="17" />
+              <span class="nav__label">{{ t.label }}</span>
+            </a>
+          }
+          @if (favorites()) { <ng-container *ngTemplateOutlet="favLink" /> }
+        }
       }
       <!-- Contract 17.3: "Yêu thích" ngay dưới Tổng quan; tài khoản không có Tổng quan thì đứng đầu (xem order). -->
       @if (favorites() && !hasOverview()) { <ng-container *ngTemplateOutlet="favLink" /> }
@@ -57,6 +67,7 @@
         <img src="logo.png" alt="" width="28" height="28" /><span>Cảng Đình Vũ</span>
       </a>
       @if (dataTab() || onFavorites()) { <app-filter-bar class="topbar__filters" /> }
+      @if (opsScreen(); as s) { <app-ops-bar class="topbar__filters topbar__ops" [module]="s.module" [mode]="s.mode" /> }
       <div class="topbar__right">
         @if (scope(); as d) {
           <span class="chip--scope" [title]="'Số nhân sự chỉ tính trên phòng ' + d.name">

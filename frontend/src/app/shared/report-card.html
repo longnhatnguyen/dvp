@@ -2,7 +2,13 @@
   [attr.aria-labelledby]="report().id + '-title'" [attr.aria-busy]="loading() || null">
   <header class="card__head">
     <div class="card__titles">
-      <h2 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (topN()) {<span class="card__scope"> (Top 5)</span>}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}</h2>
+      <div class="card__titlerow">
+        <h2 class="card__title" [id]="report().id + '-title'">{{ report().title }}@if (topN()) {<span class="card__scope"> (Top 5)</span>}@if (scope(); as s) {<span class="card__scope"> · {{ s }}</span>}@if (favorite()) {<app-icon name="star" [size]="14" class="card__fav" /><span class="sr-only"> (đã yêu thích)</span>}</h2>
+        @if (!loading() && (help() || formula())) {
+          <button type="button" class="card__tip no-print" [attr.aria-expanded]="showInfo()" [attr.aria-label]="'Ghi chú và cách tính: ' + report().title"
+            title="Ghi chú và cách tính" (click)="showInfo.set(!showInfo())"><app-icon name="info" [size]="15" /></button>
+        }
+      </div>
       @if (meta()) { <p class="card__subtitle">{{ meta() }}</p> }
       @if (lead(); as l) {
         @if (!loading()) {
@@ -12,45 +18,18 @@
     </div>
     <div class="card__actions">
       <ng-content select="[cardTools]" />
-      <button type="button" class="icon-btn star" [class.star--on]="favorite()" [attr.aria-pressed]="favorite()"
-        [disabled]="favStatus() === 'loading'" [attr.aria-label]="'Yêu thích: ' + report().title" [attr.aria-describedby]="favStatus() === 'ready' ? null : report().id + '-fav-note'"
-        [title]="starTitle()" (click)="toggleFavorite()">
-        <app-icon name="star" />
-      </button>
-      @if (favStatus() !== 'ready') { <span class="sr-only" [id]="report().id + '-fav-note'">{{ starTitle() }}</span> }
-      <div class="seg" role="group" aria-label="Kiểu hiển thị">
-        <button type="button" [class.active]="shown() === 'chart'" [attr.aria-pressed]="shown() === 'chart'" (click)="view.set('chart')" title="Xem biểu đồ">
-          <app-icon name="chart" [size]="15" /><span class="seg__label">Biểu đồ</span>
-        </button>
-        <button type="button" [class.active]="shown() === 'table'" [attr.aria-pressed]="shown() === 'table'" (click)="showTable()"
-          [attr.aria-haspopup]="longTable() ? 'dialog' : null" [title]="longTable() ? 'Xem bảng số liệu (mở bản phóng to)' : 'Xem bảng số liệu'">
-          <app-icon name="table" [size]="15" /><span class="seg__label">Bảng</span>
-        </button>
-      </div>
-      @if (formula()) {
-        <button type="button" class="icon-btn" (click)="showInfo.set(!showInfo())" [attr.aria-expanded]="showInfo()" aria-label="Giải thích số liệu">
-          <app-icon name="info" />
-        </button>
-      }
-      @if (canExport()) {
-        <button type="button" class="icon-btn" (click)="download()" [disabled]="isEmpty() || loading()" aria-label="Tải file Excel" title="Tải file Excel">
-          <app-icon name="download" />
-        </button>
-        <button type="button" class="icon-btn" (click)="printCard()" [disabled]="isEmpty() || loading()" [attr.aria-label]="'In / PDF: ' + report().title" title="In / PDF thẻ này">
-          <app-icon name="printer" />
-        </button>
-      }
-      <button type="button" class="icon-btn" (click)="openZoom()" [disabled]="isEmpty() || loading()" [attr.aria-label]="'Phóng to: ' + report().title">
-        <app-icon name="expand" />
-      </button>
+      <app-row-menu [label]="'Thao tác: ' + report().title" [items]="menu()" (select)="onMenu($event)" />
     </div>
   </header>
 
-  @if (!isCompare() && report().note; as note) {
+  @if (showInfo() && help(); as h) { <p class="card__help no-print">{{ h }}</p> }
+
+  <!-- Ghi chú chỉ nói lý do thiếu số (v1.30) nên luôn hiện, kể cả khi thẻ vẫn có một phần số. -->
+  @if (report().note; as note) {
     <p class="card__note"><app-icon name="info" [size]="14" />{{ note }}</p>
   }
 
-  @if (showInfo() && formula()) {
+  @if (showInfo() && !help() && formula()) {
     <div class="card__info"><p><b>Cách tính:</b> {{ formula() }}</p></div>
   }
 
@@ -97,7 +76,8 @@
       </header>
       <div class="zoom__body">
         @if (report().note; as note) { <p class="card__note"><app-icon name="info" [size]="14" />{{ note }}</p> }
-        @if (formula()) { <p class="card__note"><app-icon name="info" [size]="14" /><span><b>Cách tính:</b> {{ formula() }}</span></p> }
+        @if (help(); as h) { <p class="card__note"><app-icon name="info" [size]="14" />{{ h }}</p> }
+        @else if (formula()) { <p class="card__note"><app-icon name="info" [size]="14" /><span><b>Cách tính:</b> {{ formula() }}</span></p> }
         <ng-container *ngTemplateOutlet="chartTpl; context: { $implicit: true }" />
         <h3 class="zoom__sub">Bảng số liệu</h3>
         <ng-container *ngTemplateOutlet="tableTpl; context: { $implicit: null, rows: rows() }" />
@@ -116,7 +96,7 @@
     </ul>
   }
   @if (report().kind === 'gauge') {
-    <app-report-meter [report]="report()" [missingText]="report().id.startsWith('opr_') ? 'Chưa có tỷ lệ: chưa nhập sức chứa bãi' : 'Chưa có tỷ lệ: chưa có số liệu bãi'" />
+    <app-report-meter [report]="report()" missingText="Chưa có tỷ lệ: chưa có sức chứa bãi" />
   } @else if (report().kind === 'segments') {
     <app-report-segments [groups]="report().groups ?? []" />
   } @else if (ranked()) {

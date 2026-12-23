@@ -39,7 +39,7 @@ public sealed class OpsLiveFixture : IAsyncLifetime
         var ds = new TosRoroGroup(new DateOnly(2026, 11, 18), "SHIPC2026", "HYU", "DS", "1", 3, 0, 0);
         var ld = new TosRoroGroup(new DateOnly(2026, 11, 19), "SHIPC2026", "HYU", "LD", "3", 1, 0, 0);
         tos.Roro.AddRange([ds, ld]);
-        tos.RoroInfo[ds] = new FakeRoroCargoInfo("Toyota", new DateTime(2026, 11, 18, 13, 0, 0), null);
+        tos.RoroInfo[ds] = new FakeRoroCargoInfo("Toyota", new DateTime(2026, 11, 18, 13, 0, 0), null, "S");
         tos.RoroInfo[ld] = new FakeRoroCargoInfo(null, new DateTime(2026, 11, 17, 9, 0, 0), new DateTime(2026, 11, 19, 12, 0, 0));
 
         // Xe trong cảng lúc 10:00 ngày 20: 120, 60, 10 phút. Xe đã ra trong ngày 20: 40 và 20 phút (bình quân 30). Tuần (từ 16/11): thêm 60.
@@ -52,6 +52,10 @@ public sealed class OpsLiveFixture : IAsyncLifetime
 
         tos.Blocks.Add(new FakeBlock { Name = "A1", Capacity = 8, RfPlugs = 2, IsVirtual = false });
         tos.Blocks.Add(new FakeBlock { Name = "VV", Capacity = 100, IsVirtual = true });
+        // Bãi ô tô: 2×4 + 1×2 = 10 xe; khối thiếu số bị bỏ qua.
+        var old = new DateTime(2000, 1, 1);
+        tos.RawCatalogs[TosRawTables.RoroBlock] =
+            [[Guid.NewGuid(), "B1", 2, 4, old], [Guid.NewGuid(), "A", 1, 2, old], [Guid.NewGuid(), "CT", null, null, old]];
 
         using var admin = new ApiSession(Factory);
         await admin.LoginAsync(Demo.Admin, Factory.DemoPassword);
@@ -60,16 +64,24 @@ public sealed class OpsLiveFixture : IAsyncLifetime
 
         await ExecuteAsync("""
             UPDATE port.SyncRuns SET FinishedAtUtc = '2026-11-20T03:00:00' WHERE Status = 'succeeded';
-            INSERT INTO tos.CNTR_DETAILS (ID, DateIn, DateOut, update_time, CntrNo, ISO_SZTP, CARGO_TYPE, OprID, Status, cBlock) VALUES
-                (9001, '2026-11-10', NULL, '2000-01-01', 'MSCU0000001', '22G1', 'GP', 'MSC', 'F', 'A1'),
-                (9002, '2026-07-01', NULL, '2000-01-01', 'MSCU0000002', '45R1', 'RF', 'MSC', 'F', 'A1'),
-                (9003, '2026-11-15', NULL, '2000-01-01', 'ONEU0000003', '22G1', 'MT', 'ONE', 'E', 'A1'),
-                (9004, '2026-11-15', '2026-11-18', '2000-01-01', 'ONEU0000004', '45G1', 'DG', 'ONE', 'F', 'A1');
-            INSERT INTO tos.RORO_CARGO_DETAILS (rowguid, ShipKey, OprID, CargoClass, Weight, update_time, Manufacturer, DateIn, DateOut) VALUES
-                (NEWID(), 'SHIPC2026', 'HYU', '1', 1000, '2000-01-01', 'Toyota', '2026-11-19', NULL),
-                (NEWID(), 'SHIPC2026', 'HYU', '1', 1000, '2000-01-01', NULL, '2026-11-19', NULL);
+            INSERT INTO tos.CNTR_DETAILS (ID, DateIn, DateOut, update_time, CntrNo, ISO_SZTP, CARGO_TYPE, OprID, Status, cBlock, CMStatus) VALUES
+                (9001, '2026-11-10', NULL, '2000-01-01', 'MSCU0000001', '22G1', 'GP', 'MSC', 'F', 'A1', 'S'),
+                (9002, '2026-07-01', NULL, '2000-01-01', 'MSCU0000002', '45R1', 'DR', 'MSC', 'F', 'A1', 'S'),
+                (9003, '2026-11-15', NULL, '2000-01-01', 'ONEU0000003', '22G1', 'MT', 'ONE', 'E', 'A1', 'Z'),
+                (9004, '2026-11-15', '2026-11-18', '2000-01-01', 'ONEU0000004', '45G1', 'DG', 'ONE', 'F', 'A1', 'S'),
+                -- v1.29: có DateIn nhưng CMStatus không phải S, Z thì chưa ở trong bãi.
+                (9005, '2026-11-15', NULL, '2000-01-01', 'ONEU0000005', '45G1', 'GP', 'ONE', 'F', 'A1', 'I'),
+                (9006, '2026-07-01', NULL, '2000-01-01', 'MSCU0000006', '45G1', 'RF', 'MSC', 'F', 'A1', NULL);
+            -- v1.29: nhãn loại hàng theo danh mục; MT cố ý không có trong danh mục.
+            INSERT INTO tos.CARGO_TYPE (rowguid, Code, Description) VALUES
+                (NEWID(), 'GP', 'General'), (NEWID(), 'DR', 'Reefer & DG'), (NEWID(), 'RF', 'Reefer');
+            INSERT INTO tos.RORO_CARGO_DETAILS (rowguid, ShipKey, OprID, CargoClass, Weight, update_time, Manufacturer, DateIn, DateOut, CMStatus) VALUES
+                (NEWID(), 'SHIPC2026', 'HYU', '1', 1000, '2000-01-01', 'Toyota', '2026-11-19', NULL, 'S'),
+                (NEWID(), 'SHIPC2026', 'HYU', '1', 1000, '2000-01-01', NULL, '2026-11-19', NULL, 'Z'),
+                (NEWID(), 'SHIPX2026', 'HYU', '1', 1000, '2000-01-01', 'Kia', '2026-11-19', NULL, 'I'),
+                (NEWID(), 'SHIPX2026', 'HYU', '1', 1000, '2000-01-01', 'Kia', '2026-11-19', NULL, NULL);
             """);
-        await PutTargetsAsync(admin, new { year = 2026, norms = new { container_bph = 1.4, gate_minutes = 30, roro_uph = 0.1, roro_yard_capacity = 10 } });
+        await PutTargetsAsync(admin, new { year = 2026, norms = new { container_bph = 1.4, gate_minutes = 30, roro_uph = 0.1 } });
     }
 
     private void Truck(string plate, DateTime timeIn, DateTime? timeOut, string cntr) => Factory.Tos.Gates.Add(new FakeGateMove
@@ -174,10 +186,10 @@ public sealed class OpsLiveTests(OpsLiveFixture fixture) : IClassFixture<OpsLive
         Assert.Equal(1, Series(occupancy, "Cont quá 90 ngày")[0]);
 
         var type = Report(live, "opc_now_stock_type");
-        Assert.Equal("bar", (string?)type["kind"]);
-        Assert.Equal(["Hàng thường", "Lạnh", "Rỗng", "Nguy hiểm, quá khổ"], Json.Strings(type["categories"]));
-        Assert.Equal([1, 1, 1, 0], Series(type, "Số cont"));
-        Assert.Equal([1, 2, 1, 0], Series(type, "TEU"));
+        Assert.Equal("hbar", (string?)type["kind"]);
+        Assert.Equal(["DR · Reefer & DG", "GP · General", "MT"], Json.Strings(type["categories"]));
+        Assert.Equal([1, 1, 1], Series(type, "Giá trị"));
+        Assert.Equal([2, 1, 1], Series(type, "TEU"));
         Assert.Equal("table", (string?)Json.Objects(type["series"]).Single(s => (string?)s["name"] == "TEU")["role"]);
 
         var line = Report(live, "opc_now_stock_line");
@@ -206,6 +218,7 @@ public sealed class OpsLiveTests(OpsLiveFixture fixture) : IClassFixture<OpsLive
         Assert.Null(vessel["etc"]);
 
         Assert.Equal(50, Series(Report(live, "opr_now_occupancy"), "Lấp đầy")[0]);
+        Assert.Equal(10, Series(Report(live, "opr_now_occupancy"), "Sức chứa")[0]);
         var maker = Report(live, "opr_now_stock_maker");
         Assert.Equal(["Toyota", "Chưa rõ"], Json.Strings(maker["categories"]));
         Assert.Equal([4, 1], Series(maker, "Giá trị"));

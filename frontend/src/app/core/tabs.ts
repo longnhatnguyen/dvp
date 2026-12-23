@@ -57,7 +57,7 @@ export interface ModuleInfo {
   tabs: readonly TabId[];
   /** Module chưa có số (trang "Đang phát triển"): trên điện thoại không chiếm chỗ ở thanh đáy. */
   soon?: true;
-  /** Giao diện cũ, thay bằng Điều hành Container/Ô tô (user chốt 21/12): không hiện trên menu, route vẫn còn. */
+  /** Không hiện trên menu, route vẫn còn: Container, RoRo cũ (user chốt 21/12); Quản lý vào ra, Tài chính tạm chưa dùng (user chốt 23/12). */
   hidden?: true;
 }
 
@@ -68,8 +68,8 @@ export const MODULES: readonly ModuleInfo[] = [
   { key: 'roro', module: 'roro', path: 'roro', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['roro'], hidden: true },
   { key: 'opc', module: 'opc', path: 'dieu-hanh/container', label: 'Container', shortLabel: 'Container', icon: 'anchor', tabs: ['opc_now', 'opc_period'] },
   { key: 'opr', module: 'opr', path: 'dieu-hanh/o-to', label: 'RoRo', shortLabel: 'RoRo', icon: 'car', tabs: ['opr_now', 'opr_period'] },
-  { key: 'gate', module: 'gate', path: 'vao-ra', label: 'Quản lý vào ra', shortLabel: 'Vào ra', icon: 'logIn', tabs: ['gate'] },
-  { key: 'finance', module: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet', tabs: ['finance'], soon: true },
+  { key: 'gate', module: 'gate', path: 'vao-ra', label: 'Quản lý vào ra', shortLabel: 'Vào ra', icon: 'logIn', tabs: ['gate'], hidden: true },
+  { key: 'finance', module: 'finance', path: 'tai-chinh', label: 'Tài chính', shortLabel: 'Tài chính', icon: 'wallet', tabs: ['finance'], soon: true, hidden: true },
   { key: 'workforce', module: 'hr', path: 'nhan-su', label: 'Nhân sự', shortLabel: 'Nhân sự', icon: 'users', tabs: ['workforce'], soon: true },
 ];
 

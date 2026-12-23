@@ -1,4 +1,4 @@
-import { axisScale, formatScaled, formatSignedPercent, formatValue } from '../core/format';
+import { axisScale, formatNumber, formatScaled, formatSignedPercent, formatValue } from '../core/format';
 import { Direction, Report, Threshold } from '../core/models';
 import { ChartPalette } from '../core/theme';
 import { ChartOption } from './echart';
@@ -88,9 +88,40 @@ export function buildChartOption(report: Report, p: ChartPalette, direction: Dir
     case 'calendar': return calendar(report, p);
     case 'plan-vs-actual': return planVsActual(report, p);
     case 'bar': return bars(report, p);
-    // `donut` vẽ bằng thanh xếp hạng (ReportRank), `gauge` bằng thanh lấp đầy (ReportMeter): báo cáo UX mục 4.
+    // `donut` nhiều mục vẽ bằng thanh xếp hạng (ReportRank), `gauge` bằng thanh lấp đầy (ReportMeter): báo cáo UX mục 4.
+    case 'donut': return donut(report, p);
     default: return null;
   }
+}
+
+/** Vành khuyên cho tỷ trọng ít phần (v1.30): chú giải bên phải ghi tên và %, tổng ở giữa. Lát cách nhau 2px. */
+function donut(report: Report, p: ChartPalette): ChartOption {
+  const data = (report.series.find(s => s.role === 'actual') ?? report.series[0])?.data ?? [];
+  const total = data.reduce<number>((t, v) => t + (v ?? 0), 0);
+  const share = (v: number) => `${formatValue(total ? (v / total) * 100 : 0, 'percent', 1, '%')}`;
+  const items = report.categories.map((name, i) => ({ name, value: data[i] ?? 0 }));
+  return {
+    ...base(p),
+    tooltip: {
+      ...(base(p)['tooltip'] as object),
+      trigger: 'item',
+      formatter: (x: { name: string; value: number }) => `<div style="font-weight:600">${esc(x.name)}</div>${fmt(report, x.value)} · ${share(x.value)}`,
+    },
+    legend: {
+      orient: 'vertical', left: 'center', bottom: 0, itemWidth: 10, itemHeight: 10, itemGap: 10, icon: 'roundRect',
+      textStyle: { color: p.ink, fontSize: 12, fontFamily: FONT },
+      formatter: (name: string) => `${name}  ${share(items.find(i => i.name === name)?.value ?? 0)}`,
+    },
+    title: {
+      text: formatNumber(total), subtext: report.unit, left: '49.5%', top: '28%', textAlign: 'center', itemGap: 2,
+      textStyle: { color: p.ink, fontSize: 18, fontFamily: FONT }, subtextStyle: { color: p.inkMuted, fontSize: 11 },
+    },
+    series: [{
+      type: 'pie', radius: ['44%', '64%'], center: ['50%', '35%'], label: { show: false },
+      itemStyle: { borderColor: p.surface, borderWidth: 2 },
+      data: items.map((x, i) => ({ ...x, itemStyle: { color: i === items.length - 1 && /^khác/i.test(x.name) ? p.compare : p.series[i] } })),
+    }],
+  };
 }
 
 function fmt(report: Report, v: number | null | undefined): string {

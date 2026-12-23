@@ -44,9 +44,7 @@ public sealed class GetOprPeriodHandler(DashboardService dashboards) : IQueryHan
 /// </summary>
 public static class OpsPeriodReports
 {
-    private const string NotSyncedNote = "Chưa đồng bộ số TOS cho kỳ này.";
-    private const string SpreadNote = "Kế hoạch tháng chỉ phủ một phần kỳ được phân bổ đều theo ngày.";
-    private const string WorkDateNote = "Theo ngày tác nghiệp ở cầu tàu, mọi kiểu kỳ.";
+    private const string NotSyncedNote = "Chưa lấy được số liệu của kỳ này.";
 
     public static IReadOnlyList<ReportSpec> Container(ReportContext ctx)
     {
@@ -73,7 +71,7 @@ public static class OpsPeriodReports
                 KpiRegistry.Number, 1, ["Nhập", "Xuất", "Bình quân"],
                 [new SeriesDto("Năng suất", "actual", [Of(w => w.JobType == TosRules.Discharge), Of(w => w.JobType == TosRules.Load), Of(_ => true)])],
                 Thresholds: norm is { } n ? [new ThresholdDto("Định mức", n, "target")] : null,
-                Note: uncovered.Value ?? WorkDateNote + " Mỗi chuyến: số lần ÷ số giờ từ lần đầu tới lần cuối; gộp = tổng lần ÷ tổng giờ.");
+                Note: uncovered.Value);
         }
 
         ReportDto Cy(string id)
@@ -95,7 +93,7 @@ public static class OpsPeriodReports
                 groups.Select(g => OpsRules.CyGroup(m.Key) == g ? m.Value : (double?)null).ToList(), "lần", KpiRegistry.Number, 0)));
             return new ReportDto(id, "Tỷ lệ CY / Shipside", $"{ctx.Period.Label} · lần dỡ, xếp", "donut", "lần", KpiRegistry.Number, 0,
                 groups, series,
-                Note: uncovered.Value ?? WorkDateNote + " Qua bãi = TAU-BAI, giao thẳng = TAU-XE, mã khác vào Khác.");
+                Note: uncovered.Value);
         }
 
         return
@@ -148,6 +146,6 @@ public static class OpsPeriodReports
                 new SeriesDto("Kế hoạch", "plan", plan),
                 new SeriesDto("% hoàn thành", "ratio", ratio, "%", KpiRegistry.Percent, 1),
             ],
-            Highlight: axis.Highlight, KpiCode: code, Note: SpreadNote);
+            Highlight: axis.Highlight, KpiCode: code);
     }
 }

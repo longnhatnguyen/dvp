@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Report } from '../core/models';
-import { axisUnit, barLineSeries, collapseRanked, isRanked, missingIndices, missingLabel, rankWithOther, runs } from './report-rules';
+import { axisUnit, barLineSeries, collapseRanked, isRanked, missingIndices, missingLabel, rankWithOther, runs, topNOf } from './report-rules';
 
 // Số thật tp_lines tháng 5/2026: 14 hãng.
 const CATS = ['SIT', 'C89', 'NOS', 'HAS', 'SKR', 'SNL', 'SOC', 'SOC1', 'HMM', 'WHL', 'SOC2', 'COS', 'FES', 'AEL'];
@@ -106,4 +106,13 @@ test('cột-đường: chuỗi so sánh lấy theo role, không theo vị trí',
   const s = barLineSeries(r);
   assert.equal(s.actual.name, 'Thực hiện');
   assert.equal(s.comparison?.name, 'Kỳ trước 08/09–14/10/2026');
+});
+
+test('topNOf: tồn bãi theo loại hàng hiện đủ mọi mã, thẻ xếp hạng khác vẫn Top 5', () => {
+  const types = ['GP', 'MT', 'DG', 'RF', 'ER', 'OH', 'DR', 'OT', 'W2'];
+  const values = [9351, 1616, 200, 120, 62, 42, 42, 1, 1];
+  const all = rankWithOther(types, values, topNOf({ id: 'opc_now_stock_type' }));
+  assert.deepEqual(all.rows.map(x => x.name), types);
+  assert.equal(all.other, null);
+  assert.equal(rankWithOther(types, values, topNOf({ id: 'opc_now_stock_line' })).other?.count, 4);
 });

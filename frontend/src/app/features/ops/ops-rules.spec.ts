@@ -9,7 +9,7 @@ import { buildChartOption } from '../../shared/chart-options';
 import { isRanked, meterView } from '../../shared/report-rules';
 import { buildTable } from '../../shared/report-table';
 import {
-  asOfText, changedCells, clockText, dischargeShare, legProgress, compareLead, timeInText, truckCounts, truckLevel, emptyTargets, liveIsEmpty, minutesText, normalizeTargets, parseTarget, targetText, trucksTable, vesselBadge,
+  asOfText, changedCells, clockText, dischargeShare, legProgress, compareLead, timeInText, truckLevel, truckMatches, plateText, containerText, operationName, emptyTargets, liveIsEmpty, minutesText, normalizeTargets, parseTarget, targetText, trucksTable, vesselBadge,
   vesselProgress, vesselsTable, yearTotal,
 } from './ops-rules';
 
@@ -149,13 +149,14 @@ describe('Kind mới của biểu đồ', () => {
     assert.equal(buildTable(r).columns[0].label, 'Hạng mục');
   });
 
-  test('donut: vẽ bằng thanh xếp hạng (không vòng tròn), bảng có Tỷ trọng', () => {
+  test('donut: tối đa 4 phần vẽ vành khuyên, nhiều hơn vẽ thanh xếp hạng; bảng có Tỷ trọng', () => {
     const r = report({
       id: 'opc_pd_cy', kind: 'donut', unit: 'lần', categories: ['Qua bãi (CY)', 'Giao thẳng (Shipside)', 'Khác'],
       series: [{ name: 'Lần tác nghiệp', role: 'actual', data: [1980, 400, null] }],
     });
-    assert.equal(isRanked(r), true);
-    assert.equal(buildChartOption(r, P as never), null);
+    assert.equal(isRanked(r), false);
+    assert.ok(buildChartOption(r, { ...P, series: ['#1', '#2', '#3'] } as never));
+    assert.equal(isRanked({ ...r, categories: ['a', 'b', 'c', 'd', 'e'] }), true);
     const t = buildTable(r);
     assert.equal(t.rows.length, 2);
     assert.equal(t.rows[0][2].text, '83,2%');
@@ -277,11 +278,22 @@ describe('Xe trong cảng: mức tô màu, lọc, giờ vào cổng', () => {
     assert.equal(truckLevel(121, 30), 'long');
     assert.equal(truckLevel(1440, null), 'day');
   });
-  test('truckCounts đếm lồng nhau', () => {
-    const rows = [20, 45, 130, 2000].map(minutes => ({ truckNo: null, operation: 'X', cntrNo: '', location: '', equipment: '', timeIn: '', minutes }));
-    assert.deepEqual(truckCounts({ thresholdMinutes: 30, total: 4, showPlate: false, rows }), { all: 4, over: 3, long: 2, day: 1 });
-    assert.equal(truckCounts({ thresholdMinutes: null, total: 4, showPlate: false, rows }).over, 0);
+  test('truckMatches: các mức thời gian không chồng nhau', () => {
+    assert.equal(truckMatches(120, 'short'), true);
+    assert.equal(truckMatches(121, 'long'), true);
+    assert.equal(truckMatches(1440, 'long'), false);
+    assert.equal(truckMatches(1440, 'day'), true);
+    assert.equal(truckMatches(1440, 'all'), true);
   });
+  test('biển số, số container, mã tác nghiệp hiện dạng đọc được; dạng lạ giữ nguyên', () => {
+    assert.equal(plateText('34H03310'), '34H-033.10');
+    assert.equal(plateText('15C-111.11'), '15C-111.11');
+    assert.equal(containerText('MSKU4570270'), 'MSKU 457027-0');
+    assert.equal(containerText('ABC'), 'ABC');
+    assert.equal(operationName('HBAI'), 'Hạ bãi');
+    assert.equal(operationName('XXXX'), 'XXXX');
+  });
+
   test('timeInText thêm năm khi khác năm mốc số liệu', () => {
     assert.equal(timeInText('2025-03-01T02:00:00Z', '2026-12-21T02:00:00Z'), '09:00 01/03/2025');
     assert.equal(timeInText('2026-03-01T02:00:00Z', '2026-12-21T02:00:00Z'), '09:00 01/03');
