@@ -44,6 +44,11 @@ export class Shell {
   protected readonly modules = computed<ModuleInfo[]>(() => visibleModules(visibleTabs(this.auth.me()), this.auth.me()?.modules));
   /** Menu con của Tổng quan (contract v1.30): hai trang chi tiết mà các ô ở Tổng quan dẫn tới, theo quyền xem. */
   protected readonly overviewPages = computed(() => TABS.filter(t => CONTAINER_TABS.includes(t.id) && this.auth.canView(t.id)));
+  /** Đang ở Tổng quan hoặc trang con của nó: điện thoại hiện hàng menu con. */
+  protected readonly inOverview = computed(() => {
+    const path = pathOf(this.url()).replace(/^\/+/, '');
+    return path === 'tong-quan' || this.overviewPages().some(t => t.path === path);
+  });
   /**
    * Nhóm "Dữ liệu": đồng bộ TOS và kỳ ghi nhận theo `data.sync` (contract v1.9); "Kế hoạch và định mức" theo
    * `data.targets`, ngay sau "Đồng bộ" (v1.19 mục 20.5).

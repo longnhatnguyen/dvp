@@ -6,9 +6,9 @@ CR7 là chủ contract. MODRIC (backend) và NEYMAR (frontend) làm đúng contr
 
 v1.30, câu chữ sau nút ⓘ: viết bằng lời thường (không mã TOS, không ký hiệu công thức), mỗi khối chỉ một đoạn (có lời giải thích thì không hiện thêm `formula`). `ReportDto.note` chỉ còn dùng để báo lý do thiếu số; `formula` của KPI được viết lại, đổi chữ không đổi cách tính.
 
-v1.30, menu: Sản lượng và Hiệu suất khai thác là menu con thụt vào dưới Tổng quan (theo quyền `throughput`, `operations`); đường dẫn giữ nguyên. Trên màn ≤900px không có menu con, dùng dãy tab trong trang như cũ.
+v1.30, menu: Sản lượng và Hiệu suất khai thác là menu con thụt vào dưới Tổng quan (theo quyền `throughput`, `operations`); đường dẫn giữ nguyên. Trên màn ≤900px, khi đang ở Tổng quan, Sản lượng hoặc Hiệu suất khai thác, hai mục này thành một hàng ngay trên thanh đáy (bỏ dãy tab trong trang).
 
-v1.30, hình in mờ: mọi thẻ báo cáo có biểu đồ (không chỉ màn Hiện tại) có hình cảng mờ ở góc trên bên phải; hai menu con có icon. Khối tàu và bảng xe cũng có hình mờ và biểu tượng; mỗi ô chỉ tiêu có một biểu tượng riêng; trên một màn không có hai thẻ trùng hình.
+v1.30, hình in mờ: mọi thẻ báo cáo có biểu đồ (không chỉ màn Hiện tại) có hình cảng mờ ở góc trên bên phải; hai menu con có icon. Màn Yêu thích cũng có nền cảng và hình ở ô thông báo trống. Chữ trong app và biểu đồ dùng một phông Inter (riêng mật khẩu tạm giữ phông đơn cách để không nhầm ký tự). Khối tàu và bảng xe cũng có hình mờ và biểu tượng; mỗi ô chỉ tiêu có một biểu tượng riêng; trên một màn không có hai thẻ trùng hình.
 
 v1.30, sau review: ô "Kiểu kỳ" ở Định kỳ hiện đúng kỳ đang xem kể cả khi là Ngày, lũy kế, Tuỳ chọn (mang sang từ màn khác), chọn được về 4 kiểu của màn; `ReportDto.note` (lý do thiếu số) luôn hiện trên thẻ; bảng xe ghi mốc "quá N phút" khi có chuẩn thời gian; câu mở đầu màn Hiện tại nói "tàu làm hàng" vì danh sách chỉ gồm tàu đã có tác nghiệp. Menu tạm ẩn thêm Quản lý vào ra, Tài chính (user chốt 23/12), route vẫn còn.
 - Thẻ báo cáo gom thao tác vào một menu "⋯": Xem bảng số liệu/biểu đồ, Phóng to, Cách tính, Thêm/Bỏ Yêu thích, Tải file Excel, In / PDF. Điều kiện hiện từng mục giữ như cũ (Excel và In/PDF chỉ khi `actions` có `export`). Thẻ đã yêu thích có ngôi sao cạnh tiêu đề. Bản phóng to giữ nút như cũ.
@@ -19,7 +19,7 @@ v1.30, sau review: ô "Kiểu kỳ" ở Định kỳ hiện đúng kỳ đang xe
 - Nhãn chế độ đổi thành "Hiện tại (Ngày)" (user 23/12).
 - (user 23/12) Mọi khối số liệu có nút ⓘ: ô chỉ tiêu (cả ô liên kết ở Tổng quan), thẻ báo cáo, khối tàu, bảng xe. Lời giải thích của khối ở `frontend/src/app/core/report-help.ts`.
 - (user 23/12) Ghi chú của thẻ báo cáo không hiện sẵn: mở bằng nút ⓘ cạnh tiêu đề, cùng "Cách tính" (bỏ mục này trong menu "⋯"). Thẻ rỗng vẫn hiện ghi chú. Thẻ so sánh: phụ đề chỉ còn đơn vị.
-- (user 23/12) Kind `donut` tối đa 4 phần vẽ vành khuyên (CY/Shipside), nhiều hơn vẫn là thanh xếp hạng. Tổng quan thêm hàng `tp_calendar` (lịch nhiệt) và `opc_pd_cy`, lấy từ `GET /api/dashboard/throughput` và `/opc_period` theo cùng kỳ; chỉ gọi tab mở được, quyền báo cáo do server lọc như cũ.
+- (user 23/12) Kind `donut` tối đa 4 phần vẽ vành khuyên (CY/Shipside), nhiều hơn vẫn là thanh xếp hạng. Tổng quan thêm hàng `tp_calendar` (lịch nhiệt; kỳ trên 45 ngày nằm ngang) và `opc_pd_cy`, đứng trên biểu đồ cột (user 23/12), lấy từ `GET /api/dashboard/throughput` và `/opc_period` theo cùng kỳ; chỉ gọi tab mở được, quyền báo cáo do server lọc như cũ.
 - Trang đăng nhập (cùng đổi mật khẩu, bảo trì) có nền cảng mờ ở đáy; hình ở khung tóm tắt cũng làm mờ (user 23/12).
 - Màn Hiện tại: các thẻ so sánh, lấp đầy bãi, tồn bãi có hình minh hoạ mờ theo nội dung ở góc trên bên phải thẻ (`public/nen`, user 23/12); TV và bản in không có.
 - Bảng xe trong cảng (user 23/12): ô lọc "Thời gian" (Tất cả, Đến 2 giờ, 2 – 24 giờ, Từ 1 ngày) cạnh ô "Tác nghiệp" thay hàng nút lọc; bỏ cột STT, chấm màu; mã tác nghiệp kèm tên; biển số, số container có dấu tách (chỉ trên màn, file Excel giữ nguyên).

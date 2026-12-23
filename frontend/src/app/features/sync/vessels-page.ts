@@ -187,7 +187,7 @@ const PAGE_SIZE = DEFAULT_PAGE_SIZE;
     .vs th, .vs td { vertical-align: top; }
     .vs tbody th { font-weight: 500; }
     .ship { display: block; font-weight: 600; white-space: nowrap; }
-    .key { display: block; font-size: 12px; color: var(--text-3); font-family: ui-monospace, Consolas, monospace; }
+    .key { display: block; font-size: 12px; color: var(--text-3); }
     .nowrap { white-space: nowrap; }
     .period { font-weight: 600; }
     .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: 4px; font-size: 11px; font-weight: 600; color: var(--text-2); }

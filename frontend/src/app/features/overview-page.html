@@ -36,24 +36,26 @@
 
     }
 
-    @if (d.reports.length && (!empty() || loading())) {
-      <section #reports class="overview-reports" aria-label="Xu hướng theo tháng">
-        @for (r of d.reports; track r.id) {
-          <app-report-card [report]="r" [compareLabel]="d.compareLabel" [formula]="formulaOf(r)" [source]="sourceOf(d)" [loading]="loading()" [fitHeight]="true" />
-        }
-      </section>
-    }
-
-    @if (extras().length) {
+    <!-- v1.30: lịch nhiệt, vành khuyên đứng trên biểu đồ cột cho sinh động ngay khi mở app (user 23/12). -->
+    @if (extras().length || extraPending().length) {
       <section class="ov-extra" aria-label="Sản lượng theo ngày và phương thức xếp dỡ">
         @for (x of extras(); track x.report.id) {
           <app-report-card [report]="x.report" [compareLabel]="x.dash.compareLabel" [source]="sourceOf(x.dash)" [loading]="x.loading" />
         }
+        @for (x of extraPending(); track x.id) { <div class="skel-block ov-extra__hold" aria-hidden="true"></div> }
       </section>
     }
     @if (extraFailed().length) {
       <p class="ov-extra__error" role="alert">Không tải được biểu đồ bổ sung.
         @for (x of extraFailed(); track x.id) { <button type="button" class="btn" (click)="x.dash.resource.reload()">Thử lại</button> }</p>
+    }
+
+    @if (d.reports.length && (!empty() || loading())) {
+      <section class="overview-reports" aria-label="Xu hướng theo tháng">
+        @for (r of d.reports; track r.id) {
+          <app-report-card [report]="r" [compareLabel]="d.compareLabel" [formula]="formulaOf(r)" [source]="sourceOf(d)" [loading]="loading()" />
+        }
+      </section>
     }
   }
 </app-page-state>

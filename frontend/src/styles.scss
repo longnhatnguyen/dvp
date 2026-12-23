@@ -781,14 +781,16 @@ select.input {
   }
 }
 @media screen {
-  app-overview-page, app-ops-page, app-tab-page {
+  app-overview-page, app-ops-page, app-tab-page, app-favorites-page {
     display: block;
     padding-bottom: 170px;
     background: url('/nen/cuoi-trang.svg') right bottom / min(900px, 75%) no-repeat;
   }
 }
+// Yêu thích có thể trống: cho trang cao hết màn để hình nằm ở đáy như các màn khác.
+@media screen { app-favorites-page { min-height: calc(100dvh - var(--sticky-top, 64px) - 52px); box-sizing: border-box; } }
 @media screen and (min-width: 1100px) {
-  app-overview-page .card.brief, app-ops-page .card.brief {
+  app-overview-page .card.brief, app-ops-page .card.brief, app-favorites-page .card.fav-empty {
     min-height: 112px;
     padding-right: 390px;
     background: var(--surface) url('/nen/ket-luan.svg') right bottom / auto 100% no-repeat;
@@ -810,7 +812,7 @@ app-ops-page .ops-kpis app-kpi-tile .badge { display: none; }
 
 // Bố cục trang in. Dùng cho `@media print` và cho lớp `print-measure` (echart.ts bật tạm để đo khung biểu đồ theo khổ in).
 @mixin print-layout {
-  .sidebar, .topbar, .skip-link, .notice-region, .no-print, .card__actions, .card__foot, .subnav,
+  .sidebar, .topbar, .skip-link, .notice-region, .no-print, .card__actions, .card__foot,
   .loading-bar, .page-head__busy, .error-box--stale { display: none !important; }
   // !important: các luật này đè style riêng của component (thuộc tính _ngcontent làm độ ưu tiên cao hơn).
   .shell { display: block !important; }
@@ -900,8 +902,23 @@ html.tv {
 .card__tip:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
 @media (pointer: coarse) { .card__tip { width: 44px; height: 44px; margin: -10px 0; } }
 .card__help { margin: 8px 0 4px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13px; line-height: 1.5; color: var(--text-2); }
-/* Ô chỉ tiêu là liên kết: nút ⓘ đặt đè lên đầu ô, đầu ô chừa sẵn chỗ (nút không được lồng trong <a>). */
+/* Ô chỉ tiêu là liên kết: nút ⓘ đặt đè lên đầu ô, bên trái mũi tên (nút không được lồng trong <a>). */
 app-kpi-tile { position: relative; }
 app-kpi-tile .tile__tip { position: absolute; top: 8px; right: 36px; }
-app-kpi-tile.lead .tile__tip { top: 16px; }
-app-kpi-tile .tile--link .tile__head { padding-right: 40px; }
+app-kpi-tile.lead .tile__tip { top: 16px; right: 44px; }
+app-kpi-tile .tile--link .tile__head { flex-wrap: nowrap; }
+app-kpi-tile .tile--link .tile__name { min-width: 0; }
+app-kpi-tile .tile--link .tile__chevron { margin-left: 30px; }
+
+// Điện thoại: menu con của Tổng quan là một hàng riêng phía trên thanh đáy (contract v1.30). Đặt ở đây vì ngân sách style của component.
+@media (max-width: 900px) {
+  app-shell .sidebar .nav__sub { display: none; }
+  app-shell .sidebar .nav__sub--open {
+    display: flex; gap: 4px; order: -1; grid-column: 1 / -1;
+    padding-bottom: 4px; margin-bottom: 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    .nav__item--child { flex: 1; flex-direction: row; justify-content: center; gap: 6px; min-height: 44px; padding: 0 8px; }
+    .nav__item--child.active { box-shadow: none; }
+    .nav__label { display: block; white-space: nowrap; }
+  }
+  app-shell .shell:has(.nav__sub--open) .content { padding-bottom: 148px; }
+}

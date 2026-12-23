@@ -1,10 +1,9 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { Router } from '@angular/router';
 import { DashboardState } from '../core/dashboard-state';
 import { exportSourceText, lastSyncText, periodIsEmpty } from '../core/data-source';
-import { AuthService } from '../core/auth';
 import { Direction, Report, TabId } from '../core/models';
-import { CONTAINER_TABS, NAV_ACTIVE, TABS } from '../core/tabs';
+import { TABS } from '../core/tabs';
 import { KpiTile } from '../shared/kpi-tile';
 import { PageState } from '../shared/page-state';
 import { AccessEmpty } from '../shared/access-empty';
@@ -14,16 +13,9 @@ import { ReportCard } from '../shared/report-card';
 /** Trang chi tiết dùng chung cho các tab con của module Container và màn RoRo: hàng KPI + lưới báo cáo. Tab lấy từ route data. */
 @Component({
   selector: 'app-tab-page',
-  imports: [AccessEmpty, KpiTile, ReportCard, PageState, PeriodEmpty, RouterLink, RouterLinkActive],
+  imports: [AccessEmpty, KpiTile, ReportCard, PageState, PeriodEmpty],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (subTabs().length > 1) {
-      <nav class="subnav" aria-label="Trang chi tiết">
-        @for (t of subTabs(); track t.id) {
-          <a class="subnav__item" [routerLink]="'/' + t.path" routerLinkActive="active" [routerLinkActiveOptions]="activeOpts" ariaCurrentWhenActive="page" queryParamsHandling="preserve">{{ t.label }}</a>
-        }
-      </nav>
-    }
     <app-page-state [resource]="dash.resource" [hasData]="!!dash.data()" [title]="title()" [periodLabel]="dash.data()?.period?.label ?? null"
       [syncLine]="syncLine()" [compareLabel]="dash.data()?.compareLabel ?? null">
       @if (dash.data(); as d) {
@@ -52,30 +44,13 @@ import { ReportCard } from '../shared/report-card';
       }
     </app-page-state>
   `,
-  styles: `
-    .subnav { display: flex; gap: 4px; margin: -4px 0 14px; box-shadow: inset 0 -1px var(--border); overflow: auto hidden; scrollbar-width: none; }
-    .subnav__item {
-      display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px;
-      border-bottom: 2px solid transparent; color: var(--text-2); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap;
-      &:hover { color: var(--text-1); }
-      &.active { color: var(--text-1); font-weight: 600; border-bottom-color: var(--brand-accent); }
-    }
-    @media (pointer: coarse) { .subnav__item { min-height: 44px; } }
-    @media (min-width: 901px) { .subnav { display: none; } }
-  `,
 })
 export class TabPage {
   readonly tab = input.required<TabId>();
-  protected readonly activeOpts = NAV_ACTIVE;
 
   private readonly state = inject(DashboardState);
   protected readonly dash = this.state.dashboard(this.tab);
   protected readonly title = computed(() => TABS.find(t => t.id === this.tab())?.label ?? '');
-  private readonly auth = inject(AuthService);
-  /** Sản lượng, Hiệu suất khai thác mà người xem được phép; chỉ hiện dạng tab trên điện thoại. */
-  protected readonly subTabs = computed(() =>
-    CONTAINER_TABS.includes(this.tab()) ? TABS.filter(t => CONTAINER_TABS.includes(t.id) && this.auth.canView(t.id)) : [],
-  );
   /** Đang tải số của kỳ mới: các khối hiện khung xương thay cho số cũ. */
   protected readonly loading = computed(() => this.dash.resource.isLoading() && !this.dash.resource.error());
 

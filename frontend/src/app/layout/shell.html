@@ -30,13 +30,17 @@
           <span class="nav__short">{{ m.shortLabel }}</span>
         </a>
         @if (m.key === 'overview') {
-          <!-- v1.30: Sản lượng, Hiệu suất khai thác là menu con của Tổng quan; điện thoại dùng dãy tab trong trang. -->
-          @for (t of overviewPages(); track t.id) {
-            <a class="nav__item nav__item--child nav__item--more" [routerLink]="'/' + t.path" routerLinkActive="active"
-              [routerLinkActiveOptions]="navActive" ariaCurrentWhenActive="page" queryParamsHandling="preserve">
-              <app-icon [name]="t.icon" [size]="17" />
-              <span class="nav__label">{{ t.label }}</span>
-            </a>
+          <!-- v1.30: Sản lượng, Hiệu suất khai thác là menu con của Tổng quan. Điện thoại: một hàng trên thanh đáy khi đang ở khu này. -->
+          @if (overviewPages().length) {
+            <div class="nav__sub" [class.nav__sub--open]="inOverview()">
+              @for (t of overviewPages(); track t.id) {
+                <a class="nav__item nav__item--child" [routerLink]="'/' + t.path" routerLinkActive="active"
+                  [routerLinkActiveOptions]="navActive" ariaCurrentWhenActive="page" queryParamsHandling="preserve">
+                  <app-icon [name]="t.icon" [size]="17" />
+                  <span class="nav__label">{{ t.label }}</span>
+                </a>
+              }
+            </div>
           }
           @if (favorites()) { <ng-container *ngTemplateOutlet="favLink" /> }
         }

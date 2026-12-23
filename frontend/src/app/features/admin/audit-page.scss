@@ -24,7 +24,7 @@ app-multi-select { width: 260px; }
 .t { width: 1%; color: var(--text-2); }
 .user { font-weight: 500; }
 .detail { white-space: normal; min-width: 240px; color: var(--text-2); }
-.ip { color: var(--text-3); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.ip { color: var(--text-3); font-size: 12px; }
 .act { display: inline-flex; align-items: center; gap: 5px; height: 20px; }
 .act--warning { color: var(--warning-text); font-weight: 600; }
 .act--critical { color: var(--critical-text); font-weight: 600; }

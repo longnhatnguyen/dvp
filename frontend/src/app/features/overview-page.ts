@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../core/auth';
 import { toProblem, errorKind } from '../core/auth-rules';
 import { DashboardState } from '../core/dashboard-state';
@@ -36,13 +36,16 @@ export class OverviewPage {
    */
   private readonly auth = inject(AuthService);
   private readonly extraSources = ([['throughput', 'tp_calendar'], ['opc_period', 'opc_pd_cy']] as [TabId, string][])
-    .map(([tab, id]) => ({ id, dash: this.state.dashboard(computed(() => (this.auth.canView(tab) ? tab : null))) }));
+    .map(([tab, id]) => ({ id, tab, dash: this.state.dashboard(computed(() => (this.auth.canView(tab) ? tab : null))) }));
   protected readonly extras = computed(() =>
     this.extraSources.flatMap(x => {
       const d = x.dash.data();
       const report = d?.reports.find(r => r.id === x.id);
       return d && report ? [{ report, dash: d, loading: x.dash.resource.isLoading() }] : [];
     }));
+  /** Số thẻ còn đang tải lần đầu: giữ chỗ để biểu đồ cột bên dưới không bị đẩy xuống khi thẻ về. */
+  protected readonly extraPending = computed(() =>
+    this.extraSources.filter(x => this.auth.canView(x.tab) && !x.dash.data() && !x.dash.resource.error()));
   /** Lỗi tải (không phải thiếu quyền) thì báo một dòng kèm nút thử lại, không im lặng giấu thẻ. */
   protected readonly extraFailed = computed(() =>
     this.extraSources.filter(x => { const e = x.dash.resource.error(); return !!e && errorKind(toProblem(e)) !== 'forbidden'; }));
@@ -71,15 +74,6 @@ export class OverviewPage {
 
   protected readonly sourceOf = exportSourceText;
 
-  private readonly reportsEl = viewChild<ElementRef<HTMLElement>>('reports');
-
-  constructor() {
-    // Màn máy tính: biểu đồ cao vừa phần còn lại của khung nhìn, đọc hết Tổng quan không cần cuộn.
-    const fit = () => fitChartHeight(this.reportsEl()?.nativeElement);
-    afterRenderEffect(() => { this.reportsEl(); this.dash.data(); this.loading(); fit(); });
-    addEventListener('resize', fit);
-    inject(DestroyRef).onDestroy(() => removeEventListener('resize', fit));
-  }
 
   /** "Cập nhật lúc …" lấy từ `lastSyncAt` (contract v1.6: mọi màn đều là số TOS). */
   protected readonly syncLine = computed(() => {
@@ -119,24 +113,4 @@ export class OverviewPage {
   protected formulaOf(r: Report): string | null {
     return this.dash.data()?.kpis.find(k => k.code === r.kpiCode)?.formula ?? null;
   }
-}
-
-/** Khung nhìn thấp hơn mức này thì giữ chiều cao biểu đồ mặc định và cho cuộn: biểu đồ thấp hơn khó đọc. */
-const FIT_MIN = 200;
-const FIT_MAX = 440;
-
-/**
- * Đặt `--fit-chart-h` cho hàng biểu đồ: chiều cao khung nhìn trừ phần phía trên hàng, phần khung thẻ quanh biểu đồ và lề dưới.
- * Chỉ áp ở máy tính (>1100px); điện thoại và máy tính bảng dọc vẫn cuộn như cũ.
- */
-function fitChartHeight(el: HTMLElement | undefined): void {
-  if (!el) return;
-  const chart = el.querySelector<HTMLElement>('.chart, .skel-block');
-  const card = chart?.closest<HTMLElement>('.card');
-  if (innerWidth <= 1100 || !chart || !card) { el.style.removeProperty('--fit-chart-h'); return; }
-  const top = el.getBoundingClientRect().top + scrollY;
-  const chrome = card.offsetHeight - chart.offsetHeight;
-  const room = innerHeight - top - chrome - 32; // 32: lề dưới của .content
-  if (room < FIT_MIN) el.style.removeProperty('--fit-chart-h');
-  else el.style.setProperty('--fit-chart-h', `${Math.min(room, FIT_MAX)}px`);
 }

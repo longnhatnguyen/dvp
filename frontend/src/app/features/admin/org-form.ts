@@ -69,7 +69,7 @@ const TAKEN: Record<OrgKind, string> = { departments: 'department_code_taken', p
   styleUrls: ['./admin-shared.scss'],
   styles: `
     .form { display: grid; gap: 16px; }
-    .code { text-transform: uppercase; font-family: ui-monospace, Consolas, monospace; }
+    .code { text-transform: uppercase; }
     .readonly { margin: 0; padding: 9px 12px; border-radius: 8px; background: var(--surface-2); font-weight: 600; }
     .opt { display: flex; align-items: flex-start; gap: 10px; min-height: 40px; cursor: pointer; }
     .opt input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--check); }

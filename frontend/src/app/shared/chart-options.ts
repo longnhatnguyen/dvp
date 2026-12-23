@@ -13,7 +13,7 @@ interface TooltipParam {
   data?: unknown;
 }
 
-const FONT = 'Inter Variable, system-ui, "Segoe UI", sans-serif';
+export const FONT = '"Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif';
 
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -114,7 +114,7 @@ function donut(report: Report, p: ChartPalette): ChartOption {
     },
     title: {
       text: formatNumber(total), subtext: report.unit, left: '49.5%', top: '28%', textAlign: 'center', itemGap: 2,
-      textStyle: { color: p.ink, fontSize: 18, fontFamily: FONT }, subtextStyle: { color: p.inkMuted, fontSize: 11 },
+      textStyle: { color: p.ink, fontSize: 20, fontWeight: 600, fontFamily: FONT }, subtextStyle: { color: p.inkMuted, fontSize: 11, fontFamily: FONT },
     },
     series: [{
       type: 'pie', radius: ['44%', '64%'], center: ['50%', '35%'], label: { show: false },
@@ -450,7 +450,8 @@ function calendar(report: Report, p: ChartPalette): ChartOption {
   const values = points.map(x => x.value);
   const lo = Math.min(...values);
   const hi = Math.max(...values);
-  const vertical = points.length <= 100; // tháng/quý: lịch dạng lưới tuần × thứ quen mắt
+  const vertical = points.length <= 45; // tháng: lưới tuần × thứ quen mắt; quý nằm ngang cho ô đủ cao
+  const dayNumbers = points.length <= 100;
   return {
     ...base(p),
     tooltip: {
@@ -472,7 +473,7 @@ function calendar(report: Report, p: ChartPalette): ChartOption {
       itemWidth: 10,
       itemHeight: 120,
       text: ['Cao', 'Thấp'],
-      textStyle: { color: p.inkMuted, fontSize: 11 },
+      textStyle: { color: p.inkMuted, fontSize: 11, fontFamily: FONT },
       inRange: { color: p.sequential },
     },
     calendar: {
@@ -482,11 +483,11 @@ function calendar(report: Report, p: ChartPalette): ChartOption {
       left: vertical ? 36 : 40,
       right: vertical ? 8 : 8,
       bottom: 40,
-      cellSize: vertical ? ['auto', 'auto'] : ['auto', 14],
+      cellSize: dayNumbers ? ['auto', 'auto'] : ['auto', 14],
       splitLine: { show: false },
       itemStyle: { borderColor: p.surface, borderWidth: 2, color: p.grid },
-      dayLabel: { firstDay: 1, nameMap: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'], color: p.inkMuted, fontSize: 11 },
-      monthLabel: { nameMap: ['Th1', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7', 'Th8', 'Th9', 'Th10', 'Th11', 'Th12'], color: p.inkMuted, fontSize: 11 },
+      dayLabel: { firstDay: 1, nameMap: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'], color: p.inkMuted, fontSize: 11, fontFamily: FONT },
+      monthLabel: { nameMap: ['Th1', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7', 'Th8', 'Th9', 'Th10', 'Th11', 'Th12'], color: p.inkMuted, fontSize: 11, fontFamily: FONT },
       yearLabel: { show: false },
     },
     series: [
@@ -496,15 +497,16 @@ function calendar(report: Report, p: ChartPalette): ChartOption {
         data: points.map(x => [x.date, x.value]),
         // Lịch tháng/quý: ghi số ngày trong ô; chữ trắng trên ô đậm, chữ tối trên ô nhạt.
         label: {
-          show: vertical,
-          fontSize: 11,
+          show: dayNumbers,
+          fontFamily: FONT,
+          fontSize: 12,
           formatter: (x: { value: [string, number] }) => {
             const [date, value] = x.value;
             const t = (value - lo) / (hi - lo || 1);
             const darkCell = p.dark ? t < 0.5 : t > 0.5;
             return `{${darkCell ? 'on' : 'off'}|${Number(date.slice(8))}}`;
           },
-          rich: { on: { color: '#ffffff', fontSize: 11 }, off: { color: '#191919', fontSize: 11 } },
+          rich: { on: { color: '#ffffff', fontSize: 12, fontWeight: 500, fontFamily: FONT }, off: { color: '#191919', fontSize: 12, fontWeight: 500, fontFamily: FONT } },
         },
       },
     ],

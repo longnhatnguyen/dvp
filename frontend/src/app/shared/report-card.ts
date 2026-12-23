@@ -42,8 +42,6 @@ export class ReportCard {
   /** Công thức của KPI gắn với báo cáo (nếu có) — hiện khi bấm ⓘ. */
   readonly formula = input<string | null>(null);
   readonly wide = input(false);
-  /** Biểu đồ lấy chiều cao từ `--fit-chart-h` của khối cha nếu có (Tổng quan vừa một màn). */
-  readonly fitHeight = input(false);
   /** Tên phòng khi số liệu của thẻ chỉ tính trên một phòng (contract mục 8, `scope`). */
   readonly scope = input<string | null>(null);
   /** Chiều tốt của KPI gắn với báo cáo (qua report.kpiCode), để tô màu cột vượt ngưỡng. */
@@ -201,12 +199,14 @@ export class ReportCard {
   protected readonly chartHeight = computed(() => {
     const r = this.report();
     if (r.kind === 'hbar') return Math.max(160, r.categories.length * 38 + (r.thresholds?.length ? 40 : 16));
-    if (r.kind === 'calendar') return (r.calendar?.length ?? 0) > 100 ? 200 : 300;
+    // Lịch và vành khuyên thấp để Tổng quan thấy được cả hàng biểu đồ cột ngay bên dưới (v1.30).
+    if (r.kind === 'calendar') return (r.calendar?.length ?? 0) > 100 ? 200 : 230;
+    if (r.kind === 'donut') return 250;
     return 280;
   });
 
   /** Chiều cao khung biểu đồ (CSS). */
-  protected readonly chartCss = computed(() => this.fitHeight() ? `var(--fit-chart-h, ${this.chartHeight()}px)` : `${this.chartHeight()}px`);
+  protected readonly chartCss = computed(() => `${this.chartHeight()}px`);
 
   protected readonly tableHeight = computed(() => Math.max(this.chartHeight(), 280));
 

@@ -2,7 +2,7 @@
 :host { display: block; min-width: 0; }
 .card-title { margin: 0 0 12px; font-size: 16px; font-weight: 650; }
 .card-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; .card-title { margin: 0; } }
-.mono { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.mono { font-variant-numeric: tabular-nums; }
 .nowrap { white-space: nowrap; }
 
 .drop {

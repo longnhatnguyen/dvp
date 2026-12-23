@@ -12,7 +12,7 @@
 
 .org th, .org td { vertical-align: middle; }
 .org tbody tr:hover { background: transparent; }
-.c-code { width: 1%; font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: var(--text-2); }
+.c-code { width: 1%; font-size: 13px; color: var(--text-2); }
 .name { font-weight: 500; white-space: normal; text-align: left; }
 .num { width: 1%; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .actions { width: 1%; padding-top: 2px; padding-bottom: 2px; text-align: right; }

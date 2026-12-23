@@ -7,9 +7,9 @@ import { loadError } from '../admin/admin-api';
 import { addDays, displayDay, spanDays, vnDay } from '../admin/audit-time';
 import { GateApi, GateStats } from './gate-api';
 import { formatStay } from './gate-rules';
+import { FONT } from '../../shared/chart-options';
 
 const MAX_DAYS = 366;
-const FONT = 'Inter Variable, system-ui, "Segoe UI", sans-serif';
 
 /** Khối "Thống kê" (`gate.gt_stats.view`): 5 chỉ tiêu và cột vào/ra theo ngày. */
 @Component({
